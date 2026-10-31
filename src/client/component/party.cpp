@@ -11,6 +11,7 @@
 #include "command.hpp"
 #include "scheduler.hpp"
 #include "network.hpp"
+#include "voice.hpp"
 
 #include "game/dvars.hpp"
 #include "game/ui_scripting/execution.hpp"
@@ -142,6 +143,7 @@ namespace party
 
 		std::uint64_t invalidate_connection_attempt()
 		{
+			voice::reset_roster_queries();
 			++connect_state.attempt_id;
 			clear_pending_connect_query();
 			dedicated_party_client::cancel_pending_connection();

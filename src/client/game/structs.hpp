@@ -444,6 +444,7 @@ namespace game
 		uint32_t addrHandleIndex;
 	};
 	static_assert(sizeof(netadr_s) == 0x14);
+	static_assert(offsetof(netadr_s, addr) == 0x04);
 	static_assert(offsetof(netadr_s, localNetID) == 0x0C);
 
 	struct PartySettings
@@ -480,7 +481,9 @@ namespace game
 		PartySettings settings;
 		char __pad1[0x3F8 - 0x250 - sizeof(PartySettings)];
 		PartyMember members[48];
-		char __pad2[0x1863BC - 0x3F8 - sizeof(PartyMember) * 48];
+		char __pad2[0x18633C - 0x3F8 - sizeof(PartyMember) * 48];
+		netadr_s hostAddress;
+		char __padHostAddress[0x1863BC - 0x18633C - sizeof(netadr_s)];
 		std::uint8_t hostIndex;
 		char __padHostIndex[0x186400 - 0x1863BC - sizeof(std::uint8_t)];
 		PartyActiveClient activeClient;
@@ -492,6 +495,7 @@ namespace game
 	static_assert(offsetof(PartyData, session) == 0x0);
 	static_assert(offsetof(PartyData, settings) == 0x250);
 	static_assert(offsetof(PartyData, members) == 0x3F8);
+	static_assert(offsetof(PartyData, hostAddress) == 0x18633C);
 	static_assert(offsetof(PartyData, hostIndex) == 0x1863BC);
 	static_assert(offsetof(PartyData, activeClient) == 0x186400);
 	static_assert(offsetof(PartyData, launchDeadline) == 0x186430);
@@ -510,7 +514,9 @@ namespace game
 
 	struct SessionData
 	{
-		char __pad0[0x34];
+		char __pad0[0x30];
+		std::uint8_t active;
+		char __padActive[0x34 - 0x30 - sizeof(std::uint8_t)];
 		std::uint64_t sessionId;
 		std::uint8_t hostAddress;
 		char __pad1[0x61 - 0x3C - sizeof(std::uint8_t)];
@@ -522,6 +528,7 @@ namespace game
 	static_assert(offsetof(SessionMember, address) == 0x0C);
 	static_assert(offsetof(SessionMember, active) == 0x30);
 	static_assert(sizeof(SessionMember) == 0x38);
+	static_assert(offsetof(SessionData, active) == 0x30);
 	static_assert(offsetof(SessionData, sessionId) == 0x34);
 	static_assert(offsetof(SessionData, hostAddress) == 0x3C);
 	static_assert(offsetof(SessionData, sessionKey) == 0x61);

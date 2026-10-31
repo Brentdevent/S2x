@@ -18,6 +18,7 @@ namespace network
 
 	void send_data(const game::netadr_s& address, const std::string_view& data);
 
+	bool is_raw_address(const game::netadr_s* address);
 	bool are_addresses_equal(const game::netadr_s& a, const game::netadr_s& b);
 
 	const char* net_adr_to_string(const game::netadr_s& address);
