@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/game.hpp"
+#include <filesystem>
 
 namespace fastfiles
 {
@@ -14,6 +15,7 @@ namespace fastfiles
 	bool is_supported();
 
 	bool exists(const std::string& zone);
+	std::filesystem::path get_custom_zone_path(const std::string& zone);
 	bool is_zone_loaded(const std::string& zone);
 	bool try_load_zone(const std::string& zone, int alloc_flags);
 

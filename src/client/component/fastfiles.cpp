@@ -68,6 +68,7 @@ namespace fastfiles
 		};
 
 		utils::hook::detour sys_create_file_hook;
+		utils::hook::detour db_fastfile_exists_hook;
 
 		HANDLE open_zone_file(const std::filesystem::path& path)
 		{
@@ -86,7 +87,7 @@ namespace fastfiles
 			return name;
 		}
 
-		HANDLE try_open_zone_file(const std::filesystem::path& path)
+		HANDLE try_open_zone_file(const std::filesystem::path& path, std::filesystem::path* resolved = nullptr)
 		{
 			std::error_code error;
 			if (!std::filesystem::is_regular_file(path, error) || error)
@@ -97,7 +98,14 @@ namespace fastfiles
 			const auto handle = open_zone_file(path);
 			if (handle != INVALID_HANDLE_VALUE)
 			{
-				console::debug("[Fastfiles] Opening '%s'\n", path.generic_string().data());
+				if (resolved)
+				{
+					*resolved = path;
+				}
+				else
+				{
+					console::debug("[Fastfiles] Opening '%s'\n", path.generic_string().data());
+				}
 			}
 
 			return handle;
@@ -111,6 +119,12 @@ namespace fastfiles
 		constexpr auto zone_folder = 0;
 		constexpr auto localized_zone_folder = 1;
 		constexpr auto folder_name_size = 0x100u;
+
+		int get_zone_folder(const std::string& zone)
+		{
+			// DB_LoadZone uses DB_IsLocalizedZone to choose the folder for the fastfile.
+			return utils::hook::invoke<int>(0xA3BE0_g, zone.data()) ? localized_zone_folder : zone_folder;
+		}
 
 		std::string get_language_folder()
 		{
@@ -135,7 +149,7 @@ namespace fastfiles
 			return language;
 		}
 
-		HANDLE find_custom_file(const int folder, const char* filename)
+		HANDLE find_custom_file(const int folder, const char* filename, std::filesystem::path* resolved = nullptr)
 		{
 			if (!filename || !*filename || std::strpbrk(filename, "/\\:"))
 			{
@@ -185,7 +199,7 @@ namespace fastfiles
 				const std::filesystem::path root{ search_path };
 				for (const auto& relative_path : relative_paths)
 				{
-					const auto handle = try_open_zone_file(root / relative_path);
+					const auto handle = try_open_zone_file(root / relative_path, resolved);
 					if (handle != INVALID_HANDLE_VALUE)
 					{
 						return handle;
@@ -198,7 +212,7 @@ namespace fastfiles
 				return INVALID_HANDLE_VALUE;
 			}
 
-			return try_open_zone_file(utils::nt::library{}.get_folder() / "usermaps" / usermap / filename);
+			return try_open_zone_file(utils::nt::library{}.get_folder() / "usermaps" / usermap / filename, resolved);
 		}
 
 		HANDLE sys_create_file_stub(const int folder, const char* filename)
@@ -212,6 +226,17 @@ namespace fastfiles
 			}
 
 			return sys_create_file_hook.invoke<HANDLE>(folder, filename);
+		}
+
+		bool db_fastfile_exists_stub(const char* name, const int file_type)
+		{
+			if (db_fastfile_exists_hook.invoke<bool>(name, file_type))
+			{
+				return true;
+			}
+
+			// SV_StartMap checks the stock .ff path separately from the zone loader.
+			return file_type == 0 && name && !get_custom_zone_path(name).empty();
 		}
 
 		bool is_ui_zone(const char* name)
@@ -360,9 +385,7 @@ namespace fastfiles
 			return false;
 		}
 
-		// Same folder as DB_LoadZone (0xACE30) uses, DB_IsLocalizedZone (0xA3BE0) zones open from folder 1
-		const auto folder = utils::hook::invoke<int>(0xA3BE0_g, zone.data()) ? 1 : 0;
-		const auto handle = sys_create_file_stub(folder, utils::string::va("%s.ff", zone.data()));
+		const auto handle = sys_create_file_stub(get_zone_folder(zone), utils::string::va("%s.ff", zone.data()));
 		if (handle == INVALID_HANDLE_VALUE)
 		{
 			return false;
@@ -370,6 +393,23 @@ namespace fastfiles
 
 		CloseHandle(handle);
 		return true;
+	}
+
+	std::filesystem::path get_custom_zone_path(const std::string& zone)
+	{
+		std::filesystem::path result;
+		if (zone.empty() || !game::environment::uses_multiplayer_binary())
+		{
+			return result;
+		}
+
+		const auto handle = find_custom_file(get_zone_folder(zone), (zone + ".ff").data(), &result);
+		if (handle != INVALID_HANDLE_VALUE)
+		{
+			CloseHandle(handle);
+		}
+
+		return result;
 	}
 
 	bool is_zone_loaded(const std::string& zone)
@@ -499,7 +539,7 @@ namespace fastfiles
 
 	void reload_mod_zone(const std::function<void()>& on_loaded)
 	{
-		if (!is_supported())
+		if (!game::environment::uses_multiplayer_binary())
 		{
 			on_loaded();
 			return;
@@ -540,6 +580,7 @@ namespace fastfiles
 			reallocate_asset_pools();
 
 			sys_create_file_hook.create(game::mp::Sys_CreateFile, sys_create_file_stub);
+			db_fastfile_exists_hook.create(game::DB_FastfileExists, db_fastfile_exists_stub);
 
 			// allow unsigned ff
 			utils::hook::set<std::uint8_t>(0x4A6BC3_g, 0xEB);

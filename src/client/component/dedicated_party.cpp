@@ -1085,7 +1085,13 @@ namespace dedicated_party
 				}
 				else if (stage_timed_out(60s))
 				{
-					fail_lifecycle("native match start timed out.");
+					const auto& match = dedicated_party_state.current_match;
+					fail_lifecycle(utils::string::va(
+						"native match start timed out. Expected map='%s' gametype='%s', "
+						"mapname='%s' g_gametype='%s', sv_running=%d SV_Loaded=%d virtual_lobby=%d.",
+						match.map_name.data(), match.gametype.data(), party::loaded_map_name().data(),
+						party::loaded_gametype().data(), party::server_running(), game::SV_Loaded(),
+						game::virtual_lobby_loaded()));
 					return scheduler::cond_end;
 				}
 				break;
