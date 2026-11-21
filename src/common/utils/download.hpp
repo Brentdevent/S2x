@@ -1,0 +1,27 @@
+#pragma once
+
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <string>
+
+namespace utils::download
+{
+	using progress_callback = std::function<bool(std::uint64_t)>;
+
+	std::string resolve_base_url(std::string url, const std::string& game_address = {});
+
+	void check_path(const std::filesystem::path& path);
+
+	std::string file_hash(std::FILE* file, const progress_callback& progress);
+	std::string file_hash(const std::filesystem::path& path, const progress_callback& progress = {});
+	bool matches(const std::filesystem::path& path, std::uint64_t size, const std::string& hash,
+		const progress_callback& progress = {});
+
+	// Streams into a sibling temporary file, verifies the complete SHA-256, then renames it.
+	// With exact_size=false, size is the upper bound for a manifest. No redirects or proxies.
+	void fetch(const std::string& url, const std::filesystem::path& path, std::uint64_t size,
+		const std::string& hash, bool exact_size, std::uint32_t allowed_private_ip,
+		const progress_callback& progress);
+}
