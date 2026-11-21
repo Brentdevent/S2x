@@ -522,7 +522,7 @@ namespace download
 		{
 			if (package.kind == "mod")
 			{
-				package.local_roots.push_back(utils::nt::library{}.get_folder() / "s2x/mods" / package.name);
+				package.local_roots.push_back(mods::get_mod_path(package.name));
 				if (mods::get_loaded_mod() == package.name)
 				{
 					package.local_roots.push_back(mods::get_loaded_mod_path());

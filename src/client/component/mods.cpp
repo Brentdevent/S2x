@@ -14,8 +14,10 @@
 
 #include "console/console.hpp"
 
+#include <utils/flags.hpp>
 #include <utils/io.hpp>
 #include <utils/nt.hpp>
+#include <utils/string.hpp>
 
 namespace mods
 {
@@ -27,13 +29,13 @@ namespace mods
 
 		std::filesystem::path get_mods_directory()
 		{
-			static const auto path = std::filesystem::path{ utils::nt::library{}.get_folder() } / "s2x" / "mods";
+			static const auto path = utils::nt::library{}.get_folder() / "mods";
 			return path;
 		}
 
 		bool is_safe_mod_name(const std::string& name)
 		{
-			return !name.empty() && name != "." && name != ".." &&
+			return !name.empty() && name.back() != '.' && name.back() != ' ' &&
 				name.find_first_of("/\\:") == std::string::npos &&
 				name.find('\0') == std::string::npos;
 		}
@@ -54,11 +56,6 @@ namespace mods
 			const auto has_zone = std::filesystem::is_directory(path / "zone", error) && !error;
 
 			return has_scripts || has_ui_scripts || has_zone;
-		}
-
-		std::filesystem::path get_mod_path(const std::string& name)
-		{
-			return get_mods_directory() / name;
 		}
 
 		bool can_change_mods()
@@ -187,11 +184,49 @@ namespace mods
 			filesystem::register_path(loaded_mod_path);
 		}
 
+		std::filesystem::path find_installed_mod(const std::string& name)
+		{
+			const auto path = get_mod_path(name);
+			if (path.empty() || !is_supported_mod_folder(path))
+			{
+				console::warn("[Mods] Expected mods/%s in the game directory with scripts, ui_scripts or zone.\n", name.data());
+				return {};
+			}
+
+			if (!supports_current_mode(get_mod_info(name, path)))
+			{
+				const auto mode = game::environment::is_zombies() ? "zm" : "mp";
+				console::warn("[Mods] '%s' is not configured for %s mode in meta.json.\n", name.data(), mode);
+				return {};
+			}
+
+			return path;
+		}
+
 		void initialize_mods()
 		{
 			(void)filesystem::get_search_paths();
 			utils::io::create_directory(get_mods_directory());
-			utils::io::remove_file(get_mods_directory() / ".active_mod");
+
+			const auto fs_game = utils::flags::get_set_value("fs_game");
+			if (!fs_game || fs_game->empty())
+			{
+				return;
+			}
+
+			const std::filesystem::path requested = *fs_game;
+			const auto name = requested.filename().string();
+			if (utils::string::to_lower(requested.parent_path().string()) != "mods" || !is_safe_mod_name(name))
+			{
+				console::warn("[Mods] Invalid fs_game '%s'. Use +set fs_game mods/<name>.\n", fs_game->data());
+				return;
+			}
+
+			if (const auto path = find_installed_mod(name); !path.empty())
+			{
+				// The initial UI-zone load also loads the selected mod's fastfile.
+				mount_mod(name, path);
+			}
 		}
 
 		bool directory_has_entries(const std::filesystem::path& path)
@@ -218,6 +253,11 @@ namespace mods
 
 			return it != std::filesystem::directory_iterator{};
 		}
+	}
+
+	std::filesystem::path get_mod_path(const std::string& name)
+	{
+		return is_safe_mod_name(name) ? get_mods_directory() / name : std::filesystem::path{};
 	}
 
 	std::string get_loaded_mod()
@@ -349,17 +389,9 @@ namespace mods
 			return;
 		}
 
-		const auto path = is_safe_mod_name(name) ? get_mod_path(name) : std::filesystem::path{};
-		if (path.empty() || !is_supported_mod_folder(path))
+		const auto path = find_installed_mod(name);
+		if (path.empty())
 		{
-			console::warn("[Mods] '%s' is not a valid S2x mod folder. Expected s2x/mods/<name>/scripts, ui_scripts or zone.\n", name.data());
-			return;
-		}
-
-		if (!supports_current_mode(get_mod_info(name, path)))
-		{
-			const auto mode = game::environment::is_zombies() ? "zm" : "mp";
-			console::warn("[Mods] '%s' is not configured for %s mode in meta.json.\n", name.data(), mode);
 			return;
 		}
 

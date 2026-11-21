@@ -19,6 +19,7 @@ namespace mods
 		std::string mode{ "mp, zm" };
 	};
 
+	std::filesystem::path get_mod_path(const std::string& name);
 	std::string get_loaded_mod();
 	std::filesystem::path get_loaded_mod_path();
 	bool is_changing();

@@ -35,7 +35,7 @@ namespace utils::flags
 
 				if (!wide_arg.empty())
 				{
-					arguments.emplace_back(string::to_lower(string::convert(wide_arg)));
+					arguments.emplace_back(string::convert(wide_arg));
 				}
 			}
 
@@ -50,7 +50,7 @@ namespace utils::flags
 			{
 				if (!arg.empty() && (arg[0] == '-' || arg[0] == '+'))
 				{
-					flags.emplace(arg);
+					flags.emplace(string::to_lower(arg));
 				}
 			}
 
@@ -94,7 +94,7 @@ namespace utils::flags
 
 		for (auto i = 0ull; i < arguments.size(); ++i)
 		{
-			if (arguments[i] == wanted_flag)
+			if (string::to_lower(arguments[i]) == wanted_flag)
 			{
 				const auto value_index = i + 1;
 
@@ -110,7 +110,7 @@ namespace utils::flags
 					return std::nullopt;
 				}
 
-				return value;
+				return string::to_lower(value);
 			}
 		}
 
@@ -141,7 +141,7 @@ namespace utils::flags
 
 		for (auto i = 0ull; i + 2 < arguments.size(); ++i)
 		{
-			if (arguments[i] != "+set" || arguments[i + 1] != wanted_dvar)
+			if (string::to_lower(arguments[i]) != "+set" || string::to_lower(arguments[i + 1]) != wanted_dvar)
 			{
 				continue;
 			}
