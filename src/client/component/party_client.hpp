@@ -21,6 +21,7 @@ namespace party_client
 	bool try_handle_sync_response(const game::netadr_s& from, const utils::info_string& info,
 		const std::string& challenge);
 	bool is_party_follow_current(std::uint64_t attempt_id);
+	void resume_content_join(std::uint64_t attempt_id);
 	bool is_pending_internal_connect(std::string_view session_id, std::uint64_t attempt_id);
 
 	// Read-only client state used by the shared native session hooks.

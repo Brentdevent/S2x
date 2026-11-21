@@ -5,6 +5,7 @@
 #include "game/ui_scripting/types.hpp"
 
 #include "command.hpp"
+#include "download.hpp"
 #include "fastfiles.hpp"
 #include "filesystem.hpp"
 #include "mods.hpp"
@@ -367,6 +368,7 @@ namespace mods
 			return;
 		}
 
+		download::clear_selection();
 		activate(name, path, [] {});
 	}
 
@@ -383,6 +385,7 @@ namespace mods
 			return;
 		}
 
+		download::clear_selection();
 		activate("", {}, [] {});
 	}
 

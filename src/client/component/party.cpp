@@ -7,6 +7,7 @@
 #include "dedicated_party.hpp"
 #include "party_client.hpp"
 #include "fastfiles.hpp"
+#include "download.hpp"
 #include "content_server.hpp"
 #include "mods.hpp"
 #include "headquarters.hpp"
@@ -169,6 +170,7 @@ namespace party
 		std::uint64_t invalidate_connection_attempt()
 		{
 			++connect_state.attempt_id;
+			download::cancel();
 
 			// A new connection supersedes pending map changes, including queued UI starts.
 			listen_map_phase = listen_map_transition_phase::none;
@@ -934,8 +936,11 @@ namespace party
 				}
 
 				console::error("Connection query timed out.\n");
+
 				const auto follow_party = connect_state.follow_party;
 				clear_pending_connect_query();
+				download::connection_failed();
+
 				if (follow_party)
 				{
 					party_client::cancel_pending_connection();
@@ -1009,6 +1014,7 @@ namespace party
 		void prepare_disconnect()
 		{
 			party::cancel_pending_connection();
+			download::restore_selection();
 			client_map_session_active = false;
 		}
 
@@ -1821,22 +1827,20 @@ namespace party
 
 			network::on("s2x_infoResponse", [](const game::netadr_s& from, const std::string_view& data)
 			{
+				if (data.size() > 8192)
+				{
+					return;
+				}
+
+				const auto connection = connect_state;
 				const utils::info_string info{ std::string{data} };
 				const auto challenge = info.get("challenge");
-				const auto expected_session_id = connect_state.expected_session_id;
-				const auto friend_join = connect_state.friend_join;
-				const auto follow_party = connect_state.follow_party;
-				const auto reconnecting = connect_state.reconnecting;
-				const auto discord_token = connect_state.discord_token;
-				const auto connect_response = connect_state.query_pending
-					&& connect_state.host_defined
-					&& challenge == connect_state.challenge
-					&& is_matching_ip_endpoint(from, connect_state.host);
+				const auto connect_response = connection.query_pending && connection.host_defined
+					&& challenge == connection.challenge && is_matching_ip_endpoint(from, connection.host);
 				if (connect_response)
 				{
 					clear_pending_connect_query();
 				}
-				const auto attempt_id = connect_state.attempt_id;
 
 				if (party_client::try_handle_sync_response(from, info, challenge))
 				{
@@ -1847,6 +1851,15 @@ namespace party
 				{
 					return;
 				}
+
+				const auto attempt_id = connection.attempt_id;
+				auto restore_on_failure = utils::finally([]
+				{
+					if (!download::active())
+					{
+						download::connection_failed();
+					}
+				});
 
 				int protocol{};
 				if (!parse_info_int(info.get("protocol"), 0, std::numeric_limits<int>::max(), protocol)
@@ -1876,15 +1889,15 @@ namespace party
 
 				const auto session_kind = party::session::classify(info.get("party_session"));
 
-				if (!expected_session_id.empty())
+				if (!connection.expected_session_id.empty())
 				{
 					const auto invite_session = session_kind == party::session::kind::custom
 						|| session_kind == party::session::kind::social;
-					const auto follow_session = follow_party
+					const auto follow_session = connection.follow_party
 						&& (session_kind == party::session::kind::dedicated
 							|| session_kind == party::session::kind::headquarters);
 					const auto session_matches = utils::string::to_lower(info.get("session_id"))
-						== utils::string::to_lower(expected_session_id);
+						== utils::string::to_lower(connection.expected_session_id);
 
 					if ((!invite_session && !follow_session) || !session_matches)
 					{
@@ -1915,24 +1928,65 @@ namespace party
 				console::info("[party] validated server response from %s.\n",
 					network::net_adr_to_string(from));
 
-				// Dedicated and custom lobbies can be joined before gameplay starts.
-				// Hand the stock session descriptor to CL_Connect before applying
-				// direct-game connection requirements such as sv_running.
-				if (party_client::try_handle_join(from, info, max_clients, attempt_id, friend_join, discord_token,
-					!expected_session_id.empty() && !follow_party && !reconnecting, follow_party))
+				// Validate the descriptor before requesting content, but resolve local maps
+				// only after the download and mod activation have completed.
+				const auto mapname = info.get("mapname");
+				const auto gametype = info.get("gametype");
+
+				const auto hosted = session_kind != party::session::kind::none;
+				const auto social = session_kind == party::session::kind::social;
+				if (session_kind == party::session::kind::invalid
+					|| (hosted && !party::session::valid_descriptor({ info.get("session_host"),
+						info.get("session_key"), info.get("session_id") }))
+					|| (hosted && (info.get("party_mapname") != mapname
+						|| info.get("party_gametype") != gametype))
+					|| (!social && (!content::valid_name(utils::string::to_lower(mapname)) || gametype.empty()))
+					|| (!hosted && info.get("sv_running") != "1"))
+				{
+					console::error("Connection failed: invalid session or map.\n");
+					return;
+				}
+
+				if (download::prepare_join(info, attempt_id, from, [connection, from, attempt_id]
+				{
+					if (!is_connection_attempt_current(attempt_id))
+					{
+						return;
+					}
+
+					// Query again with the original invitation context and a fresh challenge.
+					// Never replay a session descriptor captured before a long download.
+					connect_state = connection;
+					if (connection.invite_expires && static_cast<std::uint64_t>(std::time(nullptr)) >= connection.invite_expires)
+					{
+						connect_state.friend_join = true;
+						connect_state.discord_token = 0;
+					}
+
+					party_client::resume_content_join(attempt_id);
+					connect(from, attempt_id);
+				}))
 				{
 					return;
 				}
 
-				const auto sv_running = info.get("sv_running");
-				if (sv_running != "1")
+				// Dedicated and custom lobbies can be joined before gameplay starts.
+				// Hand the stock session descriptor to CL_Connect before applying
+				// direct-game connection requirements such as sv_running.
+				const auto custom_invite = !connection.expected_session_id.empty()
+					&& !connection.follow_party && !connection.reconnecting;
+				if (party_client::try_handle_join(from, info, max_clients, attempt_id, connection.friend_join,
+					connection.discord_token, custom_invite, connection.follow_party))
+				{
+					restore_on_failure.cancel();
+					return;
+				}
+
+				if (info.get("sv_running") != "1")
 				{
 					console::error("Connection failed: server is not running.\n");
 					return;
 				}
-
-				const auto mapname = info.get("mapname");
-				const auto gametype = info.get("gametype");
 
 				{
 					// Only validates the map, connect_to_server registers it again when it connects
@@ -1953,6 +2007,7 @@ namespace party
 				);
 
 				auto target = from;
+				restore_on_failure.cancel();
 
 				scheduler::once([target, mapname, gametype, max_clients, attempt_id]()
 				{

@@ -7,6 +7,7 @@
 #include "dedicated_party.hpp"
 #include "headquarters.hpp"
 #include "party.hpp"
+#include "download.hpp"
 #include "network.hpp"
 #include "scheduler.hpp"
 #include "upnp.hpp"
@@ -1237,6 +1238,8 @@ namespace party_client
 			return false;
 		}
 
+		auto restore_on_failure = utils::finally(&download::restore_selection);
+
 		const auto is_hq_join = kind == party::session::kind::headquarters;
 		const auto is_social_join = kind == party::session::kind::social;
 		if (follow_party && (!is_party_follow_current(attempt_id) || is_social_join
@@ -1293,6 +1296,8 @@ namespace party_client
 		}
 
 		registration.keep();
+		restore_on_failure.cancel();
+
 		auto pending_follow = follow_party ? std::move(party_follow) : std::nullopt;
 		cancel_pending_connection();
 		party_follow = std::move(pending_follow);
@@ -1321,12 +1326,14 @@ namespace party_client
 					|| (!*game::virtualLobby_Loaded && !*game::virtualLobby_Requested))
 				{
 					console::error("[HQ] Return to the online Multiplayer menu before joining.\n");
+					download::restore_selection();
 					return scheduler::cond_end;
 				}
 
 				if (std::chrono::steady_clock::now() >= deadline)
 				{
 					console::error("[HQ] Loading timed out; join cancelled.\n");
+					download::restore_selection();
 					return scheduler::cond_end;
 				}
 
@@ -1371,11 +1378,20 @@ namespace party_client
 		auto* private_party = game::Party_GetPrivatePartyData();
 		return party_follow && party_follow->attempt_id == attempt_id
 			&& party::is_connection_attempt_current(attempt_id)
-			&& std::chrono::steady_clock::now() < party_follow->expires
+			&& (std::chrono::steady_clock::now() < party_follow->expires || download::active())
 			&& private_party && private_party->session && utils::hook::invoke<bool>(0x471200_g, private_party)
 			&& private_party->session->sessionId == party_follow->private_session
 			&& !game::Party_AreWeHost(private_party)
 			&& utils::hook::invoke<bool>(0x479490_g, private_party, &party_follow->leader);
+	}
+
+	void resume_content_join(const std::uint64_t attempt_id)
+	{
+		if (party_follow && party_follow->attempt_id == attempt_id
+			&& party::is_connection_attempt_current(attempt_id))
+		{
+			party_follow->expires = std::chrono::steady_clock::now() + 90s;
+		}
 	}
 
 	bool is_pending_internal_connect(const std::string_view session_id,
