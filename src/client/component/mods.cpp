@@ -4,6 +4,7 @@
 #include "game/game.hpp"
 #include "game/ui_scripting/types.hpp"
 
+#include "command.hpp"
 #include "fastfiles.hpp"
 #include "filesystem.hpp"
 #include "mods.hpp"
@@ -21,6 +22,7 @@ namespace mods
 	{
 		std::string loaded_mod;
 		std::filesystem::path loaded_mod_path;
+		bool changing{};
 
 		std::filesystem::path get_mods_directory()
 		{
@@ -60,9 +62,8 @@ namespace mods
 
 		bool can_change_mods()
 		{
-			return !game::environment::is_dedicated() &&
-				(game::environment::is_multiplayer() || game::environment::is_zombies()) &&
-				game::virtual_lobby_loaded();
+			return !changing && game::environment::uses_multiplayer_binary()
+				&& (game::environment::is_dedicated() ? !game::is_server_running() : game::virtual_lobby_loaded());
 		}
 
 		bool supports_current_mode(const mod_info& info)
@@ -166,7 +167,7 @@ namespace mods
 			return true;
 		}
 
-		void mount_mod(const std::string& name)
+		void mount_mod(const std::string& name, const std::filesystem::path& path)
 		{
 			if (!loaded_mod_path.empty())
 			{
@@ -181,16 +182,8 @@ namespace mods
 			}
 
 			loaded_mod = name;
-			loaded_mod_path = get_mod_path(name);
+			loaded_mod_path = path;
 			filesystem::register_path(loaded_mod_path);
-		}
-
-		void restart_lui()
-		{
-			scheduler::once([]()
-			{
-				game::LUI_CoD_Restart(true);
-			}, scheduler::main);
 		}
 
 		void initialize_mods()
@@ -231,6 +224,53 @@ namespace mods
 		return loaded_mod;
 	}
 
+	std::filesystem::path get_loaded_mod_path()
+	{
+		return loaded_mod_path;
+	}
+
+	bool is_changing()
+	{
+		return changing;
+	}
+
+	bool activate(const std::string& name, const std::filesystem::path& path,
+		const std::function<void()>& on_loaded)
+	{
+		if (!can_change_mods())
+		{
+			return false;
+		}
+
+		if (name == loaded_mod && path == loaded_mod_path)
+		{
+			// Keep the active mod ahead of a newly mounted usermap in the search order.
+			if (!path.empty())
+			{
+				filesystem::unregister_path(path);
+				filesystem::register_path(path);
+			}
+
+			on_loaded();
+			return true;
+		}
+
+		mount_mod(name, path);
+		changing = true;
+		fastfiles::reload_mod_zone([on_loaded]
+		{
+			if (!game::environment::is_dedicated())
+			{
+				game::LUI_CoD_Restart(true);
+			}
+
+			changing = false;
+			scheduler::once(on_loaded, scheduler::main);
+		});
+
+		return true;
+	}
+
 	std::vector<std::string> get_mod_list()
 	{
 		std::vector<std::string> result;
@@ -251,7 +291,7 @@ namespace mods
 
 			const auto name = it->path().filename().string();
 			if (is_safe_mod_name(name) && is_supported_mod_folder(it->path()) &&
-				supports_current_mode(get_mod_info(name)))
+				supports_current_mode(get_mod_info(name, it->path())))
 			{
 				result.push_back(name);
 			}
@@ -263,17 +303,16 @@ namespace mods
 
 	mod_info get_mod_info(const std::string& name)
 	{
+		return get_mod_info(name, name == loaded_mod ? loaded_mod_path : get_mod_path(name));
+	}
+
+	mod_info get_mod_info(const std::string& name, const std::filesystem::path& path)
+	{
 		mod_info info{};
 		info.name = name;
 		info.description = "No description provided.";
 
-		if (!is_safe_mod_name(name))
-		{
-			return info;
-		}
-
-		const auto path = get_mod_path(name);
-		if (!is_supported_mod_folder(path))
+		if (!is_safe_mod_name(name) || !is_supported_mod_folder(path))
 		{
 			return info;
 		}
@@ -286,13 +325,7 @@ namespace mods
 
 		rapidjson::Document document;
 		document.Parse(data.c_str());
-		if (document.HasParseError() || !document.IsObject())
-		{
-			invalidate_mode(info);
-			return info;
-		}
-
-		if (!parse_mode(document, info))
+		if (document.HasParseError() || !document.IsObject() || !parse_mode(document, info))
 		{
 			invalidate_mode(info);
 			return info;
@@ -303,7 +336,7 @@ namespace mods
 		info.description = read_string_member(document, "description", info.description);
 		info.author = read_string_member(document, "author");
 		info.version = read_string_member(document, "version");
-		
+
 		return info;
 	}
 
@@ -315,26 +348,26 @@ namespace mods
 			return;
 		}
 
-		if (!is_safe_mod_name(name) || !is_supported_mod_folder(get_mod_path(name)))
+		const auto path = is_safe_mod_name(name) ? get_mod_path(name) : std::filesystem::path{};
+		if (path.empty() || !is_supported_mod_folder(path))
 		{
 			console::warn("[Mods] '%s' is not a valid S2x mod folder. Expected s2x/mods/<name>/scripts, ui_scripts or zone.\n", name.data());
 			return;
 		}
 
-		if (!supports_current_mode(get_mod_info(name)))
+		if (!supports_current_mode(get_mod_info(name, path)))
 		{
 			const auto mode = game::environment::is_zombies() ? "zm" : "mp";
 			console::warn("[Mods] '%s' is not configured for %s mode in meta.json.\n", name.data(), mode);
 			return;
 		}
 
-		if (loaded_mod == name)
+		if (loaded_mod == name && loaded_mod_path == path)
 		{
 			return;
 		}
 
-		mount_mod(name);
-		fastfiles::reload_mod_zone(restart_lui);
+		activate(name, path, [] {});
 	}
 
 	void unload()
@@ -350,8 +383,7 @@ namespace mods
 			return;
 		}
 
-		mount_mod("");
-		fastfiles::reload_mod_zone(restart_lui);
+		activate("", {}, [] {});
 	}
 
 	void install_lua_api()
@@ -414,15 +446,26 @@ namespace mods
 	public:
 		void post_unpack() override
 		{
-			if (game::environment::is_dedicated() ||
-				(!game::environment::is_multiplayer() && !game::environment::is_zombies()))
+			if (!game::environment::uses_multiplayer_binary())
 			{
 				return;
 			}
 
 			initialize_mods();
 
-			ui_scripting::on_start(install_lua_api);
+			command::add("loadmod", [](const command::params& params)
+			{
+				if (params.size() == 2)
+				{
+					load(params[1]);
+				}
+			});
+			command::add("unloadmod", unload);
+
+			if (!game::environment::is_dedicated())
+			{
+				ui_scripting::on_start(install_lua_api);
+			}
 		}
 	};
 }

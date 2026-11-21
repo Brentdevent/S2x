@@ -40,6 +40,7 @@ namespace content
 	{
 		std::string json;
 		std::string hash;
+		std::uint64_t size{};
 	};
 
 	std::shared_ptr<std::FILE> open_original(const std::filesystem::path& path, file_stamp& stamp);

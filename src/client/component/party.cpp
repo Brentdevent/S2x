@@ -7,12 +7,15 @@
 #include "dedicated_party.hpp"
 #include "party_client.hpp"
 #include "fastfiles.hpp"
+#include "content_server.hpp"
+#include "mods.hpp"
 #include "headquarters.hpp"
 #include "command.hpp"
 #include "scheduler.hpp"
 #include "network.hpp"
 
 #include "game/dvars.hpp"
+#include "game/content.hpp"
 #include "game/party_invite.hpp"
 #include "game/ui_scripting/execution.hpp"
 
@@ -1031,6 +1034,29 @@ namespace party
 
 		void start_map(const command::params& params)
 		{
+			if (mods::is_changing())
+			{
+				const auto text = params.join(0);
+				const auto attempt_id = connect_state.attempt_id;
+				scheduler::schedule([text, attempt_id]
+				{
+					if (!is_connection_attempt_current(attempt_id))
+					{
+						return scheduler::cond_end;
+					}
+
+					if (mods::is_changing())
+					{
+						return scheduler::cond_continue;
+					}
+
+					start_map(command::params{ text });
+					return scheduler::cond_end;
+				}, scheduler::main);
+
+				return;
+			}
+
 			if (params.size() < 2)
 			{
 				console::info("usage: map <mapname> [gametype]: loads a map with an optional gametype\n");
@@ -1370,6 +1396,11 @@ namespace party
 			info.set("sv_running", match_running ? "1" : "0");
 			info.set("protocol", std::to_string(PROTOCOL));
 			info.set("s2x", "1");
+
+			if (response_command == "s2x_infoResponse" && (has_party_session || gameplay_running))
+			{
+				content_server::append_info(info, mapname);
+			}
 
 			if (has_party_session && response_command == "s2x_infoResponse")
 			{

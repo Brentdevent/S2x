@@ -10,6 +10,7 @@
 namespace content
 {
 	constexpr std::size_t max_manifest_size = 1024 * 1024;
+	constexpr std::uint64_t max_package_size = 32ull * 1024 * 1024 * 1024;
 
 	struct file
 	{

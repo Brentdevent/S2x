@@ -14,7 +14,6 @@ namespace content
 	namespace
 	{
 		constexpr std::size_t max_files = 4096;
-		constexpr std::uint64_t max_package_size = 32ull * 1024 * 1024 * 1024;
 
 		bool is_name_character(const char c)
 		{
@@ -470,6 +469,6 @@ namespace content
 		std::string json{ buffer.GetString(), buffer.GetSize() };
 		parse_manifest(json, source.kind, source.name, modes.front());
 		const auto hash = utils::string::to_lower(utils::cryptography::sha256::compute(json, true));
-		return { std::move(json), hash };
+		return { std::move(json), hash, total };
 	}
 }
