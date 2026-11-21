@@ -84,6 +84,7 @@ namespace party
 			game::netadr_s host{};
 			std::string challenge{};
 			std::string expected_session_id{};
+			std::string rotation_session_id{};
 			bool friend_join{};
 			bool follow_party{};
 			bool reconnecting{};
@@ -160,6 +161,7 @@ namespace party
 			connect_state.query_pending = false;
 			connect_state.challenge.clear();
 			connect_state.expected_session_id.clear();
+			connect_state.rotation_session_id.clear();
 			connect_state.friend_join = false;
 			connect_state.follow_party = false;
 			connect_state.reconnecting = false;
@@ -1503,6 +1505,36 @@ namespace party
 		return connect_state.attempt_id;
 	}
 
+	void rejoin_for_map_rotation(const game::netadr_s& host, const std::string& session_id, const std::string& map)
+	{
+		const auto attempt_id = invalidate_connection_attempt();
+		connect_state.rotation_session_id = session_id;
+		download::begin_map_rotation(network::net_adr_to_string(host), map);
+
+		const auto deadline = std::chrono::steady_clock::now() + 90s;
+		scheduler::schedule([host, attempt_id, deadline]
+		{
+			if (!is_connection_attempt_current(attempt_id))
+			{
+				return scheduler::cond_end;
+			}
+
+			if (game::virtual_lobby_loaded() && game::CL_IsLocalClientInGame(0))
+			{
+				connect(host, attempt_id);
+				return scheduler::cond_end;
+			}
+
+			if (std::chrono::steady_clock::now() >= deadline)
+			{
+				download::connection_failed("Timed out returning to the lobby for the next map. Please join the server again.");
+				return scheduler::cond_end;
+			}
+
+			return scheduler::cond_continue;
+		}, scheduler::main, 100ms);
+	}
+
 	std::string get_current_session_id(const int party_type)
 	{
 		const auto* lobby = game::Lobby_GetPartyData(party_type);
@@ -1889,6 +1921,14 @@ namespace party
 
 				const auto session_kind = party::session::classify(info.get("party_session"));
 
+				const auto rotation = !connection.rotation_session_id.empty();
+				if (rotation && (session_kind != party::session::kind::dedicated
+					|| info.get("session_id") != connection.rotation_session_id))
+				{
+					download::connection_failed("The server's session changed during map rotation. Please join it again.");
+					return;
+				}
+
 				if (!connection.expected_session_id.empty())
 				{
 					const auto invite_session = session_kind == party::session::kind::custom
@@ -1947,6 +1987,14 @@ namespace party
 					return;
 				}
 
+				const auto missing_map = rotation && !fastfiles::exists(mapname);
+				if (missing_map && info.get("content_map").empty() && info.get("content_mod").empty())
+				{
+					download::connection_failed("The server switched to " + mapname
+						+ " and does not offer it for download. Install the map to rejoin.");
+					return;
+				}
+
 				if (download::prepare_join(info, attempt_id, from, [connection, from, attempt_id]
 				{
 					if (!is_connection_attempt_current(attempt_id))
@@ -1967,6 +2015,12 @@ namespace party
 					connect(from, attempt_id);
 				}))
 				{
+					return;
+				}
+
+				if (missing_map)
+				{
+					download::connection_failed("The required map " + mapname + " is still unavailable. Please check its files.");
 					return;
 				}
 

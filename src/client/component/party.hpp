@@ -26,6 +26,7 @@ namespace party
 	std::uint64_t get_connection_attempt_id();
 	void cancel_pending_connection();
 	void queue_connect(std::string address);
+	void rejoin_for_map_rotation(const game::netadr_s& host, const std::string& session_id, const std::string& map);
 	void queue_session_join(std::string address, std::string session_id, std::uint64_t expires,
 		bool friend_join = false, std::uint32_t discord_token = 0, bool follow_party = false);
 	std::string get_current_session_id(int party_type = 0);

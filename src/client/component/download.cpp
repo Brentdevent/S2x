@@ -619,6 +619,11 @@ namespace download
 			return false;
 		}
 
+		if (status == "rotation")
+		{
+			set_status("", "");
+		}
+
 		const auto version = info.get("content_version");
 		if (version.empty())
 		{
@@ -803,13 +808,34 @@ namespace download
 		return pending != nullptr;
 	}
 
-	void connection_failed()
+	bool is_map_package_active(const std::string& hash)
 	{
-		if (status == "preparing")
+		return !hash.empty() && hash == selected_map_hash;
+	}
+
+	void begin_map_rotation(const std::string& host, const std::string& map)
+	{
+		session = { host, {}, map, {}, false };
+		set_status("rotation", "The server changed maps. Checking required content...");
+	}
+
+	void connection_failed(const std::string& reason)
+	{
+		if (!reason.empty())
+		{
+			reject(reason);
+			return;
+		}
+
+		if (status == "rotation")
+		{
+			set_status("error", "Could not confirm the server's next map. Please try joining again.");
+		}
+		else if (status == "preparing")
 		{
 			set_status("error", "The host stopped responding while preparing its content. Please try joining again.");
 		}
-		else if (previous_mod && status.empty())
+		else if (status == "joining" || (previous_mod && status.empty()))
 		{
 			set_status("error", "Content is ready, but the session could not be joined. Please try joining again.");
 		}

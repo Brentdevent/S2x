@@ -5,6 +5,7 @@
 #include "arena.hpp"
 #include "command.hpp"
 #include "dedicated_party.hpp"
+#include "fastfiles.hpp"
 #include "headquarters.hpp"
 #include "party.hpp"
 #include "download.hpp"
@@ -14,6 +15,7 @@
 
 #include "console/console.hpp"
 
+#include "game/content.hpp"
 #include "game/ui_scripting/execution.hpp"
 
 #include "ui_scripting.hpp"
@@ -38,6 +40,7 @@ namespace party_client
 		utils::hook::detour party_atomic_setup_potential_host_hook;
 		utils::hook::detour party_atomic_request_join_hook;
 		utils::hook::detour party_client_handle_go_hook;
+		utils::hook::detour party_client_start_match_hook;
 		utils::hook::detour party_client_process_party_state_hook;
 
 		struct hosted_party_join_state_t
@@ -60,6 +63,7 @@ namespace party_client
 		{
 			game::netadr_s target{};
 			std::string session_id{};
+			std::uint64_t attempt_id{};
 			std::uint64_t match_sequence{};
 			std::string map_name{};
 			std::string gametype{};
@@ -67,6 +71,7 @@ namespace party_client
 			game::PartyData* game_lobby{};
 			int max_players{};
 			bool sync_after_next_go{};
+			bool rejoining_for_content{};
 		};
 
 		hosted_party_join_state_t hosted_party_join_state{};
@@ -391,6 +396,82 @@ namespace party_client
 				&& game::NET_CompareAdr(address, &hosted_dedicated_party_state.target);
 		}
 
+		bool is_rotation_map(const std::string_view name)
+		{
+			return content::valid_name(name) && name.starts_with("mp_")
+				&& (name.starts_with("mp_zombie_") == game::environment::is_zombies());
+		}
+
+		bool rotation_needs_content(const utils::info_string& info, const std::string& map)
+		{
+			if (!fastfiles::exists(map))
+			{
+				return true;
+			}
+
+			if (info.get("content_version") != "2" || info.get("content_map") != map)
+			{
+				return false;
+			}
+
+			const auto hash = info.get("content_map_hash");
+			return (content::valid_hash(hash) && !download::is_map_package_active(hash))
+				|| (hash.empty() && info.get("content_pending") == "1");
+		}
+
+		void queue_rotation_content(const std::string& map)
+		{
+			const auto attempt = hosted_dedicated_party_state.attempt_id;
+			if (hosted_dedicated_party_state.rejoining_for_content || !party::is_connection_attempt_current(attempt))
+			{
+				return;
+			}
+
+			hosted_dedicated_party_state.rejoining_for_content = true;
+			const auto session = hosted_dedicated_party_state.session_id;
+			console::info("Hosted dedicated lobby: checking content for the next map '%s'.\n", map.data());
+
+			scheduler::once([attempt, session, map]
+			{
+				if (!party::is_connection_attempt_current(attempt) || hosted_dedicated_party_state.session_id != session
+					|| !hosted_dedicated_party_state.rejoining_for_content)
+				{
+					return;
+				}
+
+				auto* lobby = game::Lobby_GetPartyData(0);
+				if (!has_dedicated_session(lobby))
+				{
+					hosted_dedicated_party_state.rejoining_for_content = false;
+					return;
+				}
+
+				// Use the same game-party stop as the stock unavailable-content path in
+				// CL_ConnectAndPreloadMap, after the native launch handler has returned.
+				const auto host = hosted_dedicated_party_state.target;
+				utils::hook::invoke<void>(0x4843B0_g, lobby);
+				hosted_dedicated_party_state = {};
+				joined_game_target = {};
+
+				party::rejoin_for_map_rotation(host, session, map);
+			}, scheduler::main);
+		}
+
+		std::int64_t party_client_start_match_stub(game::PartyData* party_data, const unsigned int playlist,
+			const unsigned int entry, const int match_setting, const int hub_mode, const char* map,
+			const char* gametype, const char launch_setting)
+		{
+			if (map && is_rotation_map(map) && has_dedicated_session(party_data)
+				&& ((!hub_mode && hosted_dedicated_party_state.rejoining_for_content) || !fastfiles::exists(map)))
+			{
+				queue_rotation_content(map);
+				return 0;
+			}
+
+			return party_client_start_match_hook.invoke<std::int64_t>(party_data, playlist, entry,
+				match_setting, hub_mode, map, gametype, launch_setting);
+		}
+
 		bool update_hosted_dedicated_party_match(const std::string_view map_name,
 			const std::string_view gametype, const bool apply_settings)
 		{
@@ -428,7 +509,7 @@ namespace party_client
 
 		void request_hosted_dedicated_party_sync()
 		{
-			if (!hosted_dedicated_party_state.sync_after_next_go)
+			if (!hosted_dedicated_party_state.sync_after_next_go || hosted_dedicated_party_state.rejoining_for_content)
 			{
 				return;
 			}
@@ -491,7 +572,18 @@ namespace party_client
 				// CL_ConnectAndPreloadMap as the map and gametype respectively.
 				const auto* map_name = game::Cmd_Argv(5);
 				const auto* gametype = game::Cmd_Argv(6);
-				if (map_name && gametype
+				if (map_name && is_rotation_map(map_name) && has_dedicated_session(party_data)
+					&& !fastfiles::exists(map_name))
+				{
+					// A map can still have an arena entry after its files were removed.
+					// Ask for the current manifest without publishing it as the local match.
+					hosted_dedicated_party_state.sync_after_next_go = true;
+					if (hosted_dedicated_party_state.sync_challenge.empty())
+					{
+						request_hosted_dedicated_party_sync();
+					}
+				}
+				else if (map_name && gametype
 					&& update_hosted_dedicated_party_match(map_name, gametype, false))
 				{
 					hosted_go = true;
@@ -651,6 +743,7 @@ namespace party_client
 			}
 			hosted_dedicated_party_state.target = pending_join.target;
 			hosted_dedicated_party_state.session_id = pending_join.session_id;
+			hosted_dedicated_party_state.attempt_id = pending_join.attempt_id;
 			hosted_dedicated_party_state.match_sequence = pending_join.match_sequence;
 			hosted_dedicated_party_state.map_name = pending_join.map_name;
 			hosted_dedicated_party_state.gametype = pending_join.gametype;
@@ -1460,20 +1553,35 @@ namespace party_client
 		}
 
 		hosted_dedicated_party_state.sync_challenge.clear();
+		const party::session::descriptor session{
+			info.get("session_host"), info.get("session_key"), info.get("session_id")
+		};
 		if (party::session::classify(info.get("party_session")) == party::session::kind::dedicated
-			&& info.get("session_id") == hosted_dedicated_party_state.session_id
+			&& session.session_id == hosted_dedicated_party_state.session_id
 			&& party::session::is_dedicated_lobby(game::Lobby_GetPartyData(0)))
 		{
 			hosted_dedicated_party_state.max_players = max_players;
 			apply_hosted_party_capacity(hosted_dedicated_party_state.game_lobby);
 			// Keep the next rotation entry out of live map dvars while the current map
 			// is unloading. CL_ConnectAndPreloadMap commits it when the server sends go.
-			if (match_sequence > hosted_dedicated_party_state.match_sequence
-				&& update_hosted_dedicated_party_match(
-					info.get("party_mapname"), info.get("party_gametype"), false))
+			if (match_sequence > hosted_dedicated_party_state.match_sequence)
 			{
-				hosted_dedicated_party_state.match_sequence = match_sequence;
-				hosted_dedicated_party_state.sync_after_next_go = false;
+				const auto map = info.get("party_mapname");
+				const auto gametype = info.get("party_gametype");
+				if (game::virtual_lobby_loaded() && party::session::valid_descriptor(session)
+					&& is_rotation_map(map) && info.get("mapname") == map
+					&& info.get("gametype") == gametype && !gametype.empty() && party::validate_gametype(gametype)
+					&& rotation_needs_content(info, map))
+				{
+					queue_rotation_content(map);
+					return true;
+				}
+
+				if (update_hosted_dedicated_party_match(map, gametype, false))
+				{
+					hosted_dedicated_party_state.match_sequence = match_sequence;
+					hosted_dedicated_party_state.sync_after_next_go = false;
+				}
 			}
 			refresh_presentation();
 		}
@@ -1571,6 +1679,7 @@ namespace party_client
 		++pending_join_generation;
 		hosted_party_join_state = {};
 		hosted_dedicated_go_in_progress = false;
+		hosted_dedicated_party_state.rejoining_for_content = false;
 	}
 
 	void commit_direct_connection()
@@ -1638,6 +1747,10 @@ namespace party_client
 
 			party_client_handle_go_hook.create(
 				game::PartyClient_HandleGo, party_client_handle_go_stub);
+
+			// Both launch paths (472BC2 and 33CF7F) enter here before the native
+			// client changes hub mode or calls CL_ConnectAndPreloadMap.
+			party_client_start_match_hook.create(0x475060_g, party_client_start_match_stub);
 			party_client_process_party_state_hook.create(
 				game::PartyClient_ProcessPartyState, party_client_process_party_state_stub);
 		}
