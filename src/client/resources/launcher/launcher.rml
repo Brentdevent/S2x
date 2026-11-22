@@ -52,7 +52,7 @@
                     <div class="profile-create">
                         <div class="profile-input-row">
                             <input id="profile-name" type="text" placeholder="Profile name" maxlength="32" />
-                            <button id="create-profile" action="create-profile">Create</button>
+                            <button id="create-profile" class="option-button" action="create-profile">Create</button>
                         </div>
                         <div id="create-profile-error" class="profile-error"></div>
                     </div>
@@ -90,6 +90,14 @@
                     </div>
                     <span class="switch"><span class="switch-knob"></span></span>
                 </button>
+                <div class="option-row">
+                    <div class="option-text">
+                        <div class="option-title">Server downloads</div>
+                        <div id="downloads-folder" class="option-desc"></div>
+                        <div id="downloads-usage" class="option-desc"></div>
+                    </div>
+                    <button id="clear-downloads" class="option-button" action="clear-downloads">Clear downloads&#8230;</button>
+                </div>
             </div>
 
             <div id="menu-about" class="panel">
