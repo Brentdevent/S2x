@@ -146,8 +146,7 @@ namespace content
 		});
 	}
 
-	package parse_manifest(const std::string& data, const std::string& kind,
-		const std::string& name, const std::string& mode)
+	package parse_manifest(const std::string& data)
 	{
 		if (data.size() > max_manifest_size)
 		{
@@ -161,17 +160,18 @@ namespace content
 			invalid_manifest();
 		}
 
+		const auto kind = string_member(document, "kind");
+		const auto name = string_member(document, "name");
 		if (!valid_name(name) || (kind != "mod" && kind != "map")
 			|| !document.HasMember("version") || !document["version"].IsInt() || document["version"].GetInt() != 1
-			|| string_member(document, "kind") != kind || string_member(document, "name") != name
-			|| !document.HasMember("modes") || !document["modes"].IsArray()
+			|| !document.HasMember("modes") || !document["modes"].IsArray() || document["modes"].Empty()
 			|| !document.HasMember("files") || !document["files"].IsArray()
 			|| document["files"].Empty() || document["files"].Size() > max_files)
 		{
 			invalid_manifest();
 		}
 
-		bool compatible{};
+		package result{ kind, name, string_member(document, "title") };
 		for (const auto& value : document["modes"].GetArray())
 		{
 			if (!value.IsString())
@@ -185,15 +185,9 @@ namespace content
 				invalid_manifest();
 			}
 
-			compatible = compatible || supported == mode;
+			result.modes.emplace_back(supported);
 		}
 
-		if (!compatible)
-		{
-			throw std::runtime_error("This content does not support the current game mode.");
-		}
-
-		package result{ kind, name, string_member(document, "title") };
 		if (result.title.empty() || result.title.size() > 128
 			|| std::ranges::any_of(result.title, [](const unsigned char c) { return c < 32 || c == 127; }))
 		{
@@ -243,8 +237,26 @@ namespace content
 		return result;
 	}
 
+	package parse_manifest(const std::string& data, const std::string& kind,
+		const std::string& name, const std::string& mode)
+	{
+		auto result = parse_manifest(data);
+		if (result.kind != kind || result.name != name)
+		{
+			invalid_manifest();
+		}
+
+		if (std::ranges::find(result.modes, mode) == result.modes.end())
+		{
+			throw std::runtime_error("This content does not support the current game mode.");
+		}
+
+		return result;
+	}
+
 	void check_cached_directory(const std::filesystem::path& root, const std::vector<file>& files)
 	{
+		utils::download::check_path(root);
 		if (!std::filesystem::exists(root))
 		{
 			return;

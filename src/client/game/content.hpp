@@ -26,11 +26,13 @@ namespace content
 		std::string title;
 		std::vector<file> files;
 		std::uint64_t size{};
+		std::vector<std::string> modes;
 	};
 
 	bool valid_name(std::string_view name);
 	bool valid_hash(std::string_view hash);
 
+	package parse_manifest(const std::string& data);
 	package parse_manifest(const std::string& data, const std::string& kind, const std::string& name,
 		const std::string& mode);
 	void check_cached_directory(const std::filesystem::path& root, const std::vector<file>& files);

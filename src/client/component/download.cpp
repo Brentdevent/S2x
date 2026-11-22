@@ -13,6 +13,7 @@
 #include "ui_scripting.hpp"
 
 #include "game/content.hpp"
+#include "game/content_storage.hpp"
 #include "game/ui_scripting/execution.hpp"
 
 #include <utils/concurrency.hpp>
@@ -92,11 +93,11 @@ namespace download
 		std::function<void()> work;
 		bool stopping{};
 		std::thread worker;
-		std::filesystem::path cache_root;
+		content_storage::cache cache;
 
 		std::filesystem::path package_root(const required_package& package)
 		{
-			return cache_root / package.hash / "files";
+			return cache.root / package.hash / "files";
 		}
 
 		bool is_current(const std::shared_ptr<join_request>& request)
@@ -162,7 +163,7 @@ namespace download
 		std::optional<content::package> load_manifest(const join_request& request, const required_package& package,
 			const utils::download::progress_callback& progress)
 		{
-			const auto path = cache_root / package.hash / "manifest.json";
+			const auto path = cache.root / package.hash / "manifest.json";
 			std::error_code error;
 			if (std::filesystem::file_size(path, error) > content::max_manifest_size || error
 				|| utils::download::file_hash(path, progress) != package.hash)
@@ -362,7 +363,7 @@ namespace download
 				}
 
 				content::check_cached_directory(root, package.manifest.files);
-				const auto approval = cache_root / package.hash / "approved";
+				const auto approval = cache.root / package.hash / "approved";
 				utils::download::check_path(approval);
 				if (!utils::io::write_file(approval.wstring(), package.hash))
 				{
@@ -436,7 +437,7 @@ namespace download
 			for (auto& package : request->packages)
 			{
 				const auto root = package_root(package);
-				const auto approval = cache_root / package.hash / "approved";
+				const auto approval = cache.root / package.hash / "approved";
 				utils::download::check_path(approval);
 
 				std::error_code error;
@@ -476,9 +477,7 @@ namespace download
 				throw std::runtime_error("The host has no valid content download address.");
 			}
 
-			utils::download::check_path(cache_root);
-			std::filesystem::create_directories(cache_root);
-			if (std::filesystem::space(cache_root).available < disk_space + 64 * 1024 * 1024)
+			if (std::filesystem::space(cache.root).available < disk_space + 64 * 1024 * 1024)
 			{
 				throw std::runtime_error("There is not enough free disk space for the required content.");
 			}
@@ -777,6 +776,19 @@ namespace download
 			return reject("The host kept changing its required content. Please try joining again.");
 		}
 
+		if (!request->packages.empty() && !cache.lock)
+		{
+			try
+			{
+				// The engine can read mounted files even after the download worker finishes.
+				cache = content_storage::open();
+			}
+			catch (const std::exception& error)
+			{
+				return reject(error.what());
+			}
+		}
+
 		cancel_pending_request();
 		pending = request;
 		++ui_generation;
@@ -889,8 +901,6 @@ namespace download
 			{
 				return;
 			}
-
-			cache_root = game::get_appdata_path() / "content";
 
 			worker = utils::thread::create_named_thread("Content Downloads", []
 			{
