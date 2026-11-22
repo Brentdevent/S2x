@@ -98,7 +98,8 @@ namespace ui_scripting
 				}
 			}
 
-			if (normalized_name.find("ui_scripts/") != std::string::npos && utils::io::file_exists(normalized_name))
+			if (normalized_name.find("ui_scripts/") != std::string::npos
+				&& utils::io::file_exists(utils::io::path_from_utf8(normalized_name).wstring()))
 			{
 				globals.loaded_scripts.push_back({ normalized_name, normalized_name });
 				return normalized_name;
@@ -154,7 +155,7 @@ namespace ui_scripting
 
 			for (const auto& candidate : candidates)
 			{
-				if (utils::io::file_exists(candidate))
+				if (utils::io::file_exists(utils::io::path_from_utf8(candidate).wstring()))
 				{
 					return candidate;
 				}
@@ -268,7 +269,7 @@ namespace ui_scripting
 			}
 		}
 
-		void load_scripts(const std::string& script_dir)
+		void load_scripts(const std::filesystem::path& script_dir)
 		{
 			if (!utils::io::directory_exists(script_dir))
 			{
@@ -282,8 +283,8 @@ namespace ui_scripting
 				std::string data{};
 				if (std::filesystem::is_directory(script) && utils::io::read_file(script / "__init__.lua", &data))
 				{
-					print_loading_script(script.generic_string());
-					load_script((script / "__init__.lua").generic_string(), data);
+					print_loading_script(utils::io::path_to_utf8(script));
+					load_script(utils::io::path_to_utf8(script / "__init__.lua"), data);
 				}
 			}
 		}
@@ -350,15 +351,15 @@ namespace ui_scripting
 
 			for (const auto& path : filesystem::get_search_paths_rev())
 			{
-				load_scripts((std::filesystem::path(path) / "ui_scripts").generic_string());
+				load_scripts(path / "ui_scripts");
 
 				if (!game::environment::uses_multiplayer_binary())
 				{
-					load_scripts((std::filesystem::path(path) / "ui_scripts/sp").generic_string());
+					load_scripts(path / "ui_scripts/sp");
 				}
 				else
 				{
-					load_scripts((std::filesystem::path(path) / "ui_scripts/mp").generic_string());
+					load_scripts(path / "ui_scripts/mp");
 				}
 			}
 
@@ -518,7 +519,8 @@ namespace ui_scripting
 
 					const auto script_name = std::exchange(globals.raw_script_name, {});
 					const auto require_root = globals.in_require_script;
-					const auto result = load_buffer(state, script_name, utils::io::read_file(script_name));
+					const auto data = utils::io::read_file(utils::io::path_from_utf8(script_name).wstring());
+					const auto result = load_buffer(state, script_name, data);
 
 					if (result == 0)
 					{

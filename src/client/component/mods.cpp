@@ -359,7 +359,7 @@ namespace mods
 		}
 
 		std::string data;
-		if (!utils::io::read_file((path / "meta.json").string(), &data))
+		if (!utils::io::read_file((path / "meta.json").wstring(), &data))
 		{
 			return info;
 		}

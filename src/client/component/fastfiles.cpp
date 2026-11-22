@@ -11,6 +11,7 @@
 #include "scheduler.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/io.hpp>
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
 
@@ -104,7 +105,7 @@ namespace fastfiles
 				}
 				else
 				{
-					console::debug("[Fastfiles] Opening '%s'\n", path.generic_string().data());
+					console::debug("[Fastfiles] Opening '%s'\n", utils::io::path_to_utf8(path).data());
 				}
 			}
 
@@ -194,9 +195,8 @@ namespace fastfiles
 				relative_paths.emplace_back(std::filesystem::path("usermaps") / usermap / filename);
 			}
 
-			for (const auto& search_path : filesystem::get_search_paths())
+			for (const auto& root : filesystem::get_search_paths())
 			{
-				const std::filesystem::path root{ search_path };
 				for (const auto& relative_path : relative_paths)
 				{
 					const auto handle = try_open_zone_file(root / relative_path, resolved);

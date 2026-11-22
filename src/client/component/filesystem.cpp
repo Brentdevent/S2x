@@ -151,11 +151,11 @@ namespace filesystem
 		{
 			const auto path_ = search_path / path;
 
-			if (utils::io::read_file(path_.generic_string(), data))
+			if (utils::io::read_file(path_.wstring(), data))
 			{
 				if (real_path)
 				{
-					*real_path = path_.generic_string();
+					*real_path = utils::io::path_to_utf8(path_);
 				}
 
 				return true;
@@ -171,11 +171,11 @@ namespace filesystem
 		{
 			const auto path_ = search_path / path;
 
-			if (utils::io::file_exists(path_.generic_string()))
+			if (utils::io::file_exists(path_.wstring()))
 			{
 				if (real_path)
 				{
-					*real_path = path_.generic_string();
+					*real_path = utils::io::path_to_utf8(path_);
 				}
 
 				return true;
@@ -208,7 +208,7 @@ namespace filesystem
 
 		if (inserted)
 		{
-			console::debug("[FS] Registering path '%s'\n", normalized.generic_string().data());
+			console::debug("[FS] Registering path '%s'\n", utils::io::path_to_utf8(normalized).data());
 		}
 	}
 
@@ -224,33 +224,20 @@ namespace filesystem
 
 		if (removed)
 		{
-			console::debug("[FS] Unregistering path '%s'\n", normalized.generic_string().data());
+			console::debug("[FS] Unregistering path '%s'\n", utils::io::path_to_utf8(normalized).data());
 		}
 	}
 
-	std::vector<std::string> get_search_paths()
+	std::vector<std::filesystem::path> get_search_paths()
 	{
-		std::vector<std::string> paths{};
-
-		for (const auto& path : snapshot_search_paths())
-		{
-			paths.push_back(path.generic_string());
-		}
-
-		return paths;
+		const auto paths = snapshot_search_paths();
+		return {paths.begin(), paths.end()};
 	}
 
-	std::vector<std::string> get_search_paths_rev()
+	std::vector<std::filesystem::path> get_search_paths_rev()
 	{
-		std::vector<std::string> paths{};
-		const auto search_paths = snapshot_search_paths();
-
-		for (auto i = search_paths.rbegin(); i != search_paths.rend(); ++i)
-		{
-			paths.push_back(i->generic_string());
-		}
-
-		return paths;
+		const auto paths = snapshot_search_paths();
+		return {paths.rbegin(), paths.rend()};
 	}
 
 	class component final : public generic_component

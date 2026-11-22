@@ -34,12 +34,7 @@ namespace arena
 
 		std::vector<std::filesystem::path> get_arena_roots()
 		{
-			std::vector<std::filesystem::path> roots;
-			for (const auto& path : filesystem::get_search_paths())
-			{
-				roots.emplace_back(path);
-			}
-
+			auto roots = filesystem::get_search_paths();
 			roots.emplace_back(utils::nt::library{}.get_folder());
 			return roots;
 		}
@@ -54,12 +49,12 @@ namespace arena
 			}
 
 			std::string data;
-			if (!utils::io::read_file(path.generic_string(), &data) || data.empty())
+			if (!utils::io::read_file(path.wstring(), &data) || data.empty())
 			{
 				return;
 			}
 
-			console::debug("[Arena] Adding '%s'\n", path.generic_string().data());
+			console::debug("[Arena] Adding '%s'\n", utils::io::path_to_utf8(path).data());
 
 			map_names.emplace_back(map_name);
 			arenas.append("\n");
@@ -122,11 +117,11 @@ namespace arena
 					}
 
 					const auto arena_path = entry.path() / (map_name + ".arena");
-					if (utils::io::file_exists(arena_path.generic_string()))
+					if (utils::io::file_exists(arena_path.wstring()))
 					{
 						add_arena_file(arena_path, map_names, arenas);
 					}
-					else if (utils::io::file_exists((entry.path() / (map_name + ".ff")).generic_string()))
+					else if (utils::io::file_exists((entry.path() / (map_name + ".ff")).wstring()))
 					{
 						add_generated_arena(map_name, map_names, arenas);
 					}

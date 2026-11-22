@@ -4,6 +4,17 @@
 
 namespace utils::io
 {
+	std::string path_to_utf8(const std::filesystem::path& path)
+	{
+		const auto text = path.generic_u8string();
+		return {text.begin(), text.end()};
+	}
+
+	std::filesystem::path path_from_utf8(const std::string& path)
+	{
+		return std::u8string(path.begin(), path.end());
+	}
+
 	bool remove_file(const std::filesystem::path& file)
 	{
 		if (DeleteFileW(file.wstring().data()) != FALSE)
