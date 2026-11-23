@@ -38,6 +38,8 @@ namespace content
 	};
 
 	bool valid_name(std::string_view name);
+	bool valid_map_for_mode(std::string_view name, std::string_view mode);
+	std::string map_id_for_mode(std::string_view name, std::string_view mode);
 	bool valid_hash(std::string_view hash);
 
 	package parse_manifest(const std::string& data);

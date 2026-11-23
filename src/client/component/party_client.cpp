@@ -299,23 +299,17 @@ namespace party_client
 
 		bool validate_map_and_gametype(const std::string& map_name, const std::string& gametype)
 		{
-			if (map_name.empty())
-			{
-				console::error("Connection failed: invalid map.\n");
-				return false;
-			}
-
-			if (gametype.empty())
-			{
-				console::error("Connection failed: invalid gametype.\n");
-				return false;
-			}
-
 			int map_index = 0;
 			if (!party::resolve_map_index(map_name, map_index))
 			{
 				console::error("Connection failed: map '%s' is not available locally.\n",
 					map_name.data());
+				return false;
+			}
+
+			if (!party::validate_gametype(gametype))
+			{
+				console::error("Connection failed: gametype '%s' is not available locally.\n", gametype.data());
 				return false;
 			}
 
@@ -422,6 +416,18 @@ namespace party_client
 		{
 			return content::valid_name(name) && name.starts_with("mp_")
 				&& (name.starts_with("mp_zombie_") == game::environment::is_zombies());
+		}
+
+		std::string get_hosted_map_id(const utils::info_string& info)
+		{
+			const auto mode = info.get("mode");
+			auto map = content::map_id_for_mode(info.get("mapname"), mode);
+			if (map != content::map_id_for_mode(info.get("party_mapname"), mode))
+			{
+				return {};
+			}
+
+			return map;
 		}
 
 		void queue_rotation_content(const std::string& map)
@@ -1430,73 +1436,79 @@ namespace party_client
 		}
 	}
 
-	bool try_handle_join(const game::netadr_s& from, const utils::info_string& info,
-		const int max_players, const std::uint64_t attempt_id, const party::join_admission& admission,
-		const bool custom_invite, const bool follow_party)
+	std::optional<hosted_session> read_hosted_session(const utils::info_string& info, const party::session::kind kind,
+		const int max_players, const std::uint64_t attempt_id, const bool follow_party)
 	{
-		const auto kind = party::session::classify(info.get("party_session"));
-		if (kind == party::session::kind::none)
-		{
-			return false;
-		}
-
-		auto restore_on_failure = utils::finally(&download::restore_selection);
-
 		const auto is_hq_join = kind == party::session::kind::headquarters;
 		const auto is_social_join = kind == party::session::kind::social;
 		if (follow_party && (!is_party_follow_current(attempt_id) || is_social_join
 			|| (party_follow->party_type == headquarters::party_type) != is_hq_join))
 		{
-			return true;
+			return std::nullopt;
 		}
 
-		if (kind == party::session::kind::invalid
+		if (kind == party::session::kind::none || kind == party::session::kind::invalid
 			|| (is_hq_join
 				&& (!game::environment::is_multiplayer() || game::environment::is_dedicated()))
 			|| (kind == party::session::kind::custom && !game::environment::uses_multiplayer_binary()))
 		{
 			console::error("Connection failed: invalid hosted-party type.\n");
-			return true;
+			return std::nullopt;
 		}
 
-		const party::session::descriptor session{
-			info.get("session_host"), info.get("session_key"), info.get("session_id")
-		};
-		const auto map_name = info.get("party_mapname");
-		const auto gametype = info.get("party_gametype");
-		const auto revision = is_hq_join || is_social_join ? std::string{} : info.get("party_content_revision");
-		std::uint64_t match_sequence{};
+		hosted_session result{};
+		auto& lobby = result.lobby;
+		lobby.type = kind;
+		lobby.session = {info.get("session_host"), info.get("session_key"), info.get("session_id")};
+		lobby.map_name = get_hosted_map_id(info);
+		lobby.gametype = info.get("party_gametype");
+		lobby.max_players = max_players;
+		result.supports_downloads = !info.get("content_version").empty();
+		if (!is_hq_join && !is_social_join)
+		{
+			result.content_revision = info.get("party_content_revision");
+		}
 
-		// A map the lobby named only stays in the arena catalog once the join proceeds
-		arena::map_registration_scope registration;
-
-		if (!party::session::valid_descriptor(session)
-			|| max_players < 1
-			|| max_players > party::session::get_player_limit(kind)
-			|| (!revision.empty() && revision != content_server::get_launch_revision(info))
-			|| (is_hq_join
-				&& (max_players != headquarters::player_capacity
-					|| map_name != headquarters::map_name || gametype != headquarters::gametype))
+		if (!party::session::valid_descriptor(lobby.session)
+			|| (!is_social_join && lobby.map_name.empty()) || lobby.gametype != info.get("gametype")
+			|| (!result.content_revision.empty() && result.content_revision != content_server::get_launch_revision(info))
+			|| (is_hq_join && (max_players != headquarters::player_capacity
+				|| lobby.map_name != headquarters::map_name || lobby.gametype != headquarters::gametype))
 			|| (kind == party::session::kind::dedicated
-				&& !parse_match_sequence(info.get("party_match_sequence"), match_sequence))
-			|| (!is_social_join && (!validate_map_and_gametype(map_name, gametype)
-				|| !party::validate_gametype(gametype)))
-			|| (is_social_join && (!map_name.empty() || !gametype.empty())))
+				&& !parse_match_sequence(info.get("party_match_sequence"), lobby.match_sequence))
+			|| (is_social_join && (!info.get("mapname").empty() || !info.get("party_mapname").empty() || !lobby.gametype.empty())))
 		{
 			console::error("Connection failed: invalid hosted-party session data.\n");
-			return true;
+			return std::nullopt;
 		}
 
-		if (!is_hq_join && !is_social_join)
+		return result;
+	}
+
+	void join(const game::netadr_s& from, const hosted_session& session, const std::uint64_t attempt_id,
+		const party::join_admission& admission, const bool custom_invite, const bool follow_party)
+	{
+		const auto& lobby = session.lobby;
+		const auto kind = lobby.type;
+		auto restore_on_failure = utils::finally(&download::restore_selection);
+		arena::map_registration_scope registration;
+
+		// The downloaded mod or usermap may supply the local map and gametype definitions.
+		if (kind != party::session::kind::social && !validate_map_and_gametype(lobby.map_name, lobby.gametype))
+		{
+			return;
+		}
+
+		if (kind == party::session::kind::custom || kind == party::session::kind::dedicated)
 		{
 			console::info("Joining %s lobby on map '%s' gametype '%s'.\n",
 				kind == party::session::kind::custom ? "custom match" : "hosted dedicated",
-				map_name.data(), gametype.data());
+				lobby.map_name.data(), lobby.gametype.data());
 		}
 
 		if (!party::is_connection_attempt_current(attempt_id))
 		{
-			return true;
+			return;
 		}
 
 		registration.keep();
@@ -1510,13 +1522,13 @@ namespace party_client
 		target.localNetID = game::NS_SERVER;
 
 		const auto generation = pending_join_generation;
-		const auto supports_downloads = !info.get("content_version").empty();
 		const auto deadline = std::chrono::steady_clock::now() + hq_preparation_timeout;
 		const party::internal_connect_request request{
-			attempt_id, session, map_name, gametype, admission, custom_invite, follow_party
+			attempt_id, lobby.session, lobby.map_name, lobby.gametype, admission, custom_invite, follow_party
 		};
-		scheduler::schedule([request, target, max_players, match_sequence, kind, revision,
-			attempt = party::track_connection_attempt(), generation, deadline, supports_downloads, preparing_hq = false]() mutable
+		scheduler::schedule([request, target, max_players = lobby.max_players, match_sequence = lobby.match_sequence,
+			kind, revision = session.content_revision, supports_downloads = session.supports_downloads,
+			attempt = party::track_connection_attempt(), generation, deadline, preparing_hq = false]() mutable
 		{
 			if (!party::is_connection_attempt_current(*attempt)
 				|| generation != pending_join_generation
@@ -1575,8 +1587,6 @@ namespace party_client
 
 			return scheduler::cond_end;
 		}, scheduler::pipeline::main);
-
-		return true;
 	}
 
 	bool is_party_follow_current(const std::uint64_t attempt_id)

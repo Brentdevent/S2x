@@ -183,6 +183,40 @@ namespace content
 		return !name.empty() && name.size() <= 64 && std::ranges::all_of(name, is_name_character);
 	}
 
+	bool valid_map_for_mode(const std::string_view name, const std::string_view mode)
+	{
+		constexpr std::string_view zombies_prefix = "mp_zombie_";
+		if (mode == "zm")
+		{
+			return name.starts_with(zombies_prefix) && std::ranges::all_of(name, [](const unsigned char c)
+			{
+				return std::isalnum(c) != 0 || c == '_';
+			});
+		}
+
+		// Arena registration lowercases map names, including the reserved Zombies prefix.
+		const auto prefix = name.substr(0, zombies_prefix.size());
+		return mode == "mp" && name.starts_with("mp_")
+			&& utils::string::to_lower(std::string{prefix}) != zombies_prefix;
+	}
+
+	std::string map_id_for_mode(const std::string_view name, const std::string_view mode)
+	{
+		// Check the engine's case-sensitive mode prefix before folding the content ID.
+		if (!valid_map_for_mode(name, mode))
+		{
+			return {};
+		}
+
+		auto id = utils::string::to_lower(std::string{name});
+		if (!valid_name(id))
+		{
+			return {};
+		}
+
+		return id;
+	}
+
 	bool valid_hash(const std::string_view hash)
 	{
 		return hash.size() == 64 && std::ranges::all_of(hash, [](const char c)

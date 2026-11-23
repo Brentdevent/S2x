@@ -189,17 +189,7 @@ namespace party
 		bool get_map_index(const std::string& map_name, int& map_index)
 		{
 			const auto& mode = game::environment::get_online_mode_info();
-			const std::string_view map_name_view{ map_name };
-			// The stock mode records classify Multiplayer as "mp_" and Zombies as
-			// the more specific "mp_zombie_". Test the specific prefix first so
-			// Zombies maps cannot be accepted by Multiplayer's generic prefix.
-			const auto is_zombies_map = map_name_view.starts_with("mp_zombie_");
-			const auto is_multiplayer_map = !is_zombies_map && map_name_view.starts_with("mp_");
-			const auto map_mode = is_zombies_map
-				? game::environment::mode::zombies
-				: game::environment::mode::multiplayer;
-			if ((!is_zombies_map && !is_multiplayer_map)
-				|| map_mode != game::environment::get_mode())
+			if (!content::valid_map_for_mode(map_name, mode.token))
 			{
 				console::error(
 					"Map '%s' is not a %s map.\n",
@@ -209,12 +199,7 @@ namespace party
 
 			if (game::environment::is_zombies())
 			{
-				const auto safe_name = std::all_of(
-					map_name.begin(), map_name.end(), [](const unsigned char character)
-					{
-						return std::isalnum(character) != 0 || character == '_';
-					});
-				if (!safe_name || !fastfiles::map_exists(map_name))
+				if (!fastfiles::map_exists(map_name))
 				{
 					console::error(
 						"Zombies map '%s' is not installed locally "
@@ -1016,13 +1001,12 @@ namespace party
 			cl_connect_hook.invoke<void>();
 		}
 
-		std::uint64_t prepare_disconnect()
+		void prepare_disconnect()
 		{
-			const auto attempt_id = invalidate_connection_attempt();
+			invalidate_connection_attempt();
 			fastfiles::set_loading_map({});
 			download::leave_session();
 			client_map_session_active = false;
-			return attempt_id;
 		}
 
 		void disconnect_command_stub()
@@ -2045,32 +2029,37 @@ namespace party
 					return;
 				}
 
-				if (session_kind != party::session::kind::social && session_kind != party::session::kind::custom)
-				{
-					reconnect_session = {};
-				}
-
-				console::info("[party] validated server response from %s.\n",
-					network::net_adr_to_string(from));
-
-				// Validate the descriptor before requesting content, but resolve local maps
-				// only after the download and mod activation have completed.
-				const auto mapname = info.get("mapname");
+				const auto mapname = content::map_id_for_mode(info.get("mapname"), mode.token);
 				const auto gametype = info.get("gametype");
-
-				const auto hosted = session_kind != party::session::kind::none;
 				const auto social = session_kind == party::session::kind::social;
-				if (session_kind == party::session::kind::invalid
-					|| (hosted && !party::session::valid_descriptor({ info.get("session_host"),
-						info.get("session_key"), info.get("session_id") }))
-					|| (hosted && (info.get("party_mapname") != mapname
-						|| info.get("party_gametype") != gametype))
-					|| (!social && (!content::valid_name(utils::string::to_lower(mapname)) || gametype.empty()))
-					|| (!hosted && info.get("sv_running") != "1"))
+				if (!social && (mapname.empty() || gametype.empty()
+					|| (game::environment::is_zombies() && !validate_gametype(gametype))))
 				{
 					console::error("Connection failed: invalid session or map.\n");
 					return;
 				}
+
+				std::optional<party_client::hosted_session> hosted;
+				if (session_kind != party::session::kind::none)
+				{
+					hosted = party_client::read_hosted_session(info, session_kind, max_clients, attempt_id, connection.follow_party);
+					if (!hosted)
+					{
+						return;
+					}
+				}
+				else if (info.get("sv_running") != "1")
+				{
+					console::error("Connection failed: server is not running.\n");
+					return;
+				}
+
+				if (!social && session_kind != party::session::kind::custom)
+				{
+					reconnect_session = {};
+				}
+
+				console::info("[party] validated server response from %s.\n", network::net_adr_to_string(from));
 
 				if (info.get("sv_wwwBaseUrl") == deferred_download_url)
 				{
@@ -2122,21 +2111,12 @@ namespace party
 					return;
 				}
 
-				// Dedicated and custom lobbies can be joined before gameplay starts.
-				// Hand the stock session descriptor to CL_Connect before applying
-				// direct-game connection requirements such as sv_running.
-				const auto custom_invite = !connection.expected_session_id.empty()
-					&& !connection.follow_party && !connection.reconnecting;
-				if (party_client::try_handle_join(from, info, max_clients, attempt_id, connection.admission,
-					custom_invite, connection.follow_party))
+				if (hosted)
 				{
+					const auto custom_invite = !connection.expected_session_id.empty()
+						&& !connection.follow_party && !connection.reconnecting;
+					party_client::join(from, *hosted, attempt_id, connection.admission, custom_invite, connection.follow_party);
 					restore_on_failure.cancel();
-					return;
-				}
-
-				if (info.get("sv_running") != "1")
-				{
-					console::error("Connection failed: server is not running.\n");
 					return;
 				}
 
