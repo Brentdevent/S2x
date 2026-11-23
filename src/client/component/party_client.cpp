@@ -412,10 +412,9 @@ namespace party_client
 				&& game::NET_CompareAdr(address, &hosted_dedicated_party_state.target);
 		}
 
-		bool is_rotation_map(const std::string_view name)
+		std::string get_launch_map_id(const char* map)
 		{
-			return content::valid_name(name) && name.starts_with("mp_")
-				&& (name.starts_with("mp_zombie_") == game::environment::is_zombies());
+			return map ? content::map_id_for_mode(map, game::environment::get_online_mode_info().token) : std::string{};
 		}
 
 		std::string get_hosted_map_id(const utils::info_string& info)
@@ -480,15 +479,16 @@ namespace party_client
 			const unsigned int entry, const int match_setting, const int hub_mode, const char* map,
 			const char* gametype, const char launch_setting)
 		{
-			if (map && is_rotation_map(map)
+			const auto map_id = get_launch_map_id(map);
+			if (!map_id.empty()
 				&& (has_dedicated_session(party_data) || has_joined_session(party_data, 0, joined_custom_session_id)))
 			{
 				const auto revision_changed = !launch_content.verified_revision.empty()
 					&& launch_content.go_revision != launch_content.verified_revision;
-				const auto needs_check = launch_content.supports_downloads && (launch_content.verified_map != map || revision_changed);
-				if ((!hub_mode && (launch_content.rejoining || needs_check)) || !fastfiles::map_exists(map))
+				const auto needs_check = launch_content.supports_downloads && (launch_content.verified_map != map_id || revision_changed);
+				if ((!hub_mode && (launch_content.rejoining || needs_check)) || !fastfiles::map_exists(map_id))
 				{
-					queue_rotation_content(map);
+					queue_rotation_content(map_id);
 					return 0;
 				}
 			}
@@ -617,9 +617,10 @@ namespace party_client
 				// PartyClient_HandleGo passes argv[5] and argv[6] to
 				// CL_ConnectAndPreloadMap as the map and gametype respectively.
 				const auto* map_name = game::Cmd_Argv(5);
+				const auto map_id = get_launch_map_id(map_name);
 				const auto* gametype = game::Cmd_Argv(6);
 
-				if (map_name && is_rotation_map(map_name) && !fastfiles::map_exists(map_name))
+				if (!map_id.empty() && !fastfiles::map_exists(map_id))
 				{
 					// A map can still have an arena entry after its files were removed.
 					// Ask for the current manifest without publishing it as the local match.
@@ -627,7 +628,7 @@ namespace party_client
 					request_game_content_sync();
 				}
 				else if (map_name && gametype
-					&& update_hosted_dedicated_party_match(map_name, gametype, false))
+					&& update_hosted_dedicated_party_match(map_id.empty() ? map_name : map_id.data(), gametype, false))
 				{
 					hosted_go = true;
 					hosted_dedicated_party_state.sync_after_next_go = true;
@@ -660,9 +661,11 @@ namespace party_client
 		void cl_connect_and_preload_map_stub(const int local_client_num, void* session_info,
 			game::netadr_s* target, const char* map_name, const char* gametype)
 		{
+			const auto map_id = get_launch_map_id(map_name);
+
 			// A second match can use a different release of the same map. Consume the
 			// verification only when the native launch actually reaches preload.
-			if (map_name && launch_content.verified_map == map_name)
+			if (!map_id.empty() && launch_content.verified_map == map_id)
 			{
 				launch_content.verified_map.clear();
 				launch_content.go_revision.clear();
@@ -675,7 +678,7 @@ namespace party_client
 				// Public PartyClient_HandleGo runs Playlist_RunRules before this call.
 				// Restore the map/gametype carried by the go command at the last native
 				// boundary before client gameplay memory and UI state are selected.
-				update_hosted_dedicated_party_match(map_name, gametype, true);
+				update_hosted_dedicated_party_match(map_id.empty() ? map_name : map_id.data(), gametype, true);
 			}
 
 			fastfiles::set_loading_map(map_name ? map_name : "");
@@ -1665,7 +1668,6 @@ namespace party_client
 			return true;
 		}
 
-		const auto map = info.get("party_mapname");
 		std::uint64_t sequence{};
 		if (!custom)
 		{
@@ -1694,8 +1696,9 @@ namespace party_client
 			}
 		}
 
+		const auto map = get_hosted_map_id(info);
 		const auto gametype = info.get("party_gametype");
-		if (!game::virtual_lobby_loaded() || !is_rotation_map(map) || info.get("mapname") != map
+		if (!game::virtual_lobby_loaded() || map.empty()
 			|| info.get("gametype") != gametype || gametype.empty() || !party::validate_gametype(gametype))
 		{
 			return true;

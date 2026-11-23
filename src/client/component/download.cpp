@@ -137,13 +137,12 @@ namespace download
 			return manual && info.get("content_mod_hash").empty() && info.get("content_map_hash").empty();
 		}
 
-		bool matches_manual_content(const utils::info_string& info)
+		bool matches_manual_content(const utils::info_string& info, const std::string& map_name)
 		{
 			const auto map = info.get("content_map");
-			const auto name = utils::string::to_lower(map);
 			return has_manual_requirements(info) && mods::is_loaded(info.get("content_mod")) && !mods::is_changing()
-				&& (map.empty() || (content::valid_name(name) && !content::is_stock_map_zone(name)
-					&& map == info.get("mapname") && fastfiles::map_exists(map)));
+				&& (map.empty() || (!map_name.empty() && content::map_id_for_mode(map, info.get("mode")) == map_name
+					&& !content::is_stock_map_zone(map_name) && fastfiles::map_exists(map_name)));
 		}
 
 		void set_status(const std::string& new_status, const std::string& text)
@@ -1179,10 +1178,13 @@ namespace download
 			set_status("", "");
 		}
 
-		const auto map_name = info.get("mapname");
-		if (content::is_stock_map_zone(utils::string::to_lower(map_name)))
+		const auto mode = info.get("mode");
+		const auto map_name = content::map_id_for_mode(info.get("mapname"), mode);
+		const auto map = content::map_id_for_mode(info.get("content_map"), mode);
+		const auto mod = info.get("content_mod");
+		if (content::is_stock_map_zone(map_name))
 		{
-			if (info.get("content_map") == map_name)
+			if (map == map_name)
 			{
 				return reject("This server requires a replacement for a stock map. Custom maps must use a unique name.");
 			}
@@ -1235,7 +1237,7 @@ namespace download
 				return true;
 			}
 
-			if (matches_manual_content(info))
+			if (matches_manual_content(info, map_name))
 			{
 				set_status("", "");
 				return false;
@@ -1251,9 +1253,9 @@ namespace download
 		for (const std::string kind : { "mod", "map" })
 		{
 			const auto key = "content_" + kind;
-			const auto name = info.get(key);
+			const auto& name = kind == "map" ? map : mod;
 			const auto hash = info.get(key + "_hash");
-			if (name.empty() && hash.empty())
+			if (info.get(key).empty() && hash.empty())
 			{
 				continue;
 			}
@@ -1275,7 +1277,7 @@ namespace download
 		request->attempt_id = attempt_id;
 		request->session_id = checked_session;
 		request->host = host;
-		request->mode = info.get("mode");
+		request->mode = mode;
 		request->map = map_name;
 
 		const std::string address = network::net_adr_to_string(host);
@@ -1289,8 +1291,7 @@ namespace download
 			}
 		}
 
-		session = { info.get("hostname"), request->base_url, info.get("content_map"),
-			info.get("content_mod"), !external.empty() };
+		session = { info.get("hostname"), request->base_url, map, mod, !external.empty() };
 		if (session.host.empty())
 		{
 			session.host = address;
@@ -1404,24 +1405,27 @@ namespace download
 			return false;
 		}
 
+		const auto mode = info.get("mode");
+		const auto map_name = content::map_id_for_mode(info.get("mapname"), mode);
 		if (!info.get("content_error").empty())
 		{
-			return selected.mod_hash.empty() && selected.map_hash.empty() && matches_manual_content(info);
+			return selected.mod_hash.empty() && selected.map_hash.empty() && matches_manual_content(info, map_name);
 		}
 
-		for (const auto* key : { "content_map", "content_mod" })
+		const auto map = content::map_id_for_mode(info.get("content_map"), mode);
+		const auto mod = info.get("content_mod");
+		for (const std::string kind : { "mod", "map" })
 		{
-			const auto name = info.get(key);
-			const auto hash = info.get(std::string{key} + "_hash");
-			if ((!name.empty() || !hash.empty()) && (!content::valid_name(name) || !content::valid_hash(hash)))
+			const auto key = "content_" + kind;
+			const auto& name = kind == "map" ? map : mod;
+			const auto hash = info.get(key + "_hash");
+			if ((!info.get(key).empty() || !hash.empty()) && (!content::valid_name(name) || !content::valid_hash(hash)))
 			{
 				return false;
 			}
 		}
 
-		const auto map = info.get("content_map");
-		const auto mod = info.get("content_mod");
-		if ((version == "2" && map.empty() && mod.empty()) || (!map.empty() && map != info.get("mapname"))
+		if ((version == "2" && map.empty() && mod.empty()) || (!map.empty() && map != map_name)
 			|| !mods::is_loaded(mod) || info.get("content_mod_hash") != selected.mod_hash
 			|| info.get("content_map_hash") != selected.map_hash)
 		{
@@ -1429,7 +1433,7 @@ namespace download
 		}
 
 		// A rotation can select another map supplied entirely by the already verified mod.
-		selected.map = info.get("mapname");
+		selected.map = map_name;
 		fastfiles::set_session_usermap(selected.map, selected.map_path, selected.mod_path);
 		return true;
 	}

@@ -140,10 +140,11 @@ namespace content_server
 				result.push_back({ "mod", content::valid_name(id) ? id : mod, { root } });
 			}
 
-			auto directories = fastfiles::get_usermap_directories(map);
+			const auto map_id = content::map_id_for_mode(map, game::environment::get_online_mode_info().token);
+			auto directories = fastfiles::get_usermap_directories(map_id);
 			if (!directories.empty())
 			{
-				result.push_back({ "map", map, std::move(directories) });
+				result.push_back({ "map", map_id, std::move(directories) });
 			}
 
 			return result;
