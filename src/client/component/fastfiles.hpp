@@ -17,7 +17,6 @@ namespace fastfiles
 
 	bool exists(const std::string& zone);
 	bool map_exists(const std::string& map);
-	bool has_usermap(const std::string& map);
 	void set_loading_map(std::string_view map);
 	void set_session_usermap(const std::string& map, const std::filesystem::path& map_root,
 		const std::filesystem::path& mod_root);

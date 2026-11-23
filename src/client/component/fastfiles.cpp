@@ -126,11 +126,15 @@ namespace fastfiles
 			return utils::hook::invoke<int>(0xA3BE0_g, zone.data()) ? localized_zone_folder : zone_folder;
 		}
 
+		std::string get_zone_folder_name(const int folder)
+		{
+			const auto* name = reinterpret_cast<const char*>(0xD8896C0_g + folder_name_size * folder);
+			return {name, strnlen(name, folder_name_size)};
+		}
+
 		std::string get_language_folder()
 		{
-			const auto* name = reinterpret_cast<const char*>(0xD8896C0_g + folder_name_size * localized_zone_folder);
-			std::string language(name, strnlen(name, folder_name_size));
-
+			auto language = get_zone_folder_name(localized_zone_folder);
 			if (language.starts_with("zone\\") || language.starts_with("zone/"))
 			{
 				language.erase(0, 5);
@@ -450,23 +454,6 @@ namespace fastfiles
 		return zone_exists(map, true);
 	}
 
-	bool has_usermap(const std::string& map)
-	{
-		if (map.empty() || !game::environment::uses_multiplayer_binary())
-		{
-			return false;
-		}
-
-		const auto handle = find_custom_file(get_zone_folder(map), (map + ".ff").data(), true);
-		if (handle && *handle != INVALID_HANDLE_VALUE)
-		{
-			CloseHandle(*handle);
-			return true;
-		}
-
-		return false;
-	}
-
 	void set_loading_map(const std::string_view map)
 	{
 		// The DB thread can open companion files after the main thread starts the map.
@@ -512,19 +499,30 @@ namespace fastfiles
 
 	std::vector<std::filesystem::path> get_usermap_directories(const std::string& map)
 	{
+		const auto name = utils::string::to_lower(map);
+		if (!content::valid_name(name) || content::is_stock_map_zone(name) || !map_exists(name))
+		{
+			return {};
+		}
+
 		const auto selected = session_map.copy();
-		if (!selected.directory.empty() && selected.name == map)
+		if (!selected.directory.empty() && selected.name == name)
 		{
 			return {selected.directory};
 		}
 
-		return get_usermap_directories(map, filesystem::get_search_paths());
+		return get_usermap_directories(name, filesystem::get_search_paths());
 	}
 
 	std::vector<std::filesystem::path> get_usermap_directories(const std::string& map,
 		const std::vector<std::filesystem::path>& roots)
 	{
-		return get_custom_directories(roots, "zone", std::array{std::string_view{map}});
+		auto directories = get_custom_directories(roots, "zone", std::array{std::string_view{map}});
+
+		// Sys_CreateFile falls back to the install's zone folder after the custom search paths.
+		const auto install = game::environment::get_binary_path(game::environment::get_mode()).parent_path();
+		directories.push_back(install / get_zone_folder_name(zone_folder));
+		return directories;
 	}
 
 	bool is_zone_loaded(const std::string& zone)

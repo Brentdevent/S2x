@@ -157,7 +157,8 @@ namespace content
 
 		bool is_shared_zone(const std::filesystem::path& directory)
 		{
-			return directory.filename() == "zone" && directory.parent_path().filename() != "usermaps";
+			// A usermap keeps localized files beside its base. Shared zone and install folders use language subfolders.
+			return directory.parent_path().filename() != "usermaps";
 		}
 
 		[[noreturn]] void invalid_manifest()
@@ -536,11 +537,11 @@ namespace content
 					const auto path = map_file_path(directory, filename);
 					if (std::filesystem::is_regular_file(path))
 					{
+						// open_original checks for links along each selected file's path.
 						add(path, name);
 					}
 				};
 
-				utils::download::check_path(directory);
 				for (const auto& entry : std::filesystem::directory_iterator(directory))
 				{
 					if (!current(0))

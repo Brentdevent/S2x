@@ -140,9 +140,10 @@ namespace content_server
 				result.push_back({ "mod", content::valid_name(id) ? id : mod, { root } });
 			}
 
-			if (fastfiles::has_usermap(map))
+			auto directories = fastfiles::get_usermap_directories(map);
+			if (!directories.empty())
 			{
-				result.push_back({ "map", map, fastfiles::get_usermap_directories(map) });
+				result.push_back({ "map", map, std::move(directories) });
 			}
 
 			return result;
@@ -486,14 +487,7 @@ namespace content_server
 					try
 					{
 						result = build_catalog(next, previous, current);
-						if (result->packages.empty())
-						{
-							http.stop();
-						}
-						else
-						{
-							origin_error = http.bind(next.bind);
-						}
+						origin_error = http.bind(next.bind);
 					}
 					catch (const std::exception& exception)
 					{
@@ -592,8 +586,7 @@ namespace content_server
 	bool is_hosting_downloads()
 	{
 		std::lock_guard lock(mutex);
-		return !stopping && published && !published->packages.empty()
-			&& bind_error.empty() && external_url && external_url->empty();
+		return !stopping && published && bind_error.empty() && external_url && external_url->empty();
 	}
 
 	void append_info(utils::info_string& info, const std::string& map_name)
