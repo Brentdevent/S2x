@@ -1,5 +1,6 @@
 #include "download.hpp"
 #include "finally.hpp"
+#include "io.hpp"
 
 #include <WinSock2.h>
 #include <WS2tcpip.h>
@@ -9,9 +10,13 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <stdexcept>
+#include <thread>
+#include <vector>
 
 #ifdef min
 #undef min
@@ -45,14 +50,157 @@ namespace utils::download
 			return result;
 		}
 
+		bool replace_read_only_file(const std::filesystem::path& source, const std::filesystem::path& destination)
+		{
+			const auto handle = CreateFileW(source.c_str(), DELETE, 0, nullptr, OPEN_EXISTING,
+				FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+			if (handle == INVALID_HANDLE_VALUE)
+			{
+				return false;
+			}
+
+			const auto close = finally([&] { CloseHandle(handle); });
+			const auto bytes = destination.native().size() * sizeof(wchar_t);
+			std::vector<unsigned char> buffer(sizeof(FILE_RENAME_INFO) + bytes);
+			auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+			// FILE_RENAME_IGNORE_READONLY_ATTRIBUTE is documented in the WDK, but omitted from WinBase.h.
+			constexpr DWORD ignore_read_only = 0x40;
+			info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | ignore_read_only;
+			info->FileNameLength = static_cast<DWORD>(bytes);
+			std::memcpy(info->FileName, destination.c_str(), bytes);
+			return SetFileInformationByHandle(handle, FileRenameInfoEx, info, static_cast<DWORD>(buffer.size())) != FALSE;
+		}
+
+		struct cache_file
+		{
+			const std::filesystem::path path;
+			std::filesystem::path temporary;
+			std::ofstream stream;
+
+			explicit cache_file(const std::filesystem::path& destination)
+				: path(check_path(destination)), temporary(path)
+			{
+				temporary += ".part";
+				check_path(temporary);
+				std::filesystem::create_directories(path.parent_path());
+				if (std::filesystem::is_regular_file(temporary))
+				{
+					std::filesystem::remove(temporary);
+				}
+
+				stream.open(temporary, std::ios::binary | std::ios::trunc);
+				if (!stream)
+				{
+					throw std::runtime_error("Could not write to the content cache. Check free space and folder permissions.");
+				}
+			}
+
+			~cache_file()
+			{
+				if (!temporary.empty())
+				{
+					if (stream.is_open())
+					{
+						stream.close();
+					}
+
+					std::error_code error;
+					std::filesystem::remove(temporary, error);
+				}
+			}
+
+			void commit()
+			{
+				stream.close();
+				if (!stream)
+				{
+					throw std::runtime_error("Could not finish writing to the content cache.");
+				}
+
+				check_path(path);
+
+				// Older local copies can inherit the source file's read-only attribute.
+				const auto attributes = GetFileAttributesW(path.c_str());
+				const auto read_only = attributes != INVALID_FILE_ATTRIBUTES
+					&& (attributes & FILE_ATTRIBUTE_READONLY)
+					&& !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+				if (read_only && replace_read_only_file(temporary, path))
+				{
+					temporary.clear();
+					return;
+				}
+
+				// Older filesystems may require clearing the attribute. Never change another hard link.
+				if (read_only && (std::filesystem::hard_link_count(path) != 1
+					|| !SetFileAttributesW(path.c_str(), attributes & ~FILE_ATTRIBUTE_READONLY)))
+				{
+					throw std::runtime_error("Could not replace a read-only file in the content cache.");
+				}
+
+				if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+				{
+					if (read_only)
+					{
+						SetFileAttributesW(path.c_str(), attributes);
+					}
+
+					throw std::runtime_error("Could not install the file in the content cache.");
+				}
+
+				temporary.clear();
+			}
+		};
+
 		struct transfer
 		{
 			const progress_callback& progress;
 			std::uint64_t limit;
-			std::uint32_t allowed_private_ip;
-			std::ofstream stream;
+			cache_file file;
 			hash_state hash{};
 			std::uint64_t received{};
+
+			transfer(const std::filesystem::path& destination, const std::uint64_t size, const progress_callback& callback)
+				: progress(callback), limit(size), file(destination)
+			{
+				sha256_init(&hash);
+			}
+
+			bool write(const char* data, const size_t bytes)
+			{
+				if (bytes > limit - received)
+				{
+					return false;
+				}
+
+				file.stream.write(data, static_cast<std::streamsize>(bytes));
+				if (!file.stream || sha256_process(&hash, reinterpret_cast<const unsigned char*>(data),
+					static_cast<unsigned long>(bytes)) != CRYPT_OK)
+				{
+					return false;
+				}
+
+				received += bytes;
+				return true;
+			}
+
+			void check_cancelled() const
+			{
+				if (progress && !progress(received))
+				{
+					throw std::runtime_error("Download cancelled.");
+				}
+			}
+
+			void finish(const std::string& expected_hash, const bool exact_size)
+			{
+				check_cancelled();
+				if ((exact_size && received != limit) || finish_hash(hash) != expected_hash)
+				{
+					throw std::runtime_error("Content failed verification. Please join again for the current version.");
+				}
+
+				file.commit();
+			}
 		};
 
 		size_t write_callback(char* data, const size_t size, const size_t count, void* user)
@@ -64,20 +212,7 @@ namespace utils::download
 			}
 
 			const auto bytes = size * count;
-			if (bytes > state.limit - state.received)
-			{
-				return 0;
-			}
-
-			state.stream.write(data, static_cast<std::streamsize>(bytes));
-			if (!state.stream || sha256_process(&state.hash, reinterpret_cast<unsigned char*>(data),
-				static_cast<unsigned long>(bytes)) != CRYPT_OK)
-			{
-				return 0;
-			}
-
-			state.received += bytes;
-			return bytes;
+			return state.write(data, bytes) ? bytes : 0;
 		}
 
 		int progress_callback_stub(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
@@ -93,9 +228,46 @@ namespace utils::download
 			}
 		}
 
+		CURLcode perform_transfer(CURL* curl, const transfer& state, long& status)
+		{
+			using namespace std::chrono_literals;
+			using clock = std::chrono::steady_clock;
+			const auto deadline = clock::now() + 10min;
+
+			for (;;)
+			{
+				const auto result = curl_easy_perform(curl);
+				curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+
+				curl_off_t retry_after{};
+				curl_easy_getinfo(curl, CURLINFO_RETRY_AFTER, &retry_after);
+				if (result != CURLE_HTTP_RETURNED_ERROR || status != 503 || retry_after <= 0 || state.received)
+				{
+					return result;
+				}
+
+				const auto now = clock::now();
+				if (std::chrono::seconds(retry_after) > std::chrono::duration_cast<std::chrono::seconds>(deadline - now))
+				{
+					throw std::runtime_error("The content server is still busy. Please try joining again.");
+				}
+
+				const auto retry = now + std::chrono::seconds(retry_after);
+				while (clock::now() < retry)
+				{
+					if (state.progress && !state.progress(0))
+					{
+						throw std::runtime_error("Download cancelled.");
+					}
+
+					std::this_thread::sleep_for(100ms);
+				}
+			}
+		}
+
 		curl_socket_t open_socket(void* user, curlsocktype, curl_sockaddr* address)
 		{
-			const auto& state = *static_cast<transfer*>(user);
+			const auto allowed_private_ip = *static_cast<const std::uint32_t*>(user);
 			if (address->family == AF_INET)
 			{
 				const auto ip = reinterpret_cast<sockaddr_in*>(&address->addr)->sin_addr.s_addr;
@@ -106,7 +278,7 @@ namespace utils::download
 					|| (a == 169 && b == 254) || (a == 172 && b >= 16 && b <= 31)
 					|| (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)
 					|| (a == 198 && (b == 18 || b == 19));
-				if (private_ip && (!state.allowed_private_ip || ip != state.allowed_private_ip))
+				if (private_ip && (!allowed_private_ip || ip != allowed_private_ip))
 				{
 					return CURL_SOCKET_BAD;
 				}
@@ -168,7 +340,7 @@ namespace utils::download
 			url = "http://" + game_address + "/s2x/content";
 		}
 
-		if (url.size() > 512 || !valid_url(url))
+		if (url.size() > max_base_url_size || !valid_url(url))
 		{
 			return {};
 		}
@@ -181,9 +353,11 @@ namespace utils::download
 		return url;
 	}
 
-	void check_path(const std::filesystem::path& path)
+	std::filesystem::path check_path(const std::filesystem::path& path)
 	{
-		auto current = std::filesystem::absolute(path).lexically_normal();
+		const auto absolute = io::extended_path(path);
+		auto current = absolute;
+
 		while (!current.empty())
 		{
 			const auto attributes = GetFileAttributesW(current.c_str());
@@ -200,6 +374,8 @@ namespace utils::download
 
 			current = parent;
 		}
+
+		return absolute;
 	}
 
 	std::string file_hash(std::FILE* file, const progress_callback& progress)
@@ -230,9 +406,9 @@ namespace utils::download
 
 	std::string file_hash(const std::filesystem::path& path, const progress_callback& progress)
 	{
-		check_path(path);
+		const auto original = check_path(path);
 		std::FILE* file{};
-		if (_wfopen_s(&file, path.c_str(), L"rb") != 0)
+		if (_wfopen_s(&file, original.c_str(), L"rb") != 0)
 		{
 			return {};
 		}
@@ -241,16 +417,48 @@ namespace utils::download
 		return file_hash(file, progress);
 	}
 
-	bool matches(const std::filesystem::path& path, const std::uint64_t size, const std::string& hash,
+	bool matches(const std::filesystem::path& file, const std::uint64_t size, const std::string& hash,
 		const progress_callback& progress)
 	{
-		check_path(path);
+		const auto path = check_path(file);
 		std::error_code error;
 		return std::filesystem::is_regular_file(path, error) && !error
 			&& std::filesystem::file_size(path, error) == size && !error && file_hash(path, progress) == hash;
 	}
 
-	void fetch(const std::string& url, const std::filesystem::path& path, const std::uint64_t size,
+	void write_file(const std::filesystem::path& destination, const std::string& data)
+	{
+		cache_file file(destination);
+		file.stream.write(data.data(), static_cast<std::streamsize>(data.size()));
+		file.commit();
+	}
+
+	void copy_file(const std::filesystem::path& source, const std::filesystem::path& destination,
+		const std::uint64_t size, const std::string& hash, const progress_callback& progress)
+	{
+		std::ifstream input(check_path(source), std::ios::binary);
+		if (!input)
+		{
+			throw std::runtime_error("Could not open the locally installed content.");
+		}
+
+		transfer state(destination, size, progress);
+		std::array<char, 64 * 1024> buffer;
+		do
+		{
+			state.check_cancelled();
+			input.read(buffer.data(), buffer.size());
+			if (input.bad() || (input.fail() && !input.eof())
+				|| !state.write(buffer.data(), static_cast<size_t>(input.gcount())))
+			{
+				throw std::runtime_error("Could not copy the locally installed content.");
+			}
+		} while (!input.eof());
+
+		state.finish(hash, true);
+	}
+
+	void fetch(const std::string& url, const std::filesystem::path& destination, const std::uint64_t size,
 		const std::string& hash, const bool exact_size, const std::uint32_t allowed_private_ip,
 		const progress_callback& progress)
 	{
@@ -259,26 +467,7 @@ namespace utils::download
 			throw std::runtime_error("The host has an invalid download address.");
 		}
 
-		check_path(path);
-		std::filesystem::create_directories(path.parent_path());
-
-		auto temporary = path;
-		temporary += ".part";
-		check_path(temporary);
-		const auto cleanup = finally([&]
-		{
-			std::error_code error;
-			std::filesystem::remove(temporary, error);
-		});
-
-		transfer state{ progress, size, allowed_private_ip };
-		state.stream.open(temporary, std::ios::binary | std::ios::trunc);
-		if (!state.stream)
-		{
-			throw std::runtime_error("Could not write downloaded content. Check free space and folder permissions.");
-		}
-
-		sha256_init(&state.hash);
+		transfer state(destination, size, progress);
 		auto* curl = curl_easy_init();
 		if (!curl)
 		{
@@ -305,23 +494,15 @@ namespace utils::download
 		curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &state);
 		curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
 		curl_easy_setopt(curl, CURLOPT_OPENSOCKETFUNCTION, open_socket);
-		curl_easy_setopt(curl, CURLOPT_OPENSOCKETDATA, &state);
+		curl_easy_setopt(curl, CURLOPT_OPENSOCKETDATA, &allowed_private_ip);
 
-		const auto result = curl_easy_perform(curl);
 		long status{};
-		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-
-		state.stream.flush();
-		const auto written = state.stream.good();
-		state.stream.close();
-
-		if (progress && !progress(state.received))
-		{
-			throw std::runtime_error("Download cancelled.");
-		}
+		const auto result = perform_transfer(curl, state, status);
 
 		if (result != CURLE_OK || status != 200)
 		{
+			state.check_cancelled();
+
 			if (result == CURLE_COULDNT_RESOLVE_HOST || result == CURLE_COULDNT_CONNECT || result == CURLE_OPERATION_TIMEDOUT)
 			{
 				throw std::runtime_error("Could not reach the content server. Check the download address and try joining again.");
@@ -340,15 +521,6 @@ namespace utils::download
 			throw std::runtime_error("Download failed (HTTP " + std::to_string(status) + "): " + curl_easy_strerror(result));
 		}
 
-		if (!written || (exact_size && state.received != size) || finish_hash(state.hash) != hash)
-		{
-			throw std::runtime_error("Downloaded content failed verification. Please join again for the current version.");
-		}
-
-		check_path(path);
-		if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-		{
-			throw std::runtime_error("Could not install downloaded content.");
-		}
+		state.finish(hash, exact_size);
 	}
 }
