@@ -7,16 +7,20 @@
 #include "fastfiles.hpp"
 #include "headquarters.hpp"
 #include "mods.hpp"
+#include "network.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
 
 #include "game/content.hpp"
-#include "game/content_manifest.hpp"
 
+#include <utils/cryptography.hpp>
+#include <utils/finally.hpp>
+#include <utils/string.hpp>
 #include <utils/thread.hpp>
 
 #include <condition_variable>
 #include <httplib.h>
+#include <semaphore>
 
 namespace content_server
 {
@@ -76,6 +80,8 @@ namespace content_server
 			std::chrono::steady_clock::time_point next_upload_{};
 		};
 
+		constexpr auto max_downloads = headquarters::session_capacity;
+		std::counting_semaphore<max_downloads> download_slots{max_downloads};
 		upload_limiter uploads;
 
 		struct endpoint
@@ -103,8 +109,10 @@ namespace content_server
 
 		struct catalog
 		{
+			std::vector<content::package_source> sources;
 			std::map<std::string, content::manifest> packages;
 			std::map<std::string, hosted_file> files;
+			std::uint64_t download_size{};
 		};
 
 		std::mutex mutex;
@@ -128,13 +136,13 @@ namespace content_server
 			const auto root = mods::get_loaded_mod_path();
 			if (!mod.empty())
 			{
-				result.push_back({ "mod", mod, root });
+				const auto id = utils::string::to_lower(mod);
+				result.push_back({ "mod", content::valid_name(id) ? id : mod, { root } });
 			}
 
-			const auto zone = fastfiles::get_custom_zone_path(map);
-			if (!zone.empty() && (root.empty() || !zone.lexically_relative(root).generic_string().starts_with("zone/")))
+			if (fastfiles::has_usermap(map))
 			{
-				result.push_back({ "map", map, zone.parent_path() });
+				result.push_back({ "map", map, fastfiles::get_usermap_directories(map) });
 			}
 
 			return result;
@@ -182,6 +190,19 @@ namespace content_server
 			return { { ip, ntohs(address.sin_port) }, game::environment::is_zombies() ? "zm" : "mp", std::move(packages) };
 		}
 
+		// The caller holds the catalog lock.
+		bool is_published(const content::package_source& source)
+		{
+			if (!published)
+			{
+				return false;
+			}
+
+			// A map manifest can include files from the active mod.
+			return source.kind == "map" ? published->sources == active.packages
+				: std::ranges::find(published->sources, source) != published->sources.end();
+		}
+
 		void refresh_selection()
 		{
 			if (sv_max_download_rate)
@@ -208,59 +229,101 @@ namespace content_server
 
 			if (!stopping && next != active)
 			{
+				if (next.bind != active.bind || next.mode != active.mode)
+				{
+					published.reset();
+				}
+
 				active = std::move(next);
+				if (published && std::ranges::none_of(active.packages, is_published))
+				{
+					published.reset();
+				}
+
 				++generation;
-				published.reset();
 				bind_error.clear();
 				last_error.clear();
 				changed.notify_one();
 			}
 		}
 
-		void stream_content(httplib::Response& response, const std::uint64_t revision, const size_t size,
-			const char* type, httplib::ContentProvider write)
+		// Call under the catalog lock. Only unchanged packages remain available during a rotation.
+		const content::manifest* find_package(const std::string& hash, const bool json)
 		{
-			response.set_content_provider(size, type,
-				[revision, write = std::move(write)](const size_t offset, const size_t length, httplib::DataSink& sink)
+			for (const auto& source : active.packages)
+			{
+				if (!is_published(source))
+				{
+					continue;
+				}
+
+				const auto package = published->packages.find(source.kind);
+				if (package != published->packages.end() && (json ? package->second.hash == hash
+					: package->second.file_hashes.contains(hash)))
+				{
+					return &package->second;
+				}
+			}
+
+			return nullptr;
+		}
+
+		void stream_content(httplib::Response& response, std::uint64_t revision, const std::string& hash, const bool json,
+			const size_t size, httplib::ContentProvider write)
+		{
+			if (!download_slots.try_acquire())
+			{
+				response.status = 503;
+				response.set_header("Retry-After", "2");
+				return;
+			}
+
+			auto release = utils::finally([] { download_slots.release(); });
+			response.set_content_provider(size, json ? "application/json" : "application/octet-stream",
+				[revision, hash, json, write = std::move(write)]
+				(const size_t offset, const size_t length, httplib::DataSink& sink) mutable
 				{
 					const auto count = uploads.reserve(length);
-					return revision == generation && write(offset, count, sink);
-				});
+					if (revision != generation)
+					{
+						std::lock_guard lock(mutex);
+						if (!find_package(hash, json))
+						{
+							return false;
+						}
+
+						revision = generation.load();
+					}
+
+					return write(offset, count, sink);
+				}, [](bool) { download_slots.release(); });
+			release.cancel();
 		}
 
 		void serve(const httplib::Request& request, httplib::Response& response)
 		{
+			const auto hash = request.matches[1].str();
+			const auto json = request.matches[2].matched;
 			std::unique_lock lock(mutex);
 			const auto snapshot = published;
 			const auto revision = generation.load();
+			const auto* package = find_package(hash, json);
 			lock.unlock();
 
-			if (!snapshot)
+			if (!package)
 			{
 				response.status = 404;
 				return;
 			}
 
-			const auto hash = request.matches[1].str();
-			if (request.matches[2].matched)
+			if (json)
 			{
-				for (const auto& [kind, manifest] : snapshot->packages)
-				{
-					if (manifest.hash != hash)
+				const std::shared_ptr<const std::string> data(snapshot, &package->json);
+				stream_content(response, revision, hash, true, data->size(),
+					[data](const size_t offset, const size_t length, httplib::DataSink& sink)
 					{
-						continue;
-					}
-
-					const std::shared_ptr<const std::string> json(snapshot, &manifest.json);
-					stream_content(response, revision, json->size(), "application/json",
-						[json](const size_t offset, const size_t length, httplib::DataSink& sink)
-						{
-							return sink.write(json->data() + offset, length);
-						});
-					return;
-				}
-
-				response.status = 404;
+						return sink.write(data->data() + offset, length);
+					});
 				return;
 			}
 
@@ -281,7 +344,7 @@ namespace content_server
 					return;
 				}
 
-				stream_content(response, revision, stamp.size, "application/octet-stream",
+				stream_content(response, revision, hash, false, stamp.size,
 					[file](const size_t offset, const size_t length, httplib::DataSink& sink)
 					{
 						std::array<char, chunk_size> buffer;
@@ -303,7 +366,8 @@ namespace content_server
 
 			listener()
 			{
-				server.new_task_queue = [] { return new httplib::ThreadPool(4, 4, 8); };
+				// Keep one worker available to answer new requests while a full lobby is downloading.
+				server.new_task_queue = [] { return new httplib::ThreadPool(4, max_downloads + 1, max_downloads); };
 				server.set_socket_options([](const SOCKET socket)
 				{
 					httplib::set_socket_opt(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
@@ -364,62 +428,31 @@ namespace content_server
 			}
 		};
 
-		content::manifest prepare_package(const content::package_source& source, const std::string& mode,
-			const content::file_index& previous, content::file_index& files, const utils::download::progress_callback& current)
-		{
-			if (source.kind != "mod")
-			{
-				return content::make_manifest(source, source.name, { mode }, previous, files, current);
-			}
-
-			const auto meta = source.root / "meta.json";
-			utils::download::check_path(meta);
-			if (!std::filesystem::is_regular_file(meta))
-			{
-				return content::make_manifest(source, source.name, { "mp", "zm" }, previous, files, current);
-			}
-
-			content::file_stamp stamp;
-			const auto file = content::open_original(meta, stamp);
-			if (stamp.size > content::max_manifest_size)
-			{
-				throw std::runtime_error("Mod metadata is too large.");
-			}
-
-			const auto mod = mods::get_mod_info(source.name, source.root);
-			if (!mod.valid || !(mode == "mp" ? mod.supports_mp : mod.supports_zm))
-			{
-				throw std::runtime_error("Invalid mod metadata for this game mode.");
-			}
-
-			std::vector<std::string> modes;
-			if (mod.supports_mp)
-			{
-				modes.emplace_back("mp");
-			}
-
-			if (mod.supports_zm)
-			{
-				modes.emplace_back("zm");
-			}
-
-			return content::make_manifest(source, mod.name, modes, previous, files, current);
-		}
-
 		std::shared_ptr<catalog> build_catalog(const selection& next, content::file_index& previous,
 			const utils::download::progress_callback& current)
 		{
 			auto result = std::make_shared<catalog>();
+			result->sources = next.packages;
 			content::file_index files;
 
 			for (const auto& source : next.packages)
 			{
-				result->packages.emplace(source.kind, prepare_package(source, next.mode, previous, files, current));
-			}
+				const auto file_count = files.size();
+				auto manifest = make_manifest(source, next.mode, previous, files, current);
+				// The active mod already supplies a map if it owns every resolved file.
+				if (files.size() != file_count)
+				{
+					result->packages.emplace(source.kind, std::move(manifest));
+				}
 
-			for (const auto& [path, version] : files)
-			{
-				result->files.try_emplace(version.hash, path, version.stamp);
+				// Keep the mod's original when a usermap supplies the same bytes.
+				for (const auto& [path, version] : files)
+				{
+					if (result->files.try_emplace(version.hash, path, version.stamp).second)
+					{
+						result->download_size += version.stamp.size;
+					}
+				}
 			}
 
 			previous = std::move(files);
@@ -452,8 +485,15 @@ namespace content_server
 				{
 					try
 					{
-						origin_error = http.bind(next.bind);
 						result = build_catalog(next, previous, current);
+						if (result->packages.empty())
+						{
+							http.stop();
+						}
+						else
+						{
+							origin_error = http.bind(next.bind);
+						}
 					}
 					catch (const std::exception& exception)
 					{
@@ -494,40 +534,100 @@ namespace content_server
 		}
 	}
 
+	std::string get_launch_revision(const utils::info_string& info)
+	{
+		// Transport availability does not change which files a match requires.
+		std::string requirements;
+		for (const auto* key : {"content_mod", "content_mod_hash", "content_map", "content_map_hash",
+			"content_error", "content_pending"})
+		{
+			requirements += info.get(key);
+			requirements.push_back('\0');
+		}
+
+		return utils::string::to_lower(utils::cryptography::sha256::compute(requirements, true));
+	}
+
+	content::manifest make_manifest(const content::package_source& source, const std::string& mode,
+		const content::file_index& previous, content::file_index& files, const utils::download::progress_callback& current)
+	{
+		if (source.kind != "mod" || source.directories.empty())
+		{
+			return content::make_manifest(source, source.name, { mode }, previous, files, current);
+		}
+
+		const auto meta = utils::download::check_path(source.directories.front() / "meta.json");
+		if (!std::filesystem::is_regular_file(meta))
+		{
+			return content::make_manifest(source, source.name, { "mp", "zm" }, previous, files, current);
+		}
+
+		content::file_stamp stamp;
+		const auto file = content::open_original(meta, stamp);
+		if (stamp.size > content::max_manifest_size)
+		{
+			throw std::runtime_error("Mod metadata is too large.");
+		}
+
+		const auto mod = mods::get_mod_info(source.name, meta.parent_path());
+		if (!mod.valid || !(mode == "mp" ? mod.supports_mp : mod.supports_zm))
+		{
+			throw std::runtime_error("Invalid mod metadata for this game mode.");
+		}
+
+		std::vector<std::string> modes;
+		if (mod.supports_mp)
+		{
+			modes.emplace_back("mp");
+		}
+
+		if (mod.supports_zm)
+		{
+			modes.emplace_back("zm");
+		}
+
+		return content::make_manifest(source, mod.name, modes, previous, files, current);
+	}
+
+	bool is_hosting_downloads()
+	{
+		std::lock_guard lock(mutex);
+		return !stopping && published && !published->packages.empty()
+			&& bind_error.empty() && external_url && external_url->empty();
+	}
+
 	void append_info(utils::info_string& info, const std::string& map_name)
 	{
 		const auto required = get_packages(map_name);
-		info.set("content_version", required.empty() ? "1" : "2");
+		info.set("content_version", "1");
 		if (required.empty())
 		{
 			return;
 		}
 
 		std::lock_guard lock(mutex);
-		if (external_url && !external_url->empty())
-		{
-			info.set("sv_wwwBaseUrl", *external_url);
-		}
-
-		const auto can_serve = external_url && (!external_url->empty() || bind_error.empty());
-		const auto unavailable = !can_serve || !last_error.empty();
 		std::uint64_t size{};
 
 		for (const auto& source : required)
 		{
 			const auto key = "content_" + source.kind;
-			info.set(key, source.name);
-
 			const auto selected = std::ranges::find(active.packages, source) != active.packages.end();
-			if (!content::valid_name(source.name) || (selected && unavailable))
+			const auto ready = selected && is_published(source);
+			if (ready && !published->packages.contains(source.kind))
+			{
+				continue;
+			}
+
+			info.set(key, source.name);
+			if (!content::valid_name(source.name) || (selected && !last_error.empty()))
 			{
 				info.set("content_error", "1");
 			}
-			else if (selected && published)
+			else if (ready)
 			{
 				const auto& manifest = published->packages.at(source.kind);
 				info.set(key + "_hash", manifest.hash);
-				size += manifest.size;
+				size += manifest.download_size;
 			}
 			else
 			{
@@ -535,9 +635,26 @@ namespace content_server
 			}
 		}
 
+		if (info.get("content_map").empty() && info.get("content_mod").empty())
+		{
+			return;
+		}
+
+		info.set("content_version", "2");
+		if (external_url && !external_url->empty())
+		{
+			info.set("sv_wwwBaseUrl", *external_url);
+		}
+
+		if (!external_url || (external_url->empty() && !bind_error.empty()))
+		{
+			info.set("content_download", "0");
+		}
+
 		if (info.get("content_pending").empty() && info.get("content_error").empty())
 		{
-			info.set("content_size", std::to_string(size));
+			// A split map may share files with the mod that supplies its base zone.
+			info.set("content_size", std::to_string(published && required == published->sources ? published->download_size : size));
 		}
 	}
 
@@ -553,6 +670,25 @@ namespace content_server
 
 			if (game::environment::is_dedicated())
 			{
+				network::on("s2x_getContentUrl", [](const game::netadr_s& from, const std::string_view& challenge)
+				{
+					if (challenge.size() != 16 || !std::ranges::all_of(challenge, [](const unsigned char c)
+					{
+						return std::isxdigit(c) != 0;
+					}))
+					{
+						return;
+					}
+
+					std::string url;
+					{
+						std::lock_guard lock(mutex);
+						url = external_url.value_or("");
+					}
+
+					network::send(from, "s2x_contentUrl", std::string{challenge} + " " + url);
+				});
+
 				scheduler::once([]
 				{
 					sv_max_download_rate = game::Dvar_RegisterInt("sv_maxDownloadRate", 0, 0,

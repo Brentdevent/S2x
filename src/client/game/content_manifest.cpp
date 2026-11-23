@@ -3,6 +3,7 @@
 #include "content_manifest.hpp"
 
 #include <utils/cryptography.hpp>
+#include <utils/io.hpp>
 #include <utils/string.hpp>
 
 #include <set>
@@ -20,6 +21,13 @@ namespace content
 			return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
 		}
 
+		bool valid_title(const std::string_view title)
+		{
+			return !title.empty() && title.size() <= 128
+				&& std::ranges::none_of(title, [](const unsigned char c) { return c < 32 || c == 127; })
+				&& MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, title.data(), static_cast<int>(title.size()), nullptr, 0) > 0;
+		}
+
 		bool valid_path(std::string_view path)
 		{
 			if (path.empty() || path.size() > 180 || path.front() == '/' || path.back() == '/')
@@ -31,16 +39,23 @@ namespace content
 			{
 				const auto separator = path.find('/');
 				const auto part = path.substr(0, separator);
-				if (part.empty() || part == "." || part == ".." || part.back() == '.'
+				if (part.empty() || part.front() == ' ' || part.back() == ' ' || part.back() == '.'
 					|| !std::ranges::all_of(part, [](const char c)
 					{
-						return is_name_character(c) || c == '.';
+						return is_name_character(c) || c == '.' || c == ' ';
 					}))
 				{
 					return false;
 				}
 
-				const auto stem = part.substr(0, part.find('.'));
+				auto stem = part.substr(0, part.find('.'));
+
+				// Windows also recognizes reserved device names with spaces before the extension.
+				while (stem.ends_with(' '))
+				{
+					stem.remove_suffix(1);
+				}
+
 				if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul"
 					|| (stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt"))
 						&& stem[3] >= '1' && stem[3] <= '9'))
@@ -59,13 +74,38 @@ namespace content
 			return true;
 		}
 
+		bool valid_package(const std::string_view kind, const std::string_view name)
+		{
+			return valid_name(name) && (kind == "mod" || (kind == "map" && !is_stock_map_zone(name)));
+		}
+
 		bool is_mod_asset(const std::string_view path)
 		{
+			if (path.starts_with("zone/") && (path.ends_with(".ff") || path.ends_with(".pak") || path.ends_with(".arena")))
+			{
+				const auto filename = path.substr(path.rfind('/') + 1);
+				return !is_stock_map_zone(filename.substr(0, filename.rfind('.')));
+			}
+
+			// GSC includes are resolved relative to the mounted mod, including outside scripts/.
 			return path == "meta.json"
-				|| (path.starts_with("scripts/") && (path.ends_with(".gsc") || path.ends_with(".gsh")))
-				|| (path.starts_with("ui_scripts/") && path.ends_with(".lua"))
-				|| (path.starts_with("zone/") && (path.ends_with(".ff") || path.ends_with(".pak")
-					|| path.ends_with(".arena")));
+				|| path.ends_with(".gsc") || path.ends_with(".gsh")
+				|| (path.starts_with("ui_scripts/") && path.ends_with(".lua"));
+		}
+
+		std::uint64_t max_file_size(const std::string_view path)
+		{
+			if (path.ends_with(".ff") || path.ends_with(".pak"))
+			{
+				return max_package_size;
+			}
+
+			if (path.ends_with(".arena"))
+			{
+				return max_arena_size;
+			}
+
+			return path == "meta.json" ? max_manifest_size : max_script_size;
 		}
 
 		bool allowed_file(const std::string_view kind, const std::string_view name,
@@ -95,25 +135,29 @@ namespace content
 
 			const auto dot = file.rfind('.');
 			const auto extension = dot == std::string_view::npos ? "" : file.substr(dot);
-			auto stem = file.substr(0, dot);
+			const auto stem = file.substr(0, dot);
 			if (extension != ".ff" && extension != ".pak" && extension != ".arena")
 			{
 				return false;
 			}
 
-			if (stem.ends_with("_load"))
-			{
-				stem.remove_suffix(5);
-			}
+			return is_map_zone(stem, name);
+		}
 
-			// Localized zones use <language>_<map> next to the map's own zone.
-			if (stem == name)
-			{
-				return true;
-			}
+		// The MP language table supplies the zone folder (0x72D3B0) and fastfile prefix (0x72D2F0).
+		constexpr std::pair<const char*, const char*> languages[] =
+		{
+			{ "english", "eng" }, { "english_safe", "ens" }, { "french", "fra" }, { "german", "deu" },
+			{ "italian", "ita" }, { "spanish", "spa" }, { "spanishna", "sna" },
+			{ "russian_full", "ruf" }, { "russian_partial", "rup" }, { "polish_full", "pof" },
+			{ "polish_partial", "pop" }, { "portuguese", "por" }, { "japanese_full", "jpf" },
+			{ "japanese_partial", "jpp" }, { "simplified_chinese", "sch" },
+			{ "traditional_chinese", "tch" }, { "arabic", "ara" }, { "czech", "cze" }, { "korean", "kor" }
+		};
 
-			const auto suffix = "_" + std::string{ name };
-			return stem.ends_with(suffix) && valid_name(stem.substr(0, stem.size() - suffix.size()));
+		bool is_shared_zone(const std::filesystem::path& directory)
+		{
+			return directory.filename() == "zone" && directory.parent_path().filename() != "usermaps";
 		}
 
 		[[noreturn]] void invalid_manifest()
@@ -162,7 +206,7 @@ namespace content
 
 		const auto kind = string_member(document, "kind");
 		const auto name = string_member(document, "name");
-		if (!valid_name(name) || (kind != "mod" && kind != "map")
+		if (!valid_package(kind, name)
 			|| !document.HasMember("version") || !document["version"].IsInt() || document["version"].GetInt() != 1
 			|| !document.HasMember("modes") || !document["modes"].IsArray() || document["modes"].Empty()
 			|| !document.HasMember("files") || !document["files"].IsArray()
@@ -188,8 +232,7 @@ namespace content
 			result.modes.emplace_back(supported);
 		}
 
-		if (result.title.empty() || result.title.size() > 128
-			|| std::ranges::any_of(result.title, [](const unsigned char c) { return c < 32 || c == 127; }))
+		if (!valid_title(result.title))
 		{
 			invalid_manifest();
 		}
@@ -203,7 +246,7 @@ namespace content
 			}
 
 			file entry{ string_member(value, "path"), string_member(value, "sha256"), value["size"].GetUint64() };
-			if (!allowed_file(kind, name, entry.path) || !valid_hash(entry.hash)
+			if (!allowed_file(kind, name, entry.path) || !valid_hash(entry.hash) || entry.size > max_file_size(entry.path)
 				|| entry.size > max_package_size - result.size || !paths.insert(entry.path).second)
 			{
 				invalid_manifest();
@@ -254,9 +297,9 @@ namespace content
 		return result;
 	}
 
-	void check_cached_directory(const std::filesystem::path& root, const std::vector<file>& files)
+	void check_cached_directory(const std::filesystem::path& directory, const std::vector<file>& files)
 	{
-		utils::download::check_path(root);
+		const auto root = utils::download::check_path(directory);
 		if (!std::filesystem::exists(root))
 		{
 			return;
@@ -267,7 +310,7 @@ namespace content
 
 		for (const auto& file : files)
 		{
-			expected.emplace(root / file.path);
+			expected.emplace(file.path_in(root));
 		}
 
 		for (const auto& entry : std::filesystem::recursive_directory_iterator(root))
@@ -279,7 +322,7 @@ namespace content
 				continue;
 			}
 
-			if (path.extension() == ".part")
+			if (path.extension() == ".part" && expected.contains(std::filesystem::path{path}.replace_extension()))
 			{
 				// A crash may leave an unfinished transfer in the cache.
 				std::filesystem::remove(path);
@@ -292,9 +335,10 @@ namespace content
 		}
 	}
 
-	std::shared_ptr<std::FILE> open_original(const std::filesystem::path& path, file_stamp& stamp)
+	std::shared_ptr<std::FILE> open_original(const std::filesystem::path& original, file_stamp& stamp,
+		std::filesystem::path* resolved)
 	{
-		utils::download::check_path(path);
+		const auto path = utils::download::check_path(original);
 
 		// Holding this handle denies writes and replacement while hashing or sending the original.
 		auto* stream = _wfsopen(path.c_str(), L"rb", _SH_DENYWR);
@@ -323,18 +367,14 @@ namespace content
 		}
 
 		final_path.resize(length);
-		if (final_path.starts_with(LR"(\\?\UNC\)"))
-		{
-			final_path.replace(0, 8, LR"(\\)");
-		}
-		else if (final_path.starts_with(LR"(\\?\)"))
-		{
-			final_path.erase(0, 4);
-		}
-
-		if (_wcsicmp(final_path.c_str(), std::filesystem::absolute(path).lexically_normal().c_str()) != 0)
+		if (_wcsicmp(final_path.c_str(), path.c_str()) != 0)
 		{
 			throw std::runtime_error("The original content path contains a link or junction.");
+		}
+
+		if (resolved)
+		{
+			*resolved = std::move(final_path);
 		}
 
 		stamp = {
@@ -345,16 +385,87 @@ namespace content
 		return file;
 	}
 
+	std::array<std::string_view, 6> map_zone_names(const std::string_view zone)
+	{
+		auto localized = zone;
+		const auto separator = zone.find('_');
+		const auto language = zone.substr(0, separator);
+		if (separator != std::string_view::npos && std::ranges::any_of(languages, [&](const auto& entry)
+		{
+			return language == entry.first || language == entry.second;
+		}))
+		{
+			localized.remove_prefix(separator + 1);
+		}
+
+		const auto base = localized.starts_with("cache_") ? localized.substr(6) : localized;
+		const auto without_suffix = [](const std::string_view name)
+		{
+			return name.ends_with("_load") || name.ends_with("_path") ? name.substr(0, name.size() - 5) : name;
+		};
+
+		// A map name can contain a native prefix or suffix. Try the literal name first.
+		return {zone, without_suffix(zone), localized, without_suffix(localized), base, without_suffix(base)};
+	}
+
+	bool is_map_zone(const std::string_view zone, const std::string_view map)
+	{
+		const auto names = map_zone_names(zone);
+		return std::ranges::find(names, map) != names.end();
+	}
+
+	bool is_stock_map_zone(const std::string_view zone)
+	{
+		// Map IDs from the shipped mp/basemaps.arena and mp/zmbasemaps.arena, plus their hub zones.
+		// The loader needs these before the UI reads arenas, which a mod may also replace.
+		static constexpr std::string_view stock_zones[] =
+		{
+			"mp_aachen_v2", "mp_airship", "mp_allieshub_combat_01", "mp_battleship_2", "mp_canon_farm",
+			"mp_carentan_s2", "mp_carentan_s2_winter", "mp_d_day", "mp_dunkirk", "mp_egypt_02",
+			"mp_egypt_02_dogfight", "mp_flak_tower", "mp_forest_01", "mp_france_village", "mp_fuhrerbunker",
+			"mp_gibraltar_02", "mp_house", "mp_hub_allies", "mp_hub_allies_slim", "mp_hub_main_1_tr",
+			"mp_hub_main_2_tr", "mp_hub_range_1_tr", "mp_hub_range_2_tr", "mp_hub_spawn_1_tr",
+			"mp_hub_spawn_2_tr", "mp_hub_spawn_3_tr", "mp_hub_spawn_4_tr", "mp_hub_spawn_5_tr",
+			"mp_hub_vlobby_exclude", "mp_hub_zombies_01", "mp_london", "mp_market_garden",
+			"mp_monte_cassino_v2", "mp_mountain_dogfight", "mp_paris_s2", "mp_prague", "mp_raid_aachen",
+			"mp_raid_bulge", "mp_raid_cobra", "mp_raid_d_day", "mp_raid_dlc2", "mp_raid_dlc3", "mp_raid_dlc4",
+			"mp_sandbox_01", "mp_scorestreak_training", "mp_shipment_s2", "mp_stalingrad",
+			"mp_tank_graveyard_2", "mp_v2_rocket_02", "mp_vlobby_room", "mp_wolfslair", "mp_wolfslair_free",
+			"mp_zombie_berlin", "mp_zombie_descent", "mp_zombie_dig_02", "mp_zombie_dig_02_srv",
+			"mp_zombie_dnk", "mp_zombie_dnk_srv", "mp_zombie_house", "mp_zombie_island", "mp_zombie_nest_01",
+			"mp_zombie_training", "mp_zombie_windmill", "mp_zombie_windmill_srv"
+		};
+		static_assert(std::ranges::is_sorted(stock_zones));
+
+		return std::ranges::binary_search(stock_zones, map_zone_names(zone).back());
+	}
+
+	std::filesystem::path map_file_path(const std::filesystem::path& directory, const std::string& filename)
+	{
+		if (is_shared_zone(directory) && !filename.ends_with(".arena"))
+		{
+			const auto prefix = std::string_view{filename}.substr(0, filename.find('_'));
+			for (const auto& [folder, language] : languages)
+			{
+				if (prefix == language)
+				{
+					return directory / folder / filename;
+				}
+			}
+		}
+
+		return directory / filename;
+	}
+
 	manifest make_manifest(const package_source& source, const std::string& title,
 		const std::vector<std::string>& modes, const file_index& previous, file_index& files,
 		const utils::download::progress_callback& current)
 	{
-		if (!valid_name(source.name) || (source.kind != "mod" && source.kind != "map") || modes.empty())
+		if (!valid_package(source.kind, source.name) || modes.empty() || source.directories.empty())
 		{
 			throw std::runtime_error("Unsupported mod or usermap name or game mode.");
 		}
 
-		utils::download::check_path(source.root);
 		std::map<std::string, file_version> entries;
 		std::uint64_t total{};
 
@@ -365,76 +476,124 @@ namespace content
 				throw std::runtime_error("Content preparation cancelled.");
 			}
 
-			file_version version{};
-			const auto stream = open_original(path, version.stamp);
-			if (entries.size() >= max_files || version.stamp.size > max_package_size - total)
+			std::filesystem::path original;
+			file_stamp stamp;
+			const auto stream = open_original(path, stamp, &original);
+			if (stamp.size > max_file_size(name))
+			{
+				throw std::runtime_error("Content file exceeds the size limit: " + name);
+			}
+
+			if (entries.size() >= max_files || stamp.size > max_package_size - total)
 			{
 				throw std::runtime_error("Content exceeds the package size or file count limit.");
 			}
 
-			total += version.stamp.size;
-			const auto old = previous.find(path);
-			version.hash = old != previous.end() && old->second.stamp == version.stamp
-				? old->second.hash : utils::download::file_hash(stream.get(), current);
-			if (version.hash.empty())
+			total += stamp.size;
+			auto [entry, inserted] = files.try_emplace(original);
+			auto& version = entry->second;
+			if (inserted)
 			{
-				throw std::runtime_error("Could not hash the original content file.");
+				version.stamp = stamp;
+				const auto old = previous.find(original);
+				version.hash = old != previous.end() && old->second.stamp == stamp
+					? old->second.hash : utils::download::file_hash(stream.get(), current);
+				if (version.hash.empty())
+				{
+					throw std::runtime_error("Could not hash the original content file.");
+				}
+			}
+			else if (version.stamp != stamp)
+			{
+				throw std::runtime_error("Content changed while preparing the manifest: " + name);
 			}
 
-			entries.emplace(name, version);
-			files.emplace(path, std::move(version));
+			if (!entries.emplace(name, version).second)
+			{
+				throw std::runtime_error("Duplicate downloadable filename: " + name);
+			}
 		};
 
 		if (source.kind == "map")
 		{
-			for (const auto& entry : std::filesystem::directory_iterator(source.root))
+			const auto prefix = "usermaps/" + source.name + "/";
+			for (const auto& root : source.directories)
 			{
-				const auto name = "usermaps/" + source.name + "/" + entry.path().filename().string();
-				if (allowed_file("map", source.name, name) && entry.is_regular_file())
-				{
-					add(entry.path(), name);
-				}
-			}
-		}
-		else
-		{
-			const auto meta = source.root / "meta.json";
-			if (std::filesystem::is_regular_file(meta))
-			{
-				add(meta, "meta.json");
-			}
-
-			for (const auto* folder : { "scripts", "ui_scripts", "zone" })
-			{
-				const auto root = source.root / folder;
-				utils::download::check_path(root);
-				if (!std::filesystem::is_directory(root))
+				const auto directory = utils::io::extended_path(root);
+				if (!std::filesystem::is_directory(directory))
 				{
 					continue;
 				}
 
-				for (const auto& entry : std::filesystem::recursive_directory_iterator(root))
+				const auto add_map_file = [&](const std::string& filename)
+				{
+					const auto name = prefix + filename;
+					if (entries.contains(name) || !allowed_file("map", source.name, name))
+					{
+						return;
+					}
+
+					const auto path = map_file_path(directory, filename);
+					if (std::filesystem::is_regular_file(path))
+					{
+						add(path, name);
+					}
+				};
+
+				utils::download::check_path(directory);
+				for (const auto& entry : std::filesystem::directory_iterator(directory))
 				{
 					if (!current(0))
 					{
 						throw std::runtime_error("Content preparation cancelled.");
 					}
 
-					utils::download::check_path(entry.path());
-					if (!entry.is_regular_file())
-					{
-						continue;
-					}
+					add_map_file(utils::string::to_lower(utils::io::path_to_utf8(entry.path().filename())));
+				}
 
-					const auto name = entry.path().lexically_relative(source.root).generic_string();
-					if (allowed_file("mod", source.name, name))
+				if (is_shared_zone(directory))
+				{
+					for (const auto& [folder, language] : languages)
 					{
-						add(entry.path(), name);
+						if (std::filesystem::is_directory(directory / folder))
+						{
+							for (const auto* cache_prefix : {"", "cache_"})
+							{
+								const auto stem = std::string{language} + "_" + cache_prefix + source.name;
+								for (const auto* suffix : {".ff", "_load.ff", "_path.ff", ".pak", "_load.pak", "_path.pak"})
+								{
+									add_map_file(stem + suffix);
+								}
+							}
+						}
 					}
-					else if (is_mod_asset(utils::string::to_lower(name)))
-					{
-						throw std::runtime_error("Unsupported downloadable mod filename: " + name);
-					}
+				}
+			}
+		}
+		else
+		{
+			const auto root = utils::download::check_path(source.directories.front());
+			for (const auto& entry : std::filesystem::recursive_directory_iterator(root))
+			{
+				if (!current(0))
+				{
+					throw std::runtime_error("Content preparation cancelled.");
+				}
+
+				utils::download::check_path(entry.path());
+				if (!entry.is_regular_file())
+				{
+					continue;
+				}
+
+				const auto name = utils::string::to_lower(utils::io::path_to_utf8(entry.path().lexically_relative(root)));
+				if (allowed_file("mod", source.name, name))
+				{
+					add(entry.path(), name);
+				}
+				else if (is_mod_asset(name))
+				{
+					throw std::runtime_error("Unsupported downloadable mod filename: " + name);
 				}
 			}
 		}
@@ -450,7 +609,7 @@ namespace content
 		writer.Key("name");
 		writer.String(source.name);
 		writer.Key("title");
-		writer.String(title);
+		writer.String(valid_title(title) && title.find_first_not_of(' ') != std::string::npos ? title : source.name);
 
 		writer.Key("modes");
 		writer.StartArray();
@@ -463,8 +622,15 @@ namespace content
 
 		writer.Key("files");
 		writer.StartArray();
+		std::unordered_set<std::string> hashes;
+		std::uint64_t download_size{};
 		for (const auto& [name, version] : entries)
 		{
+			if (hashes.insert(version.hash).second)
+			{
+				download_size += version.stamp.size;
+			}
+
 			writer.StartObject();
 			writer.Key("path");
 			writer.String(name);
@@ -481,6 +647,6 @@ namespace content
 		std::string json{ buffer.GetString(), buffer.GetSize() };
 		parse_manifest(json, source.kind, source.name, modes.front());
 		const auto hash = utils::string::to_lower(utils::cryptography::sha256::compute(json, true));
-		return { std::move(json), hash, total };
+		return { std::move(json), hash, download_size, std::move(hashes) };
 	}
 }

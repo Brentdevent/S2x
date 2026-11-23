@@ -2,6 +2,7 @@
 #include "loader/component_loader.hpp"
 
 #include "dedicated_party.hpp"
+#include "fastfiles.hpp"
 #include "party_client.hpp"
 #include "headquarters.hpp"
 #include "network.hpp"
@@ -785,6 +786,7 @@ namespace dedicated_party
 
 		void prepare_postmatch_lobby()
 		{
+			fastfiles::set_loading_map({});
 			apply_match_start_delay();
 			configure_public_lobby();
 			apply_configured_party_limits();

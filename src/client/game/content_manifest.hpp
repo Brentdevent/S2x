@@ -2,8 +2,11 @@
 
 #include <utils/download.hpp>
 
+#include <array>
 #include <map>
 #include <memory>
+#include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace content
@@ -12,7 +15,7 @@ namespace content
 	{
 		std::string kind;
 		std::string name;
-		std::filesystem::path root;
+		std::vector<std::filesystem::path> directories;
 
 		bool operator==(const package_source&) const = default;
 	};
@@ -40,10 +43,16 @@ namespace content
 	{
 		std::string json;
 		std::string hash;
-		std::uint64_t size{};
+		std::uint64_t download_size{};
+		std::unordered_set<std::string> file_hashes;
 	};
 
-	std::shared_ptr<std::FILE> open_original(const std::filesystem::path& path, file_stamp& stamp);
+	std::shared_ptr<std::FILE> open_original(const std::filesystem::path& path, file_stamp& stamp,
+		std::filesystem::path* resolved = nullptr);
+	std::array<std::string_view, 6> map_zone_names(std::string_view zone);
+	bool is_map_zone(std::string_view zone, std::string_view map);
+	bool is_stock_map_zone(std::string_view zone);
+	std::filesystem::path map_file_path(const std::filesystem::path& directory, const std::string& filename);
 
 	manifest make_manifest(const package_source& source, const std::string& title,
 		const std::vector<std::string>& modes, const file_index& previous, file_index& files,
