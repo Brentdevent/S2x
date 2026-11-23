@@ -140,7 +140,7 @@ namespace filesystem
 		return data;
 	}
 
-	bool read_file(const std::string& path, std::string* data, std::string* real_path)
+	bool read_file(const std::string& path, std::string* data, std::string* real_path, const std::size_t max_size)
 	{
 		if (!data)
 		{
@@ -149,9 +149,9 @@ namespace filesystem
 
 		for (const auto& search_path : snapshot_search_paths())
 		{
-			const auto path_ = search_path / path;
+			const auto path_ = (search_path / path).lexically_normal();
 
-			if (utils::io::read_file(path_.wstring(), data))
+			if (utils::io::read_file(path_, data, max_size))
 			{
 				if (real_path)
 				{
@@ -169,7 +169,7 @@ namespace filesystem
 	{
 		for (const auto& search_path : snapshot_search_paths())
 		{
-			const auto path_ = search_path / path;
+			const auto path_ = (search_path / path).lexically_normal();
 
 			if (utils::io::file_exists(path_.wstring()))
 			{

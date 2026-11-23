@@ -15,7 +15,7 @@ namespace utils::flags
 		std::mutex additional_flags_mutex{};
 		std::unordered_set<std::string> additional_flags{};
 
-		std::vector<std::string> parse_arguments()
+		std::vector<std::wstring> parse_arguments()
 		{
 			int num_args{};
 			auto* const argv = CommandLineToArgvW(GetCommandLineW(), &num_args);
@@ -27,15 +27,13 @@ namespace utils::flags
 				}
 			});
 
-			std::vector<std::string> arguments{};
+			std::vector<std::wstring> arguments{};
 
 			for (auto i = 0; i < num_args && argv; ++i)
 			{
-				std::wstring wide_arg(argv[i]);
-
-				if (!wide_arg.empty())
+				if (*argv[i])
 				{
-					arguments.emplace_back(string::convert(wide_arg));
+					arguments.emplace_back(argv[i]);
 				}
 			}
 
@@ -48,9 +46,9 @@ namespace utils::flags
 
 			for (const auto& arg : parse_arguments())
 			{
-				if (!arg.empty() && (arg[0] == '-' || arg[0] == '+'))
+				if (arg.starts_with(L'-') || arg.starts_with(L'+'))
 				{
-					flags.emplace(string::to_lower(arg));
+					flags.emplace(string::to_lower(string::convert(arg)));
 				}
 			}
 
@@ -90,11 +88,11 @@ namespace utils::flags
 	{
 		static const auto arguments = parse_arguments();
 
-		const auto wanted_flag = string::to_lower(flag);
+		const auto wanted_flag = string::convert(flag);
 
 		for (auto i = 0ull; i < arguments.size(); ++i)
 		{
-			if (string::to_lower(arguments[i]) == wanted_flag)
+			if (_wcsicmp(arguments[i].c_str(), wanted_flag.c_str()) == 0)
 			{
 				const auto value_index = i + 1;
 
@@ -105,12 +103,12 @@ namespace utils::flags
 
 				const auto& value = arguments[value_index];
 
-				if (!value.empty() && (value[0] == '-' || value[0] == '+'))
+				if (value.starts_with(L'-') || value.starts_with(L'+'))
 				{
 					return std::nullopt;
 				}
 
-				return string::to_lower(value);
+				return string::to_lower(string::convert(value));
 			}
 		}
 
@@ -133,21 +131,19 @@ namespace utils::flags
 		return get_value(flag);
 	}
 
-	std::optional<std::string> get_set_value(const std::string& dvar)
+	std::optional<std::wstring> get_set_value(const std::wstring& dvar)
 	{
 		static const auto arguments = parse_arguments();
 
-		const auto wanted_dvar = string::to_lower(dvar);
-
 		for (auto i = 0ull; i + 2 < arguments.size(); ++i)
 		{
-			if (string::to_lower(arguments[i]) != "+set" || string::to_lower(arguments[i + 1]) != wanted_dvar)
+			if (_wcsicmp(arguments[i].c_str(), L"+set") != 0 || _wcsicmp(arguments[i + 1].c_str(), dvar.c_str()) != 0)
 			{
 				continue;
 			}
 
 			const auto& value = arguments[i + 2];
-			if (!value.empty() && (value[0] == '-' || value[0] == '+'))
+			if (value.starts_with(L'-') || value.starts_with(L'+'))
 			{
 				return std::nullopt;
 			}
@@ -156,5 +152,16 @@ namespace utils::flags
 		}
 
 		return std::nullopt;
+	}
+
+	std::optional<std::string> get_set_value(const std::string& dvar)
+	{
+		const auto value = get_set_value(string::convert(dvar));
+		if (!value)
+		{
+			return std::nullopt;
+		}
+
+		return string::convert(*value);
 	}
 }

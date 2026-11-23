@@ -2,6 +2,7 @@
 #include "loader/component_loader.hpp"
 
 #include "game/game.hpp"
+#include "game/content.hpp"
 #include "game/ui_scripting/types.hpp"
 
 #include "command.hpp"
@@ -206,19 +207,19 @@ namespace mods
 		void initialize_mods()
 		{
 			(void)filesystem::get_search_paths();
-			utils::io::create_directory(get_mods_directory());
 
-			const auto fs_game = utils::flags::get_set_value("fs_game");
+			const auto fs_game = utils::flags::get_set_value(L"fs_game");
 			if (!fs_game || fs_game->empty())
 			{
 				return;
 			}
 
 			const std::filesystem::path requested = *fs_game;
-			const auto name = requested.filename().string();
-			if (utils::string::to_lower(requested.parent_path().string()) != "mods" || !is_safe_mod_name(name))
+			const auto name = utils::io::path_to_utf8(requested.filename());
+			if (_wcsicmp(requested.parent_path().c_str(), L"mods") != 0 || !is_safe_mod_name(name))
 			{
-				console::warn("[Mods] Invalid fs_game '%s'. Use +set fs_game mods/<name>.\n", fs_game->data());
+				console::warn("[Mods] Invalid fs_game '%s'. Use +set fs_game mods/<name>.\n",
+					utils::io::path_to_utf8(requested).data());
 				return;
 			}
 
@@ -257,12 +258,37 @@ namespace mods
 
 	std::filesystem::path get_mod_path(const std::string& name)
 	{
-		return is_safe_mod_name(name) ? get_mods_directory() / name : std::filesystem::path{};
+		if (!is_safe_mod_name(name))
+		{
+			return {};
+		}
+
+		try
+		{
+			return get_mods_directory() / utils::io::path_from_utf8(name);
+		}
+		catch (const std::system_error&)
+		{
+			return {};
+		}
 	}
 
 	std::string get_loaded_mod()
 	{
 		return loaded_mod;
+	}
+
+	bool is_loaded(const std::string& name)
+	{
+		if (loaded_mod == name)
+		{
+			return true;
+		}
+
+		const auto current = get_mod_path(loaded_mod);
+		const auto requested = get_mod_path(name);
+		return !current.empty() && !requested.empty()
+			&& CompareStringOrdinal(current.c_str(), -1, requested.c_str(), -1, TRUE) == CSTR_EQUAL;
 	}
 
 	std::filesystem::path get_loaded_mod_path()
@@ -330,7 +356,7 @@ namespace mods
 				continue;
 			}
 
-			const auto name = it->path().filename().string();
+			const auto name = utils::io::path_to_utf8(it->path().filename());
 			if (is_safe_mod_name(name) && is_supported_mod_folder(it->path()) &&
 				supports_current_mode(get_mod_info(name, it->path())))
 			{
@@ -344,7 +370,7 @@ namespace mods
 
 	mod_info get_mod_info(const std::string& name)
 	{
-		return get_mod_info(name, name == loaded_mod ? loaded_mod_path : get_mod_path(name));
+		return get_mod_info(name, is_loaded(name) ? loaded_mod_path : get_mod_path(name));
 	}
 
 	mod_info get_mod_info(const std::string& name, const std::filesystem::path& path)
@@ -359,13 +385,13 @@ namespace mods
 		}
 
 		std::string data;
-		if (!utils::io::read_file((path / "meta.json").wstring(), &data))
+		if (!utils::io::read_file(path / "meta.json", &data, content::max_manifest_size))
 		{
 			return info;
 		}
 
 		rapidjson::Document document;
-		document.Parse(data.c_str());
+		document.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag>(data.data(), data.size());
 		if (document.HasParseError() || !document.IsObject() || !parse_mode(document, info))
 		{
 			invalidate_mode(info);

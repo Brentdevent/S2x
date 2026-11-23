@@ -11,7 +11,8 @@ namespace filesystem
 	bool read_file(
 		const std::string& path,
 		std::string* data,
-		std::string* real_path = nullptr
+		std::string* real_path = nullptr,
+		std::size_t max_size = std::string::npos
 	);
 
 	bool find_file(

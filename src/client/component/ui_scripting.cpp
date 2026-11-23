@@ -6,6 +6,7 @@
 #include "console/console.hpp"
 
 #include "game/game.hpp"
+#include "game/content.hpp"
 #include "game/dvars.hpp"
 #include "game/ui_scripting/execution.hpp"
 #include "game/ui_scripting/debug.hpp"
@@ -281,7 +282,8 @@ namespace ui_scripting
 			for (const auto& script : scripts)
 			{
 				std::string data{};
-				if (std::filesystem::is_directory(script) && utils::io::read_file(script / "__init__.lua", &data))
+				if (std::filesystem::is_directory(script)
+					&& utils::io::read_file(script / "__init__.lua", &data, content::max_script_size))
 				{
 					print_loading_script(utils::io::path_to_utf8(script));
 					load_script(utils::io::path_to_utf8(script / "__init__.lua"), data);
@@ -355,11 +357,11 @@ namespace ui_scripting
 
 				if (!game::environment::uses_multiplayer_binary())
 				{
-					load_scripts(path / "ui_scripts/sp");
+					load_scripts(path / "ui_scripts" / "sp");
 				}
 				else
 				{
-					load_scripts(path / "ui_scripts/mp");
+					load_scripts(path / "ui_scripts" / "mp");
 				}
 			}
 
@@ -519,7 +521,12 @@ namespace ui_scripting
 
 					const auto script_name = std::exchange(globals.raw_script_name, {});
 					const auto require_root = globals.in_require_script;
-					const auto data = utils::io::read_file(utils::io::path_from_utf8(script_name).wstring());
+					std::string data;
+					if (!utils::io::read_file(utils::io::path_from_utf8(script_name), &data, content::max_script_size))
+					{
+						throw std::runtime_error("Could not read UI script: " + script_name);
+					}
+
 					const auto result = load_buffer(state, script_name, data);
 
 					if (result == 0)

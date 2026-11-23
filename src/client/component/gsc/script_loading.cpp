@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 #include "game/game.hpp"
+#include "game/content.hpp"
 #include "game/dvars.hpp"
 
 #include <utils/compression.hpp>
@@ -72,7 +73,7 @@ namespace gsc
 
 		bool read_raw_script_file(const std::string& name, std::string* data)
 		{
-			if (filesystem::read_file(name, data))
+			if (filesystem::read_file(name, data, nullptr, content::max_script_size))
 			{
 				return true;
 			}
@@ -251,7 +252,7 @@ namespace gsc
 			const auto scripts = utils::io::list_files(script_dir);
 			for (const auto& script : scripts)
 			{
-				if (!script.native().ends_with(L".gsc"))
+				if (_wcsicmp(script.extension().c_str(), L".gsc") != 0)
 				{
 					continue;
 				}

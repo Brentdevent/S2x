@@ -10,6 +10,9 @@
 namespace content
 {
 	constexpr std::size_t max_manifest_size = 1024 * 1024;
+	// Scripts are read in full, and arena text shares the native UI arena buffer.
+	constexpr std::size_t max_script_size = 16 * 1024 * 1024;
+	constexpr std::size_t max_arena_size = 0x18000;
 	constexpr std::uint64_t max_package_size = 32ull * 1024 * 1024 * 1024;
 
 	struct file
@@ -17,6 +20,11 @@ namespace content
 		std::string path;
 		std::string hash;
 		std::uint64_t size{};
+
+		std::filesystem::path path_in(const std::filesystem::path& root) const
+		{
+			return (root / path).make_preferred();
+		}
 	};
 
 	struct package

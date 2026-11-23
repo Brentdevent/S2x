@@ -1,9 +1,29 @@
 #include "io.hpp"
 #include "nt.hpp"
+#include <algorithm>
+#include <cstdint>
 #include <fstream>
 
 namespace utils::io
 {
+	// Extended Windows paths require an absolute path and native separators, including for UNC shares.
+	std::filesystem::path extended_path(const std::filesystem::path& path)
+	{
+		const auto absolute = (path.is_absolute() ? path : std::filesystem::absolute(path)).lexically_normal();
+		const auto& name = absolute.native();
+		if (name.starts_with(LR"(\\?\)"))
+		{
+			return absolute;
+		}
+
+		if (name.starts_with(LR"(\\)"))
+		{
+			return LR"(\\?\UNC\)" + name.substr(2);
+		}
+
+		return LR"(\\?\)" + name;
+	}
+
 	std::string path_to_utf8(const std::filesystem::path& path)
 	{
 		const auto text = path.generic_u8string();
@@ -12,7 +32,7 @@ namespace utils::io
 
 	std::filesystem::path path_from_utf8(const std::string& path)
 	{
-		return std::u8string(path.begin(), path.end());
+		return std::filesystem::path(std::u8string(path.begin(), path.end())).lexically_normal();
 	}
 
 	bool remove_file(const std::filesystem::path& file)
@@ -56,37 +76,36 @@ namespace utils::io
 		return false;
 	}
 
-	std::string read_file(const std::string& file)
+	std::string read_file(const std::filesystem::path& file)
 	{
 		std::string data;
 		read_file(file, &data);
 		return data;
 	}
 
-	bool read_file(const std::string& file, std::string* data)
+	bool read_file(const std::filesystem::path& file, std::string* data, const std::size_t max_size)
 	{
-		if (!data) return false;
-		data->clear();
-
-		if (file_exists(file))
+		if (!data)
 		{
-			std::ifstream stream(file, std::ios::binary);
-			if (!stream.is_open()) return false;
-
-			stream.seekg(0, std::ios::end);
-			const std::streamsize size = stream.tellg();
-			stream.seekg(0, std::ios::beg);
-
-			if (size > -1)
-			{
-				data->resize(static_cast<std::uint32_t>(size));
-				stream.read(data->data(), size);
-				stream.close();
-				return true;
-			}
+			return false;
 		}
 
-		return false;
+		data->clear();
+		std::ifstream stream(file, std::ios::binary | std::ios::ate);
+		const std::streamsize size = stream.tellg();
+		if (size < 0 || static_cast<std::uintmax_t>(size) > std::min(max_size, data->max_size()) || !stream.seekg(0))
+		{
+			return false;
+		}
+
+		data->resize(static_cast<std::size_t>(size));
+		if (!stream.read(data->data(), size) || stream.peek() != std::ifstream::traits_type::eof() || stream.bad())
+		{
+			data->clear();
+			return false;
+		}
+
+		return true;
 	}
 
 	std::size_t file_size(const std::string& file)
@@ -149,39 +168,6 @@ namespace utils::io
 			stream.write(data.data(), static_cast<std::streamsize>(data.size()));
 			stream.close();
 			return true;
-		}
-
-		return false;
-	}
-
-	std::string read_file(const std::wstring& file)
-	{
-		std::string data;
-		read_file(file, &data);
-		return data;
-	}
-
-	bool read_file(const std::wstring& file, std::string* data)
-	{
-		if (!data) return false;
-		data->clear();
-
-		if (file_exists(file))
-		{
-			std::ifstream stream(file, std::ios::binary);
-			if (!stream.is_open()) return false;
-
-			stream.seekg(0, std::ios::end);
-			const std::streamsize size = stream.tellg();
-			stream.seekg(0, std::ios::beg);
-
-			if (size > -1)
-			{
-				data->resize(static_cast<uint32_t>(size));
-				stream.read(data->data(), size);
-				stream.close();
-				return true;
-			}
 		}
 
 		return false;
