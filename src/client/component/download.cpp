@@ -22,6 +22,7 @@
 
 #include <utils/concurrency.hpp>
 #include <utils/download.hpp>
+#include <utils/finally.hpp>
 #include <utils/info_string.hpp>
 #include <utils/io.hpp>
 #include <utils/nt.hpp>
@@ -686,8 +687,6 @@ namespace download
 			queue_work(request, install_files);
 		}
 
-		void show_confirmation(const std::shared_ptr<join_request>& request, const std::string& message = {});
-
 		bool reuse_installed_package(const join_request& request, required_package& package,
 			const utils::download::progress_callback& progress)
 		{
@@ -794,7 +793,7 @@ namespace download
 							if (is_current(request))
 							{
 								request->needs_download = true;
-								show_confirmation(request);
+								set_status("confirm", "");
 							}
 						}, scheduler::main);
 						return;
@@ -909,12 +908,12 @@ namespace download
 					title = package.manifest.title;
 				}
 
-				// Ask again only if the transfer would exceed the size the player approved.
-				if (request->download_accepted && request->advertised_size && missing > *request->advertised_size)
+				if (request->download_accepted && missing > request->advertised_size.value_or(0))
 				{
 					request->download_accepted = false;
 					++ui_generation;
-					show_confirmation(request, "The download is larger than the server first reported.");
+					set_status("confirm", request->advertised_size
+						? "The download is larger than the server first reported." : "");
 					return;
 				}
 
@@ -924,7 +923,7 @@ namespace download
 					return;
 				}
 
-				show_confirmation(request);
+				set_status("confirm", "");
 			}, scheduler::main);
 		}
 
@@ -996,6 +995,7 @@ namespace download
 
 		bool can_confirm_in_game()
 		{
+			// A mod can replace the Lua globals and the menu's callbacks.
 			return !modded_ui && !mods::is_changing() && mods::get_loaded_mod().empty();
 		}
 
@@ -1066,17 +1066,8 @@ namespace download
 			restore_selection();
 		}
 
-		void show_confirmation(const std::shared_ptr<join_request>& request, const std::string& message)
+		void show_native_confirmation(const std::shared_ptr<join_request>& request)
 		{
-			if (can_confirm_in_game())
-			{
-				set_status("confirm", message);
-				return;
-			}
-
-			// A mod shares the Lua globals and all menu callbacks. Present the decision outside
-			// that VM. The download worker owns the dialog so the game keeps pumping the lobby.
-			set_status("native_confirm", "");
 			const auto generation = ui_generation;
 			std::string text = request->packages.empty() ? "Unload the current mod to join?" : "This session requires";
 			for (const auto& package : request->packages)
@@ -1094,14 +1085,25 @@ namespace download
 				}
 
 				const auto size = request->plan_ready ? std::optional{request->total} : request->advertised_size;
-				text += size ? std::format("\nDownload: up to {:.1f} MiB", static_cast<double>(*size) / (1024 * 1024))
-					: "\nDownload size unavailable.";
-				if (!message.empty())
+				if (size)
 				{
-					text += "\n" + message;
+					text += request->plan_ready ? "\nDownload: " : "\nDownload: up to ";
+					text += *size < 1024 * 1024 ? std::format("{} B", *size)
+						: std::format("{:.1f} MiB", static_cast<double>(*size) / (1024 * 1024));
+				}
+				else
+				{
+					text += "\nYou'll see the size before downloading the content.";
+				}
+
+				if (!details.empty())
+				{
+					text += "\n" + details;
 				}
 			}
 
+			// The download worker owns the dialog so the game keeps pumping the lobby.
+			set_status("native_confirm", "");
 			queue_work(request, [generation, text = std::move(text)](const std::shared_ptr<join_request>& current)
 			{
 				if (current->cancelled)
@@ -1135,6 +1137,64 @@ namespace download
 					}
 				}, scheduler::main);
 			});
+		}
+
+		bool update_menu()
+		{
+			if (!*game::hks::lui_lua_state || (status == "confirm" && !can_confirm_in_game()))
+			{
+				return false;
+			}
+
+			game::LUI_EnterCriticalSection();
+			const auto unlock = utils::finally([] { game::LUI_LeaveCriticalSection(); });
+			try
+			{
+				const auto update = ui_scripting::get_globals().get("S2xContentUpdate");
+				if (!update.is<ui_scripting::function>())
+				{
+					return false;
+				}
+
+				ui_scripting::table state;
+				state["state"] = status == "native_confirm" ? "" : status;
+				if (!status.empty() && status != "native_confirm")
+				{
+					const auto bytes = pending ? pending->total : 0;
+					const auto received = pending ? pending->progress.load() : 0;
+					state["generation"] = static_cast<double>(ui_generation);
+					state["message"] = details;
+					state["host"] = session.host;
+					state["source"] = session.source;
+					state["external"] = session.external;
+					state["map"] = session.map;
+					state["mod"] = session.mod;
+					state["needsDownload"] = pending && pending->needs_download;
+					state["progress"] = bytes ? std::min(1.0, static_cast<double>(received) / bytes) : 0.0;
+					if (pending && pending->plan_ready)
+					{
+						state["bytes"] = static_cast<double>(bytes);
+					}
+					else if (pending && pending->advertised_size)
+					{
+						state["estimate"] = static_cast<double>(*pending->advertised_size);
+					}
+
+					if (status == "downloading" && pending)
+					{
+						state["received"] = static_cast<double>(received);
+						state["file"] = pending->current_file.copy();
+					}
+				}
+
+				update.as<ui_scripting::function>()(state);
+				return true;
+			}
+			catch (const std::exception& error)
+			{
+				console::warn("[Download] Could not update the download menu: %s\n", error.what());
+				return false;
+			}
 		}
 
 		void install_lua_api()
@@ -1369,7 +1429,7 @@ namespace download
 			}
 			else
 			{
-				show_confirmation(request, "This session uses no mod. Unload the current mod and join?");
+				set_status("confirm", "This session uses no mod. Unload the current mod and join?");
 			}
 		}
 		else
@@ -1523,58 +1583,10 @@ namespace download
 			ui_scripting::on_start(install_lua_api);
 			scheduler::loop([]
 			{
-				if (!*game::hks::lui_lua_state)
+				if (!update_menu() && status == "confirm" && pending && is_current(pending))
 				{
-					return;
+					show_native_confirmation(pending);
 				}
-
-				game::LUI_EnterCriticalSection();
-
-				try
-				{
-					const auto update = ui_scripting::get_globals().get("S2xContentUpdate");
-					if (update.is<ui_scripting::function>())
-					{
-						ui_scripting::table state;
-						state["state"] = status == "native_confirm" ? "" : status;
-						if (!status.empty() && status != "native_confirm")
-						{
-							const auto bytes = pending ? pending->total : 0;
-							const auto received = pending ? pending->progress.load() : 0;
-							state["generation"] = static_cast<double>(ui_generation);
-							state["message"] = details;
-							state["host"] = session.host;
-							state["source"] = session.source;
-							state["external"] = session.external;
-							state["map"] = session.map;
-							state["mod"] = session.mod;
-							state["needsDownload"] = pending && pending->needs_download;
-							state["progress"] = bytes ? std::min(1.0, static_cast<double>(received) / bytes) : 0.0;
-							if (pending && pending->plan_ready)
-							{
-								state["bytes"] = static_cast<double>(bytes);
-							}
-							else if (pending && pending->advertised_size)
-							{
-								state["estimate"] = static_cast<double>(*pending->advertised_size);
-							}
-
-							if (status == "downloading" && pending)
-							{
-								state["received"] = static_cast<double>(received);
-								state["file"] = pending->current_file.copy();
-							}
-						}
-
-						update.as<ui_scripting::function>()(state);
-					}
-				}
-				catch (const std::exception& error)
-				{
-					console::warn("[Download] Could not update the download menu: %s\n", error.what());
-				}
-
-				game::LUI_LeaveCriticalSection();
 			}, scheduler::main, 200ms);
 		}
 

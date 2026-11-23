@@ -251,6 +251,8 @@ local function update_panel( menu, state )
 				amount = "Download size   " .. format_size( state.bytes )
 			elseif state.estimate then
 				amount = "Up to " .. format_size( state.estimate )
+			else
+				amount = "You'll see the size before downloading the content."
 			end
 		elseif has_content then
 			activity, amount, accept = "Load required content?", "Already on this PC", "Load & Join"
