@@ -20,9 +20,10 @@ namespace download
 		const game::netadr_s& host, const std::function<void()>& reconnect);
 	void cancel();
 	bool active();
-	bool is_map_package_active(const std::string& hash);
+	bool use_active_content(const utils::info_string& info);
 	void begin_map_rotation(const std::string& host, const std::string& map);
 
+	void leave_session();
 	void clear_selection();
 	void restore_selection();
 	void connection_failed(const std::string& reason = {});

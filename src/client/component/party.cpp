@@ -16,6 +16,7 @@
 #include "network.hpp"
 
 #include "game/dvars.hpp"
+#include "game/packet_routing.hpp"
 #include "game/content.hpp"
 #include "game/party_invite.hpp"
 #include "game/ui_scripting/execution.hpp"
@@ -26,6 +27,7 @@
 
 #include <utils/hook.hpp>
 #include <utils/finally.hpp>
+#include <utils/download.hpp>
 #include <utils/io.hpp>
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
@@ -85,27 +87,27 @@ namespace party
 			std::string challenge{};
 			std::string expected_session_id{};
 			std::string rotation_session_id{};
-			bool friend_join{};
+			session::kind rotation_kind{session::kind::none};
+			join_admission admission{};
 			bool follow_party{};
 			bool reconnecting{};
-			std::uint32_t discord_token{};
-			std::uint64_t invite_expires{};
 			bool host_defined{ false };
 			bool query_pending{};
 			std::uint64_t attempt_id{};
 		};
 
 		connect_state_t connect_state{};
+		constexpr auto deferred_download_url = "@query";
+		std::optional<utils::info_string> pending_download_info;
+		std::weak_ptr<const std::uint64_t> queued_connection;
 
 		struct reconnect_session_t
 		{
 			std::string session_id;
-			bool friend_join{};
-			std::uint32_t discord_token{};
-			std::uint64_t expires{};
+			join_admission admission{};
 		};
 
-		// Social parties need their session ID even after the query or join has ended.
+		// Reconnect reuses the last target's invitation after its query state has been cleared.
 		reconnect_session_t reconnect_session{};
 
 		struct queued_map_start_t
@@ -158,20 +160,21 @@ namespace party
 
 		void clear_pending_connect_query()
 		{
+			pending_download_info.reset();
 			connect_state.query_pending = false;
 			connect_state.challenge.clear();
 			connect_state.expected_session_id.clear();
 			connect_state.rotation_session_id.clear();
-			connect_state.friend_join = false;
+			connect_state.rotation_kind = session::kind::none;
+			connect_state.admission = {};
 			connect_state.follow_party = false;
 			connect_state.reconnecting = false;
-			connect_state.discord_token = 0;
-			connect_state.invite_expires = 0;
 		}
 
 		std::uint64_t invalidate_connection_attempt()
 		{
 			++connect_state.attempt_id;
+			queued_connection.reset();
 			download::cancel();
 
 			// A new connection supersedes pending map changes, including queued UI starts.
@@ -211,7 +214,7 @@ namespace party
 					{
 						return std::isalnum(character) != 0 || character == '_';
 					});
-				if (!safe_name || !fastfiles::exists(map_name))
+				if (!safe_name || !fastfiles::map_exists(map_name))
 				{
 					console::error(
 						"Zombies map '%s' is not installed locally "
@@ -307,6 +310,7 @@ namespace party
 			}
 
 			game::Dvar_SetStringByName("mapname", map_name.data());
+			fastfiles::set_loading_map(map_name);
 			if (game::environment::is_multiplayer())
 			{
 				game::Dvar_SetIntByName("ui_mapname", map_index);
@@ -894,10 +898,10 @@ namespace party
 
 			// Replace the saved context with every new target, including direct connects.
 			reconnect_session = connect_state.follow_party ? reconnect_session_t{} : reconnect_session_t{
-				connect_state.expected_session_id, connect_state.friend_join,
-				connect_state.discord_token, connect_state.invite_expires
+				connect_state.expected_session_id, connect_state.admission
 			};
 
+			pending_download_info.reset();
 			connect_state.host = target;
 			connect_state.challenge = utils::cryptography::random::get_challenge();
 			connect_state.host_defined = true;
@@ -955,6 +959,17 @@ namespace party
 			connect(target, invalidate_connection_attempt());
 		}
 
+		void restore_reconnect_session()
+		{
+			if (reconnect_session.session_id.empty())
+			{
+				return;
+			}
+
+			connect_state.expected_session_id = reconnect_session.session_id;
+			connect_state.admission = reconnect_session.admission;
+		}
+
 		void reconnect()
 		{
 			if (!connect_state.host_defined)
@@ -965,19 +980,7 @@ namespace party
 
 			const auto attempt_id = invalidate_connection_attempt();
 			connect_state.reconnecting = true;
-
-			if (!reconnect_session.session_id.empty())
-			{
-				const auto now = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(
-					std::chrono::system_clock::now().time_since_epoch()).count());
-
-				connect_state.expected_session_id = reconnect_session.session_id;
-				connect_state.invite_expires = reconnect_session.expires;
-				// An expired invite grants no special admission; check the host's current privacy.
-				connect_state.friend_join = reconnect_session.friend_join || now >= reconnect_session.expires;
-				connect_state.discord_token = connect_state.friend_join ? 0 : reconnect_session.discord_token;
-			}
-
+			restore_reconnect_session();
 			connect(connect_state.host, attempt_id);
 		}
 
@@ -1013,11 +1016,13 @@ namespace party
 			cl_connect_hook.invoke<void>();
 		}
 
-		void prepare_disconnect()
+		std::uint64_t prepare_disconnect()
 		{
-			party::cancel_pending_connection();
-			download::restore_selection();
+			const auto attempt_id = invalidate_connection_attempt();
+			fastfiles::set_loading_map({});
+			download::leave_session();
 			client_map_session_active = false;
+			return attempt_id;
 		}
 
 		void disconnect_command_stub()
@@ -1207,23 +1212,12 @@ namespace party
 
 		bool get_custom_lobby_connect_info(party::session::connect_info& info)
 		{
-			// Multiplayer and Zombies Custom Match use the same native private session.
-			// This only exposes its join descriptor; progression remains mode-specific.
-			if (!game::environment::uses_multiplayer_binary() || game::environment::is_dedicated()
-				|| game::is_local_play())
+			auto* lobby = get_hosted_custom_lobby();
+			if (!lobby)
 			{
 				return false;
 			}
 
-			auto* lobby = game::Lobby_GetPartyData(0);
-			// Party_IsRunning is cleared during gameplay. The session remains
-			// joinable then too; use in-party plus host ownership, as stock does.
-			if (!lobby || !utils::hook::invoke<bool>(0x471200_g, lobby)
-				|| !game::Party_AreWeHost(lobby)
-				|| (!is_unranked_private_match(lobby) && !is_client_map_match(lobby)))
-			{
-				return false;
-			}
 			const auto* session = utils::hook::invoke<game::SessionData*>(0x470F50_g, lobby);
 			if (!session || !session->sessionId)
 			{
@@ -1308,6 +1302,42 @@ namespace party
 				console::warn("[party] Unable to prepare online play: %s\n", e.what());
 				return false;
 			}
+		}
+
+		std::string build_info_response(utils::info_string& info, const std::string& command)
+		{
+			// network::send adds the four-byte marker, command and separator.
+			const auto limit = network::routing::max_payload_size - 5 - command.size();
+			auto body = info.build();
+			if (body.size() > limit && !info.get("sv_wwwBaseUrl").empty())
+			{
+				info.set("sv_wwwBaseUrl", deferred_download_url);
+				body = info.build();
+			}
+
+			if (body.size() > limit)
+			{
+				info.remove("sv_hostname");
+				auto hostname = info.get("hostname");
+				info.set("hostname", "");
+				body = info.build();
+				if (body.size() > limit)
+				{
+					console::warn("[party] Server info exceeds the packet limit.\n");
+					return {};
+				}
+
+				auto length = std::min(hostname.size(), limit - body.size());
+				while (length && length < hostname.size() && (hostname[length] & 0xC0) == 0x80)
+				{
+					--length;
+				}
+
+				info.set("hostname", hostname.substr(0, length));
+				body = info.build();
+			}
+
+			return body;
 		}
 
 		void send_info_response(const game::netadr_s& from, std::string_view data, const std::string& response_command)
@@ -1418,6 +1448,11 @@ namespace party
 				info.set("session_id", party_connect_info.session.session_id);
 				info.set("party_mapname", party_connect_info.map_name);
 				info.set("party_gametype", party_connect_info.gametype);
+				if (has_dedicated_session || has_custom_session)
+				{
+					info.set("party_content_revision", content_server::get_launch_revision(info));
+				}
+
 				if (has_dedicated_session)
 				{
 					info.set("party_match_sequence",
@@ -1425,7 +1460,11 @@ namespace party
 				}
 			}
 
-			network::send(from, response_command, info.build(), '\n');
+			const auto body = build_info_response(info, response_command);
+			if (!body.empty())
+			{
+				network::send(from, response_command, body, '\n');
+			}
 		}
 	}
 
@@ -1471,6 +1510,24 @@ namespace party
 		return connect_state.attempt_id == attempt_id;
 	}
 
+	std::shared_ptr<const std::uint64_t> track_connection_attempt()
+	{
+		// A queued join owns its attempt until it hands off to a query, download or native join.
+		auto attempt = queued_connection.lock();
+		if (!attempt)
+		{
+			attempt = std::make_shared<const std::uint64_t>(connect_state.attempt_id);
+			queued_connection = attempt;
+		}
+
+		return attempt;
+	}
+
+	bool has_pending_connection()
+	{
+		return connect_state.query_pending || download::active() || !queued_connection.expired();
+	}
+
 	void cancel_pending_connection()
 	{
 		invalidate_connection_attempt();
@@ -1478,11 +1535,11 @@ namespace party
 
 	void queue_connect(std::string address)
 	{
-		const auto attempt_id = invalidate_connection_attempt();
+		invalidate_connection_attempt();
 
-		scheduler::once([address = std::move(address), attempt_id]()
+		scheduler::once([address = std::move(address), attempt = track_connection_attempt()]
 		{
-			if (!is_connection_attempt_current(attempt_id))
+			if (!is_connection_attempt_current(*attempt))
 			{
 				return;
 			}
@@ -1496,7 +1553,7 @@ namespace party
 
 			target.localNetID = game::NS_SERVER;
 			target.addrHandleIndex = 0;
-			connect(target, attempt_id);
+			connect(target, *attempt);
 		}, scheduler::pipeline::main);
 	}
 
@@ -1505,23 +1562,37 @@ namespace party
 		return connect_state.attempt_id;
 	}
 
-	void rejoin_for_map_rotation(const game::netadr_s& host, const std::string& session_id, const std::string& map)
+	bool join_admission::use_presence() const
 	{
-		const auto attempt_id = invalidate_connection_attempt();
+		return friend_join || (expires && static_cast<std::uint64_t>(std::time(nullptr)) >= expires);
+	}
+
+	void rejoin_for_map_rotation(const game::netadr_s& host, const session::kind kind, const std::string& session_id,
+		const std::string& map, const join_admission& admission)
+	{
+		invalidate_connection_attempt();
 		connect_state.rotation_session_id = session_id;
+		connect_state.rotation_kind = kind;
+		connect_state.reconnecting = true;
+		if (kind == session::kind::custom)
+		{
+			connect_state.expected_session_id = session_id;
+			connect_state.admission = admission;
+		}
+
 		download::begin_map_rotation(network::net_adr_to_string(host), map);
 
 		const auto deadline = std::chrono::steady_clock::now() + 90s;
-		scheduler::schedule([host, attempt_id, deadline]
+		scheduler::schedule([host, attempt = track_connection_attempt(), deadline]
 		{
-			if (!is_connection_attempt_current(attempt_id))
+			if (!is_connection_attempt_current(*attempt))
 			{
 				return scheduler::cond_end;
 			}
 
 			if (game::virtual_lobby_loaded() && game::CL_IsLocalClientInGame(0))
 			{
-				connect(host, attempt_id);
+				connect(host, *attempt);
 				return scheduler::cond_end;
 			}
 
@@ -1577,6 +1648,19 @@ namespace party
 		return false;
 	}
 
+	game::PartyData* get_hosted_custom_lobby()
+	{
+		if (!game::environment::uses_multiplayer_binary() || game::environment::is_dedicated() || game::is_local_play())
+		{
+			return nullptr;
+		}
+
+		// Party_IsRunning clears during gameplay. In-party and host ownership remain valid.
+		auto* lobby = game::Lobby_GetPartyData(0);
+		return lobby && utils::hook::invoke<bool>(0x471200_g, lobby) && game::Party_AreWeHost(lobby)
+			&& (is_unranked_private_match(lobby) || is_client_map_match(lobby)) ? lobby : nullptr;
+	}
+
 	game::PartyData* get_invite_connect_info(session::connect_info& info)
 	{
 		if (!game::environment::uses_multiplayer_binary() || game::environment::is_dedicated()
@@ -1625,18 +1709,23 @@ namespace party
 		const auto needs_frontend = !game::virtual_lobby_loaded() && !in_game;
 		const auto needs_disconnect = !game::virtual_lobby_loaded() && in_game;
 
+		// The invite and the deferred mod restore must belong to the same attempt.
 		if (needs_disconnect)
 		{
 			prepare_disconnect();
 			party_client::reset();
 		}
+		else
+		{
+			invalidate_connection_attempt();
+		}
 
-		const auto attempt_id = invalidate_connection_attempt();
 		const auto deadline = std::chrono::steady_clock::now() + 90s;
 
-		scheduler::schedule([address = std::move(address), session_id = std::move(session_id), attempt_id, deadline,
+		scheduler::schedule([address = std::move(address), session_id = std::move(session_id), attempt = track_connection_attempt(), deadline,
 			expires, friend_join, discord_token, follow_party, start_frontend = needs_frontend, signin_requested = false]() mutable
 		{
+			const auto attempt_id = *attempt;
 			// A previous native join can finish while this invite is queued.
 			if (!is_connection_attempt_current(attempt_id)
 				|| has_session(session_id)
@@ -1670,7 +1759,7 @@ namespace party
 			}
 
 			// virtualLobby_Loaded is set before the local client reaches CA_ACTIVE.
-			if (!game::CL_IsLocalClientInGame(0))
+			if (!game::CL_IsLocalClientInGame(0) || mods::is_changing())
 			{
 				return scheduler::cond_continue;
 			}
@@ -1685,10 +1774,8 @@ namespace party
 			target.localNetID = game::NS_SERVER;
 			target.addrHandleIndex = 0;
 			connect_state.expected_session_id = session_id;
-			connect_state.friend_join = friend_join;
+			connect_state.admission = { friend_join || follow_party, friend_join ? 0 : discord_token, expires };
 			connect_state.follow_party = follow_party;
-			connect_state.discord_token = friend_join ? 0 : discord_token;
-			connect_state.invite_expires = expires;
 			connect(target, attempt_id);
 
 			return scheduler::cond_end;
@@ -1857,20 +1944,19 @@ namespace party
 				send_info_response(from, data, "infoResponse");
 			});
 
-			network::on("s2x_infoResponse", [](const game::netadr_s& from, const std::string_view& data)
+			const auto handle_info_response = [](const game::netadr_s& from, const utils::info_string& info)
 			{
-				if (data.size() > 8192)
-				{
-					return;
-				}
-
 				const auto connection = connect_state;
-				const utils::info_string info{ std::string{data} };
 				const auto challenge = info.get("challenge");
 				const auto connect_response = connection.query_pending && connection.host_defined
 					&& challenge == connection.challenge && is_matching_ip_endpoint(from, connection.host);
 				if (connect_response)
 				{
+					if (pending_download_info && info.get("sv_wwwBaseUrl") == deferred_download_url)
+					{
+						return;
+					}
+
 					clear_pending_connect_query();
 				}
 
@@ -1922,7 +2008,7 @@ namespace party
 				const auto session_kind = party::session::classify(info.get("party_session"));
 
 				const auto rotation = !connection.rotation_session_id.empty();
-				if (rotation && (session_kind != party::session::kind::dedicated
+				if (rotation && (session_kind != connection.rotation_kind
 					|| info.get("session_id") != connection.rotation_session_id))
 				{
 					download::connection_failed("The server's session changed during map rotation. Please join it again.");
@@ -1959,8 +2045,7 @@ namespace party
 					return;
 				}
 
-				// Game servers remain discoverable by address, including after map rotations.
-				if (session_kind != party::session::kind::social)
+				if (session_kind != party::session::kind::social && session_kind != party::session::kind::custom)
 				{
 					reconnect_session = {};
 				}
@@ -1987,8 +2072,27 @@ namespace party
 					return;
 				}
 
-				const auto missing_map = rotation && !fastfiles::exists(mapname);
-				if (missing_map && info.get("content_map").empty() && info.get("content_mod").empty())
+				if (info.get("sv_wwwBaseUrl") == deferred_download_url)
+				{
+					// Keep the validated descriptor and the original query deadline while fetching the URL.
+					connect_state = connection;
+					pending_download_info = info;
+					restore_on_failure.cancel();
+					network::send(from, "s2x_getContentUrl", challenge);
+					scheduler::schedule([from, challenge, attempt_id]
+					{
+						if (!pending_download_info || connect_state.challenge != challenge || !is_connection_attempt_current(attempt_id))
+						{
+							return scheduler::cond_end;
+						}
+
+						network::send(from, "s2x_getContentUrl", challenge);
+						return scheduler::cond_continue;
+					}, scheduler::main, 1s);
+					return;
+				}
+
+				if (rotation && info.get("content_map").empty() && info.get("content_mod").empty() && !fastfiles::map_exists(mapname))
 				{
 					download::connection_failed("The server switched to " + mapname
 						+ " and does not offer it for download. Install the map to rejoin.");
@@ -2005,12 +2109,6 @@ namespace party
 					// Query again with the original invitation context and a fresh challenge.
 					// Never replay a session descriptor captured before a long download.
 					connect_state = connection;
-					if (connection.invite_expires && static_cast<std::uint64_t>(std::time(nullptr)) >= connection.invite_expires)
-					{
-						connect_state.friend_join = true;
-						connect_state.discord_token = 0;
-					}
-
 					party_client::resume_content_join(attempt_id);
 					connect(from, attempt_id);
 				}))
@@ -2018,7 +2116,7 @@ namespace party
 					return;
 				}
 
-				if (missing_map)
+				if (rotation && !fastfiles::map_exists(mapname))
 				{
 					download::connection_failed("The required map " + mapname + " is still unavailable. Please check its files.");
 					return;
@@ -2029,8 +2127,8 @@ namespace party
 				// direct-game connection requirements such as sv_running.
 				const auto custom_invite = !connection.expected_session_id.empty()
 					&& !connection.follow_party && !connection.reconnecting;
-				if (party_client::try_handle_join(from, info, max_clients, attempt_id, connection.friend_join,
-					connection.discord_token, custom_invite, connection.follow_party))
+				if (party_client::try_handle_join(from, info, max_clients, attempt_id, connection.admission,
+					custom_invite, connection.follow_party))
 				{
 					restore_on_failure.cancel();
 					return;
@@ -2063,9 +2161,9 @@ namespace party
 				auto target = from;
 				restore_on_failure.cancel();
 
-				scheduler::once([target, mapname, gametype, max_clients, attempt_id]()
+				scheduler::once([target, mapname, gametype, max_clients, attempt = track_connection_attempt()]
 				{
-					if (!is_connection_attempt_current(attempt_id))
+					if (!is_connection_attempt_current(*attempt))
 					{
 						return;
 					}
@@ -2076,16 +2174,50 @@ namespace party
 						game::CL_VirtualLobbyShutdown(0, 0);
 					}
 
-					scheduler::once([target, mapname, gametype, max_clients, attempt_id]()
+					scheduler::once([target, mapname, gametype, max_clients, attempt]
 					{
-						if (!is_connection_attempt_current(attempt_id))
+						if (!is_connection_attempt_current(*attempt))
 						{
 							return;
 						}
 
-						connect_to_server(target, mapname, gametype, max_clients, attempt_id);
+						connect_to_server(target, mapname, gametype, max_clients, *attempt);
 					}, scheduler::pipeline::main);
 				}, scheduler::pipeline::main);
+			};
+
+			network::on("s2x_infoResponse", [handle_info_response](const game::netadr_s& from, const std::string_view& data)
+			{
+				if (data.size() <= 8192)
+				{
+					handle_info_response(from, utils::info_string{data});
+				}
+			});
+
+			network::on("s2x_contentUrl", [handle_info_response](const game::netadr_s& from, const std::string_view& data)
+			{
+				if (!pending_download_info || !connect_state.query_pending || !is_matching_ip_endpoint(from, connect_state.host))
+				{
+					return;
+				}
+
+				const auto separator = data.find(' ');
+				if (separator == std::string_view::npos || data.substr(0, separator) != connect_state.challenge
+					|| data.size() - separator - 1 > utils::download::max_base_url_size)
+				{
+					return;
+				}
+
+				auto info = std::move(*pending_download_info);
+				pending_download_info.reset();
+				const auto url = utils::download::resolve_base_url(std::string{data.substr(separator + 1)});
+				info.set("sv_wwwBaseUrl", url);
+				if (url.empty())
+				{
+					info.set("content_download", "0");
+				}
+
+				handle_info_response(from, info);
 			});
 		}
 	};

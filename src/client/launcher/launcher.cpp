@@ -133,14 +133,30 @@ void launcher::update_downloads(const bool refresh)
 
 		const auto downloads = this->storage_scan_.get();
 		auto text = downloads.bytes ? format_size(*downloads.bytes) + " used" : std::string{};
+		if (downloads.damaged)
+		{
+			text += "  |  Damaged downloads found.";
+		}
+
 		if (downloads.busy)
 		{
 			text += (text.empty() ? "" : "  |  ") + "Close the game or other launcher to clear downloads."s;
 		}
 
-		folder->SetInnerRML(Rml::StringUtilities::EncodeRml(utils::io::path_to_utf8(downloads.root)));
+		std::string paths;
+		for (const auto& root : downloads.roots)
+		{
+			if (!paths.empty())
+			{
+				paths += "<br/>";
+			}
+
+			paths += Rml::StringUtilities::EncodeRml(utils::io::path_to_utf8(root));
+		}
+
+		folder->SetInnerRML(paths);
 		usage->SetInnerRML(text);
-		can_clear = !downloads.busy && downloads.bytes.value_or(0) > 0;
+		can_clear = !downloads.busy && (downloads.bytes.value_or(0) > 0 || downloads.damaged);
 	}
 	catch (const std::exception& error)
 	{
@@ -156,11 +172,15 @@ void launcher::clear_downloads()
 	const auto owner = this->main_window_.get_handle();
 	try
 	{
-		content_storage::clear([owner](const std::filesystem::path& folder, const std::uint64_t bytes)
+		content_storage::clear([owner](const std::vector<std::filesystem::path>& folders, const std::uint64_t bytes)
 		{
-			const auto message = std::format(L"Clear {} of downloaded maps and mods?\n\n{}\n\n"
-				L"You can download them again the next time you join a server.",
-				utils::string::convert(format_size(bytes)), folder.generic_wstring());
+			auto message = std::format(L"Clear {} of downloaded maps and mods?\n", utils::string::convert(format_size(bytes)));
+			for (const auto& folder : folders)
+			{
+				message += L"\n" + folder.generic_wstring();
+			}
+
+			message += L"\n\nYou can download them again the next time you join a server.";
 			return MessageBoxW(owner, message.c_str(), L"Clear server downloads?",
 				MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
 		});

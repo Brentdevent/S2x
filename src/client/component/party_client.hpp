@@ -1,6 +1,6 @@
 #pragma once
 
-#include "game/game.hpp"
+#include "party.hpp"
 
 #include <cstdint>
 #include <string>
@@ -16,11 +16,12 @@ namespace party_client
 	// Shared IP-to-native-session join transport for dedicated, custom, HQ, and social
 	// parties. Dedicated games and HQs filter their session owner; only games sync rotation.
 	bool try_handle_join(const game::netadr_s& from, const utils::info_string& info,
-		int max_players, std::uint64_t attempt_id, bool friend_join = false, std::uint32_t discord_token = 0,
+		int max_players, std::uint64_t attempt_id, const party::join_admission& admission,
 		bool custom_invite = false, bool follow_party = false);
 	bool try_handle_sync_response(const game::netadr_s& from, const utils::info_string& info,
 		const std::string& challenge);
 	bool is_party_follow_current(std::uint64_t attempt_id);
+	void decline_party_follow();
 	void resume_content_join(std::uint64_t attempt_id);
 	bool is_pending_internal_connect(std::string_view session_id, std::uint64_t attempt_id);
 

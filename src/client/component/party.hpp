@@ -4,19 +4,28 @@
 #include "party_session.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 
 namespace party
 {
+	struct join_admission
+	{
+		bool friend_join{};
+		std::uint32_t discord_token{};
+		std::uint64_t expires{};
+
+		bool use_presence() const;
+	};
+
 	struct internal_connect_request
 	{
 		std::uint64_t attempt_id{};
 		session::descriptor session{};
 		std::string map_name{};
 		std::string gametype{};
-		bool friend_join{};
-		std::uint32_t discord_token{};
+		join_admission admission{};
 		bool custom_invite{};
 		bool follow_party{};
 	};
@@ -24,13 +33,17 @@ namespace party
 	game::netadr_s& get_target();
 	bool is_connection_attempt_current(std::uint64_t attempt_id);
 	std::uint64_t get_connection_attempt_id();
+	std::shared_ptr<const std::uint64_t> track_connection_attempt();
+	bool has_pending_connection();
 	void cancel_pending_connection();
 	void queue_connect(std::string address);
-	void rejoin_for_map_rotation(const game::netadr_s& host, const std::string& session_id, const std::string& map);
+	void rejoin_for_map_rotation(const game::netadr_s& host, session::kind kind, const std::string& session_id,
+		const std::string& map, const join_admission& admission);
 	void queue_session_join(std::string address, std::string session_id, std::uint64_t expires,
 		bool friend_join = false, std::uint32_t discord_token = 0, bool follow_party = false);
 	std::string get_current_session_id(int party_type = 0);
 	bool has_session(std::string_view session_id);
+	game::PartyData* get_hosted_custom_lobby();
 	game::PartyData* get_invite_connect_info(session::connect_info& info);
 	void execute_internal_connect(const internal_connect_request& request);
 

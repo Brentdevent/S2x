@@ -3,14 +3,18 @@
 #include "game/ui_scripting/types.hpp"
 
 #include "console/console.hpp"
+#include "content_server.hpp"
 #include "download.hpp"
 #include "fastfiles.hpp"
 #include "filesystem.hpp"
 #include "mods.hpp"
 #include "network.hpp"
 #include "party.hpp"
+#include "party_client.hpp"
 #include "scheduler.hpp"
 #include "ui_scripting.hpp"
+
+#include "resource.hpp"
 
 #include "game/content.hpp"
 #include "game/content_storage.hpp"
@@ -26,6 +30,7 @@
 
 #include <charconv>
 #include <condition_variable>
+#include <format>
 
 namespace download
 {
@@ -37,7 +42,10 @@ namespace download
 			std::string name;
 			std::string hash;
 			content::package manifest;
+			std::string manifest_json;
 			std::vector<std::filesystem::path> local_roots;
+			bool checked_local_manifest{};
+			std::size_t cache_index{};
 			// Only missing cache entries are planned. An empty source means a network transfer.
 			std::unordered_map<std::string, std::filesystem::path> sources;
 		};
@@ -45,10 +53,13 @@ namespace download
 		struct join_request
 		{
 			std::uint64_t attempt_id{};
-			std::uint32_t host_ip{};
+			game::netadr_s host{};
+			std::string session_id;
 			std::string base_url;
 			std::string mode;
+			std::string map;
 			std::vector<required_package> packages;
+			std::vector<std::filesystem::path> mounted_map_directories;
 			std::function<void()> reconnect;
 			std::optional<std::uint64_t> advertised_size;
 			bool plan_ready{};
@@ -69,12 +80,24 @@ namespace download
 			bool external{};
 		};
 
+		struct content_selection
+		{
+			std::string mod;
+			std::filesystem::path mod_path;
+			std::string mod_hash;
+			std::string map;
+			std::filesystem::path map_path;
+			std::string map_hash;
+			std::string session_id;
+		};
+
 		// Only the main pipeline publishes session details to Lua.
 		std::shared_ptr<join_request> pending;
 		std::string status;
 		std::string details;
 		session_info session;
 		std::uint64_t ui_generation{};
+		bool modded_ui{true};
 
 		std::uint64_t checked_attempt{};
 		std::uint64_t activated_attempt{};
@@ -82,10 +105,9 @@ namespace download
 		unsigned rechecks{};
 		std::chrono::steady_clock::time_point prepare_deadline;
 
-		std::string selected_mod_hash;
-		std::string selected_map_hash;
-		std::filesystem::path selected_map_path;
-		std::optional<std::pair<std::string, std::filesystem::path>> previous_mod;
+		content_selection selected;
+		std::optional<content_selection> previous_lobby;
+		std::optional<content_selection> personal_mod;
 		std::uint64_t restore_generation{};
 
 		std::mutex work_mutex;
@@ -93,16 +115,35 @@ namespace download
 		std::function<void()> work;
 		bool stopping{};
 		std::thread worker;
-		content_storage::cache cache;
+		std::vector<content_storage::cache> caches;
 
 		std::filesystem::path package_root(const required_package& package)
 		{
-			return cache.root / package.hash / "files";
+			return caches[package.cache_index].root / package.hash / "files";
 		}
 
 		bool is_current(const std::shared_ptr<join_request>& request)
 		{
 			return pending == request && !request->cancelled && party::is_connection_attempt_current(request->attempt_id);
+		}
+
+		bool has_manual_requirements(const utils::info_string& info)
+		{
+			const auto mod = info.get("content_mod");
+			const auto map = info.get("content_map");
+			const auto manual = info.get("content_version") == "1" || (!mod.empty() && !content::valid_name(mod))
+				|| (!map.empty() && !content::valid_name(map));
+
+			return manual && info.get("content_mod_hash").empty() && info.get("content_map_hash").empty();
+		}
+
+		bool matches_manual_content(const utils::info_string& info)
+		{
+			const auto map = info.get("content_map");
+			const auto name = utils::string::to_lower(map);
+			return has_manual_requirements(info) && mods::is_loaded(info.get("content_mod")) && !mods::is_changing()
+				&& (map.empty() || (content::valid_name(name) && !content::is_stock_map_zone(name)
+					&& map == info.get("mapname") && fastfiles::map_exists(map)));
 		}
 
 		void set_status(const std::string& new_status, const std::string& text)
@@ -142,7 +183,8 @@ namespace download
 			}, scheduler::main);
 		}
 
-		void queue_work(const std::shared_ptr<join_request>& request, void (*task)(const std::shared_ptr<join_request>&))
+		template <typename T>
+		void queue_work(const std::shared_ptr<join_request>& request, T task)
 		{
 			std::lock_guard lock(work_mutex);
 			work = [request, task]
@@ -160,55 +202,262 @@ namespace download
 			work_ready.notify_one();
 		}
 
-		std::optional<content::package> load_manifest(const join_request& request, const required_package& package,
+		std::optional<content::manifest> find_local_manifest(const join_request& request, const required_package& package,
 			const utils::download::progress_callback& progress)
 		{
-			const auto path = cache.root / package.hash / "manifest.json";
-			std::error_code error;
-			if (std::filesystem::file_size(path, error) > content::max_manifest_size || error
-				|| utils::download::file_hash(path, progress) != package.hash)
+			const auto match = [&](const std::vector<std::filesystem::path>& directories) -> std::optional<content::manifest>
 			{
-				if (request.base_url.empty())
+				try
 				{
-					throw std::runtime_error("The host has no valid content download address.");
+					content::file_index files;
+					auto manifest = content_server::make_manifest({ package.kind, package.name, directories },
+						request.mode, {}, files, progress);
+					if (manifest.hash == package.hash)
+					{
+						return manifest;
+					}
+				}
+				catch (const std::runtime_error&)
+				{
+					// A partial or unsupported manual install can still be downloaded.
+					if (request.cancelled)
+					{
+						throw;
+					}
 				}
 
-				if (!request.download_accepted)
+				return std::nullopt;
+			};
+
+			if (package.kind == "map")
+			{
+				const auto cached = package_root(package) / "usermaps" / package.name;
+				std::error_code error;
+				if (std::filesystem::is_directory(cached, error))
+				{
+					if (auto manifest = match({cached}))
+					{
+						return manifest;
+					}
+				}
+
+				return match(package.local_roots);
+			}
+
+			for (const auto& root : package.local_roots)
+			{
+				std::error_code error;
+				if (std::filesystem::is_directory(root, error))
+				{
+					if (auto manifest = match({ root }))
+					{
+						return manifest;
+					}
+				}
+			}
+
+			return std::nullopt;
+		}
+
+		std::optional<content::package> load_manifest(const join_request& request, required_package& package,
+			const utils::download::progress_callback& progress)
+		{
+			const auto folder = caches.front().root / package.hash;
+			const auto path = folder / "manifest.json";
+			auto& data = package.manifest_json;
+			if (!content_storage::read_manifest(path, package.hash, data))
+			{
+				if (!content_storage::read_manifest(folder / "approved", package.hash, data) && !package.checked_local_manifest)
+				{
+					package.checked_local_manifest = true;
+					if (const auto local = find_local_manifest(request, package, progress))
+					{
+						data = local->json;
+					}
+				}
+
+				if (!data.empty())
+				{
+					utils::download::write_file(path, data);
+				}
+				else if (request.base_url.empty())
+				{
+					throw std::runtime_error("The required manifest is missing locally and downloads are unavailable on this host.");
+				}
+				else if (!request.download_accepted)
 				{
 					return std::nullopt;
 				}
-
-				utils::download::fetch(request.base_url + "/" + package.hash + ".json", path,
-					content::max_manifest_size, package.hash, false, request.host_ip, progress);
-			}
-
-			utils::download::check_path(path);
-			const auto size = std::filesystem::file_size(path, error);
-			if (error || size > content::max_manifest_size)
-			{
-				throw std::runtime_error("The content manifest is missing or too large.");
-			}
-
-			std::string data;
-			if (!utils::io::read_file(path.wstring(), &data) || data.size() > content::max_manifest_size)
-			{
-				throw std::runtime_error("Could not read the content manifest.");
+				else
+				{
+					utils::download::fetch(request.base_url + "/" + package.hash + ".json", path,
+						content::max_manifest_size, package.hash, false, request.host.addr, progress);
+					if (!content_storage::read_manifest(path, package.hash, data))
+					{
+						throw std::runtime_error("Could not verify the downloaded manifest.");
+					}
+				}
 			}
 
 			return content::parse_manifest(data, package.kind, package.name, request.mode);
 		}
 
-		void reset_selection()
+		void set_selection(content_selection next)
 		{
-			previous_mod.reset();
-			selected_mod_hash.clear();
-			selected_map_hash.clear();
-
-			if (!selected_map_path.empty())
+			if (selected.map_path != next.map_path)
 			{
-				filesystem::unregister_path(selected_map_path);
-				selected_map_path.clear();
+				if (!selected.map_path.empty())
+				{
+					filesystem::unregister_path(selected.map_path);
+				}
+
+				if (!next.map_path.empty())
+				{
+					filesystem::register_path(next.map_path);
+				}
 			}
+
+			fastfiles::set_session_usermap(next.map, next.map_path, next.mod_path);
+			// Code from a mounted package can remain in this Lua VM until LUI restarts.
+			modded_ui = modded_ui || !next.map_path.empty() || !next.mod_path.empty();
+			selected = std::move(next);
+		}
+
+		bool mount_content(const content_selection& next, const std::function<void()>& on_loaded)
+		{
+			const auto previous = selected;
+			set_selection(next);
+			if (!mods::activate(next.mod, next.mod_path, on_loaded))
+			{
+				set_selection(previous);
+				return false;
+			}
+
+			return true;
+		}
+
+		void remember_personal_mod()
+		{
+			if (!personal_mod)
+			{
+				personal_mod = {mods::get_loaded_mod(), mods::get_loaded_mod_path()};
+			}
+		}
+
+		void remember_lobby(const std::string& next_session)
+		{
+			if (selected.session_id != next_session && party::has_session(selected.session_id))
+			{
+				previous_lobby = selected;
+			}
+		}
+
+		void schedule_restore(const std::shared_ptr<join_request>& join)
+		{
+			const auto generation = ++restore_generation;
+			const auto attempt = join ? join->attempt_id : party::get_connection_attempt_id();
+			const auto deadline = std::chrono::steady_clock::now() + 90s;
+
+			scheduler::schedule([join, generation, attempt, deadline]
+			{
+				if (generation != restore_generation || (join && pending != join) || !party::is_connection_attempt_current(attempt))
+				{
+					return scheduler::cond_end;
+				}
+
+				if (!game::virtual_lobby_loaded() || mods::is_changing())
+				{
+					if (join && std::chrono::steady_clock::now() >= deadline)
+					{
+						reject("Timed out restoring your mod before joining. Please try again.");
+						return scheduler::cond_end;
+					}
+
+					return scheduler::cond_continue;
+				}
+
+				const auto resume = [join]
+				{
+					if (join && is_current(join))
+					{
+						selected.session_id = join->session_id;
+						pending.reset();
+						set_status("", "");
+						restore_selection();
+						join->reconnect();
+					}
+				};
+
+				if (join)
+				{
+					remember_lobby(join->session_id);
+				}
+				else
+				{
+					if (party::has_pending_connection())
+					{
+						return scheduler::cond_continue;
+					}
+
+					if (party::has_session(selected.session_id))
+					{
+						previous_lobby.reset();
+						return personal_mod ? scheduler::cond_continue : scheduler::cond_end;
+					}
+
+					// A failed handoff can leave the player in the original lobby.
+					if (previous_lobby && party::has_session(previous_lobby->session_id))
+					{
+						remember_personal_mod();
+						if (mount_content(*previous_lobby, [] {}))
+						{
+							previous_lobby.reset();
+						}
+
+						return scheduler::cond_continue;
+					}
+
+					previous_lobby.reset();
+				}
+
+				auto personal = std::exchange(personal_mod, std::nullopt);
+				if (!personal)
+				{
+					resume();
+				}
+				else if (!mount_content(*personal, resume))
+				{
+					personal_mod = std::move(personal);
+					if (!join)
+					{
+						return scheduler::cond_continue;
+					}
+
+					reject("Could not restore your mod before joining. Please try again.");
+				}
+
+				return scheduler::cond_end;
+			}, scheduler::main, 100ms);
+		}
+
+		bool restore_before_manual_join(const std::uint64_t attempt, const std::string& session_id,
+			const std::function<void()>& reconnect)
+		{
+			if (!personal_mod && !mods::is_changing())
+			{
+				return false;
+			}
+
+			auto join = std::make_shared<join_request>();
+			join->attempt_id = attempt;
+			join->session_id = session_id;
+			join->reconnect = reconnect;
+			cancel_pending_request();
+			pending = join;
+			++ui_generation;
+			set_status("loading", "Restoring your mod before joining...");
+			schedule_restore(join);
+			return true;
 		}
 
 		void activate(const std::shared_ptr<join_request>& request)
@@ -224,49 +473,30 @@ namespace download
 				return;
 			}
 
-			std::string mod_name;
-			std::string mod_hash;
-			std::string map_hash;
-			std::filesystem::path mod_path;
-			std::filesystem::path map_path;
-
+			content_selection next;
+			next.session_id = request->session_id;
+			next.map = request->map;
 			for (const auto& package : request->packages)
 			{
 				if (package.kind == "mod")
 				{
-					mod_name = package.name;
-					mod_hash = package.hash;
-					mod_path = package_root(package);
+					next.mod = package.name;
+					next.mod_hash = package.hash;
+					next.mod_path = package_root(package);
 				}
 				else
 				{
-					map_hash = package.hash;
-					map_path = package_root(package);
+					next.map_hash = package.hash;
+					next.map_path = package_root(package);
 				}
 			}
 
-			if (!previous_mod)
-			{
-				previous_mod = { mods::get_loaded_mod(), mods::get_loaded_mod_path() };
-			}
-
+			remember_lobby(next.session_id);
+			remember_personal_mod();
 			++restore_generation;
-			if (!selected_map_path.empty())
-			{
-				filesystem::unregister_path(selected_map_path);
-			}
-
-			selected_map_path = map_path;
-			if (!map_path.empty())
-			{
-				filesystem::register_path(map_path);
-			}
-
-			selected_mod_hash = mod_hash;
-			selected_map_hash = map_hash;
 
 			set_status("loading", "Loading content...");
-			if (!mods::activate(mod_name, mod_path, [request]
+			if (!mount_content(next, [request]
 			{
 				if (!is_current(request))
 				{
@@ -276,10 +506,46 @@ namespace download
 				activated_attempt = request->attempt_id;
 				set_status("joining", "Joining server...");
 				pending.reset();
+				restore_selection();
 				request->reconnect();
 			}))
 			{
 				fail(request, "Could not load the required mod. Return to the main menu and try again.");
+			}
+		}
+
+		std::string read_approval(const std::filesystem::path& folder)
+		{
+			const auto path = utils::download::check_path(folder / "approved");
+			std::string data;
+			utils::io::read_file(path, &data, content::max_manifest_size);
+			return data;
+		}
+
+		std::uint64_t replaceable_size(const std::filesystem::path& path)
+		{
+			std::error_code error;
+			if (std::filesystem::hard_link_count(path, error) != 1)
+			{
+				return 0;
+			}
+
+			// Sparse and compressed files may release less space than their logical size.
+			DWORD high{};
+			const auto low = GetCompressedFileSizeW(path.c_str(), &high);
+			if (low == INVALID_FILE_SIZE && GetLastError() != NO_ERROR)
+			{
+				return 0;
+			}
+
+			return (static_cast<std::uint64_t>(high) << 32) | low;
+		}
+
+		void check_disk_space(const std::uint64_t bytes)
+		{
+			if (bytes && std::filesystem::space(caches.front().root).available < bytes + 64 * 1024 * 1024)
+			{
+				throw std::runtime_error("There is not enough free disk space for the required content.");
 			}
 		}
 
@@ -290,9 +556,22 @@ namespace download
 
 			for (const auto& package : request->packages)
 			{
-				if (request->cancelled)
+				if (package.cache_index != 0)
+				{
+					continue;
+				}
+
+				const auto& storage = caches.front();
+				const auto lock = content_storage::lock_package(storage, package.hash, request->cancelled);
+				if (!lock)
 				{
 					return;
+				}
+
+				// Keep the approved file list before writing any payload, including partial transfers.
+				if (read_approval(storage.root / package.hash) != package.manifest_json)
+				{
+					utils::download::write_file(storage.root / package.hash / "approved", package.manifest_json);
 				}
 
 				const auto root = package_root(package);
@@ -309,13 +588,23 @@ namespace download
 						continue;
 					}
 
-					const auto path = root / file.path;
+					const auto path = file.path_in(root);
+					// Another client may have installed this file while the prompt was open.
+					if (utils::download::matches(path, file.size, file.hash, check_cancel))
+					{
+						if (source->second.empty())
+						{
+							completed += file.size;
+							request->progress = completed;
+						}
+
+						continue;
+					}
+
+					check_disk_space(file.size);
 					if (!source->second.empty())
 					{
-						utils::download::check_path(path);
-						utils::download::check_path(source->second);
-						std::filesystem::create_directories(path.parent_path());
-						std::filesystem::copy_file(source->second, path, std::filesystem::copy_options::overwrite_existing);
+						utils::download::copy_file(source->second, path, file.size, file.hash, check_cancel);
 						continue;
 					}
 
@@ -326,7 +615,7 @@ namespace download
 
 					request->current_file.access([&](std::string& name) { name = path.filename().string(); });
 					utils::download::fetch(request->base_url + "/" + file.hash, path, file.size,
-						file.hash, true, request->host_ip, [request, completed](const std::uint64_t progress)
+						file.hash, true, request->host.addr, [request, completed](const std::uint64_t progress)
 						{
 							request->progress = completed + progress;
 							return !request->cancelled;
@@ -345,6 +634,12 @@ namespace download
 
 			for (const auto& package : request->packages)
 			{
+				const auto lock = content_storage::lock_package(caches[package.cache_index], package.hash, request->cancelled);
+				if (!lock)
+				{
+					return;
+				}
+
 				const auto root = package_root(package);
 				for (const auto& file : package.manifest.files)
 				{
@@ -353,22 +648,15 @@ namespace download
 						return;
 					}
 
-					// HTTP transfers already verified their size and hash before publishing the file.
-					const auto source = package.sources.find(file.path);
-					if ((source == package.sources.end() || !source->second.empty())
-						&& !utils::download::matches(root / file.path, file.size, file.hash, check_cancel))
+					// New files were verified before installation. Recheck files reused in place.
+					if (!package.sources.contains(file.path)
+						&& !utils::download::matches(file.path_in(root), file.size, file.hash, check_cancel))
 					{
 						throw std::runtime_error("Locally installed content changed. Please try joining again.");
 					}
 				}
 
 				content::check_cached_directory(root, package.manifest.files);
-				const auto approval = cache.root / package.hash / "approved";
-				utils::download::check_path(approval);
-				if (!utils::io::write_file(approval.wstring(), package.hash))
-				{
-					throw std::runtime_error("Could not save content approval.");
-				}
 			}
 
 			scheduler::once([request] { activate(request); }, scheduler::main);
@@ -399,17 +687,100 @@ namespace download
 			queue_work(request, install_files);
 		}
 
+		void show_confirmation(const std::shared_ptr<join_request>& request, const std::string& message = {});
+
+		bool reuse_installed_package(const join_request& request, required_package& package,
+			const utils::download::progress_callback& progress)
+		{
+			// If the preferred folder changed, mount an approved, complete installation in place.
+			// Any missing files are installed in the current writable cache.
+			for (std::size_t i = 0; i < caches.size(); ++i)
+			{
+				const auto& store = caches[i];
+				const auto folder = store.root / package.hash;
+				try
+				{
+					const auto lock = content_storage::lock_package(store, package.hash, request.cancelled);
+					if (!lock)
+					{
+						return false;
+					}
+
+					const auto approval = read_approval(folder);
+					if (approval.empty())
+					{
+						continue;
+					}
+
+					std::string data;
+					const auto path = folder / "manifest.json";
+					const auto verified = content_storage::read_manifest(path, package.hash, data);
+					if ((!verified && !content_storage::read_manifest(folder / "approved", package.hash, data))
+						|| (approval != data && approval != package.hash))
+					{
+						continue;
+					}
+
+					auto manifest = content::parse_manifest(data, package.kind, package.name, request.mode);
+					const auto root = folder / "files";
+					if (!std::ranges::all_of(manifest.files, [&](const content::file& file)
+					{
+						return utils::download::matches(file.path_in(root), file.size, file.hash, progress);
+					}))
+					{
+						continue;
+					}
+
+					content::check_cached_directory(root, manifest.files);
+					if (i == 0 && !verified)
+					{
+						utils::download::write_file(path, data);
+					}
+
+					package.manifest = std::move(manifest);
+					package.manifest_json = std::move(data);
+					package.cache_index = i;
+					return true;
+				}
+				catch (const std::runtime_error&)
+				{
+					if (request.cancelled)
+					{
+						throw;
+					}
+				}
+			}
+
+			return false;
+		}
+
 		void check_files(const std::shared_ptr<join_request>& request)
 		{
 			const auto check_cancel = [request](std::uint64_t) { return !request->cancelled; };
+			std::unordered_map<std::string, std::filesystem::path> sources;
 			std::uint64_t missing{};
-			std::uint64_t disk_space{};
+			std::uint64_t written{};
+			std::uint64_t released{};
+			std::uint64_t peak_space{};
 			bool approved = true;
 			bool needs_download{};
 
 			for (auto& package : request->packages)
 			{
-				if (request->cancelled)
+				package.sources.clear();
+				package.cache_index = 0;
+				if (caches.size() > 1 && reuse_installed_package(*request, package, check_cancel))
+				{
+					for (const auto& file : package.manifest.files)
+					{
+						sources.try_emplace(file.hash, file.path_in(package_root(package)));
+					}
+
+					continue;
+				}
+
+				const auto lock = content_storage::lock_package(caches.front(), package.hash, request->cancelled);
+				if (!lock)
 				{
 					return;
 				}
@@ -424,63 +795,104 @@ namespace download
 							if (is_current(request))
 							{
 								request->needs_download = true;
-								set_status("confirm", "");
+								show_confirmation(request);
 							}
 						}, scheduler::main);
 						return;
 					}
 
 					package.manifest = std::move(*manifest);
+					if (package.kind == "map")
+					{
+						// Previously mounted files can still supply individual verified hashes.
+						package.local_roots.insert(package.local_roots.end(), request->mounted_map_directories.begin(),
+							request->mounted_map_directories.end());
+					}
 				}
-			}
 
-			for (auto& package : request->packages)
-			{
 				const auto root = package_root(package);
-				const auto approval = cache.root / package.hash / "approved";
-				utils::download::check_path(approval);
-
-				std::error_code error;
-				approved = approved && std::filesystem::file_size(approval, error) == package.hash.size()
-					&& !error && utils::io::read_file(approval.wstring()) == package.hash;
+				const auto approval = read_approval(caches.front().root / package.hash);
+				approved = (approval == package.manifest_json || approval == package.hash) && approved;
 
 				for (const auto& file : package.manifest.files)
 				{
-					if (utils::download::matches(root / file.path, file.size, file.hash, check_cancel))
+					const auto destination = file.path_in(root);
+					if (utils::download::matches(destination, file.size, file.hash, check_cancel))
+					{
+						sources.try_emplace(file.hash, destination);
+						continue;
+					}
+
+					// The temporary file is complete before replacing the old cache entry.
+					written += file.size;
+					if (written > released)
+					{
+						peak_space = std::max(peak_space, written - released);
+					}
+
+					released += replaceable_size(destination);
+					package.sources.try_emplace(file.path);
+					if (sources.contains(file.hash))
 					{
 						continue;
 					}
 
-					disk_space += file.size;
-					const auto local = std::ranges::find_if(package.local_roots, [&](const std::filesystem::path& local_root)
+					for (const auto& directory : package.local_roots)
 					{
-						return utils::download::matches(local_root / file.path, file.size, file.hash, check_cancel);
-					});
-
-					if (local == package.local_roots.end())
-					{
-						needs_download = true;
-						missing += file.size;
-						package.sources.try_emplace(file.path);
-					}
-					else
-					{
-						package.sources.emplace(file.path, *local / file.path);
+						try
+						{
+							const auto path = package.kind == "mod" ? file.path_in(directory)
+								: content::map_file_path(directory, std::filesystem::path(file.path).filename().string());
+							if (utils::download::matches(path, file.size, file.hash, check_cancel))
+							{
+								sources.emplace(file.hash, path);
+								break;
+							}
+						}
+						catch (const std::runtime_error&)
+						{
+							// Skip inaccessible local copies and keep looking for a source.
+							if (request->cancelled)
+							{
+								return;
+							}
+						}
 					}
 				}
 
 				content::check_cached_directory(root, package.manifest.files);
 			}
 
-			if (needs_download && request->base_url.empty())
+			// Install in this order so later names for the same content can copy the first verified file.
+			for (auto& package : request->packages)
 			{
-				throw std::runtime_error("The host has no valid content download address.");
+				for (const auto& file : package.manifest.files)
+				{
+					const auto source = package.sources.find(file.path);
+					if (source == package.sources.end())
+					{
+						continue;
+					}
+
+					const auto [known, first] = sources.try_emplace(file.hash, file.path_in(package_root(package)));
+					if (first)
+					{
+						needs_download = true;
+						missing += file.size;
+					}
+					else
+					{
+						source->second = known->second;
+					}
+				}
 			}
 
-			if (std::filesystem::space(cache.root).available < disk_space + 64 * 1024 * 1024)
+			if (needs_download && request->base_url.empty())
 			{
-				throw std::runtime_error("There is not enough free disk space for the required content.");
+				throw std::runtime_error("Required files are missing locally and downloads are unavailable on this host.");
 			}
+
+			check_disk_space(peak_space);
 
 			scheduler::once([request, approved, needs_download, missing]
 			{
@@ -503,7 +915,7 @@ namespace download
 				{
 					request->download_accepted = false;
 					++ui_generation;
-					set_status("confirm", "The download is larger than the server first reported.");
+					show_confirmation(request, "The download is larger than the server first reported.");
 					return;
 				}
 
@@ -513,28 +925,45 @@ namespace download
 					return;
 				}
 
-				set_status("confirm", "");
+				show_confirmation(request);
 			}, scheduler::main);
 		}
 
-		void find_local_roots(required_package& package)
+		void find_local_roots(join_request& request)
 		{
-			if (package.kind == "mod")
+			auto roots = filesystem::get_search_paths();
+			std::vector<std::filesystem::path> mounted;
+			const auto loaded_mod = mods::get_loaded_mod_path();
+			for (const auto& path : { loaded_mod, selected.map_path })
 			{
-				package.local_roots.push_back(mods::get_mod_path(package.name));
-				if (mods::get_loaded_mod() == package.name)
+				if (std::erase(roots, path))
 				{
-					package.local_roots.push_back(mods::get_loaded_mod_path());
+					mounted.push_back(path);
 				}
 			}
-			else
-			{
-				for (const auto& path : filesystem::get_search_paths())
-				{
-					package.local_roots.emplace_back(path);
-				}
 
-				package.local_roots.push_back(utils::nt::library{}.get_folder());
+			// The required mod precedes the shared roots when the session starts.
+			for (auto& package : request.packages)
+			{
+				if (package.kind == "mod")
+				{
+					package.local_roots = { package_root(package), mods::get_mod_path(package.name) };
+					if (mods::is_loaded(package.name) && !loaded_mod.empty()
+						&& std::ranges::find(package.local_roots, loaded_mod) == package.local_roots.end())
+					{
+						package.local_roots.push_back(loaded_mod);
+					}
+
+					roots.insert(roots.begin(), package.local_roots.begin(), package.local_roots.end());
+				}
+				else
+				{
+					package.local_roots = fastfiles::get_usermap_directories(package.name, roots);
+					if (!mounted.empty())
+					{
+						request.mounted_map_directories = fastfiles::get_usermap_directories(package.name, mounted);
+					}
+				}
 			}
 		}
 
@@ -566,10 +995,16 @@ namespace download
 			}, scheduler::main, 2s);
 		}
 
-		void accept_request(const double generation)
+		bool can_confirm_in_game()
 		{
-			if (status != "confirm" || generation != static_cast<double>(ui_generation)
-				|| !pending || !is_current(pending))
+			return !modded_ui && !mods::is_changing() && mods::get_loaded_mod().empty();
+		}
+
+		void accept_request(const double generation, const bool native_dialog)
+		{
+			if (!pending || !is_current(pending) || generation != static_cast<double>(ui_generation)
+				|| status != (native_dialog ? "native_confirm" : "confirm")
+				|| (!native_dialog && !can_confirm_in_game()))
 			{
 				return;
 			}
@@ -585,16 +1020,138 @@ namespace download
 			begin_install(pending);
 		}
 
+		struct consent_dialog
+		{
+			const std::wstring text;
+			const wchar_t* action;
+			const std::atomic_bool& cancelled;
+		};
+
+		INT_PTR CALLBACK consent_dialog_proc(HWND window, UINT message, WPARAM button, LPARAM parameter)
+		{
+			if (message == WM_INITDIALOG)
+			{
+				const auto* dialog = reinterpret_cast<const consent_dialog*>(parameter);
+				SetWindowLongPtrW(window, DWLP_USER, parameter);
+				SetDlgItemTextW(window, DOWNLOAD_DETAILS, dialog->text.c_str());
+				SetDlgItemTextW(window, IDOK, dialog->action);
+				SetFocus(GetDlgItem(window, IDCANCEL));
+				if (!SetTimer(window, 1, 100, nullptr))
+				{
+					EndDialog(window, IDCANCEL);
+				}
+
+				return FALSE;
+			}
+
+			const auto* dialog = reinterpret_cast<const consent_dialog*>(GetWindowLongPtrW(window, DWLP_USER));
+			if (message == WM_CLOSE || (message == WM_TIMER && dialog && dialog->cancelled))
+			{
+				EndDialog(window, IDCANCEL);
+				return TRUE;
+			}
+
+			if (message == WM_COMMAND && (LOWORD(button) == IDOK || LOWORD(button) == IDCANCEL))
+			{
+				EndDialog(window, LOWORD(button));
+				return TRUE;
+			}
+
+			return FALSE;
+		}
+
+		void cancel_join()
+		{
+			party_client::decline_party_follow();
+			party::cancel_pending_connection();
+			restore_selection();
+		}
+
+		void show_confirmation(const std::shared_ptr<join_request>& request, const std::string& message)
+		{
+			if (can_confirm_in_game())
+			{
+				set_status("confirm", message);
+				return;
+			}
+
+			// A mod shares the Lua globals and all menu callbacks. Present the decision outside
+			// that VM. The download worker owns the dialog so the game keeps pumping the lobby.
+			set_status("native_confirm", "");
+			const auto generation = ui_generation;
+			std::string text = request->packages.empty() ? "Unload the current mod to join?" : "This session requires";
+			for (const auto& package : request->packages)
+			{
+				text += "\n" + package.kind + ": " + package.name;
+			}
+
+			text += "\nServer: " + std::string{network::net_adr_to_string(request->host)};
+			if (request->needs_download)
+			{
+				if (session.external && !request->base_url.empty())
+				{
+					const auto end = request->base_url.find('/', request->base_url.find("://") + 3);
+					text += "\nSource: " + request->base_url.substr(0, end);
+				}
+
+				const auto size = request->plan_ready ? std::optional{request->total} : request->advertised_size;
+				text += size ? std::format("\nDownload: up to {:.1f} MiB", static_cast<double>(*size) / (1024 * 1024))
+					: "\nDownload size unavailable.";
+				if (!message.empty())
+				{
+					text += "\n" + message;
+				}
+			}
+
+			queue_work(request, [generation, text = std::move(text)](const std::shared_ptr<join_request>& current)
+			{
+				if (current->cancelled)
+				{
+					return;
+				}
+
+				const consent_dialog dialog{utils::string::convert(text), current->needs_download ? L"Download && Join"
+					: current->packages.empty() ? L"Unload && Join" : L"Load && Join", current->cancelled};
+				const auto result = DialogBoxParamW(utils::nt::library::get_by_address(consent_dialog_proc),
+					MAKEINTRESOURCEW(DOWNLOAD_CONSENT), nullptr, consent_dialog_proc, reinterpret_cast<LPARAM>(&dialog));
+				if (result == -1)
+				{
+					throw std::runtime_error("Could not open the download confirmation.");
+				}
+
+				scheduler::once([current, generation, result]
+				{
+					if (!is_current(current) || ui_generation != generation)
+					{
+						return;
+					}
+
+					if (result == IDOK)
+					{
+						accept_request(static_cast<double>(generation), true);
+					}
+					else
+					{
+						cancel_join();
+					}
+				}, scheduler::main);
+			});
+		}
+
 		void install_lua_api()
 		{
 			const auto lua = ui_scripting::get_globals();
 			ui_scripting::table api;
 			lua["downloads"] = api;
 
-			api["accept"] = [](const double generation)
+			modded_ui = !mods::get_loaded_mod().empty() || !selected.map_path.empty();
+			if (!modded_ui)
 			{
-				scheduler::once([generation] { accept_request(generation); }, scheduler::main);
-			};
+				api["accept"] = [](const double generation)
+				{
+					scheduler::once([generation] { accept_request(generation, false); }, scheduler::main);
+				};
+			}
 
 			api["cancel"] = [](const double generation)
 			{
@@ -602,8 +1159,7 @@ namespace download
 				{
 					if (generation == static_cast<double>(ui_generation))
 					{
-						party::cancel_pending_connection();
-						restore_selection();
+						cancel_join();
 					}
 				}, scheduler::main);
 			};
@@ -623,6 +1179,20 @@ namespace download
 			set_status("", "");
 		}
 
+		const auto map_name = info.get("mapname");
+		if (content::is_stock_map_zone(utils::string::to_lower(map_name)))
+		{
+			if (info.get("content_map") == map_name)
+			{
+				return reject("This server requires a replacement for a stock map. Custom maps must use a unique name.");
+			}
+
+			if (!fastfiles::map_exists(map_name))
+			{
+				return reject("The server is running the stock map " + map_name + ". Install that map before joining.");
+			}
+		}
+
 		const auto version = info.get("content_version");
 		if (version.empty())
 		{
@@ -631,7 +1201,7 @@ namespace download
 				return reject("The host's content requirements changed. Please join again.");
 			}
 
-			return false; // Legacy hosts keep their existing manual-content join behavior.
+			return restore_before_manual_join(attempt_id, info.get("session_id"), reconnect);
 		}
 
 		if (version != "1" && version != "2")
@@ -660,14 +1230,12 @@ namespace download
 			}
 
 			// Legacy or manually named content can still use the existing manual join path.
-			const auto mod = info.get("content_mod");
-			const auto map = info.get("content_map");
-			const auto manual = version == "1" || (!mod.empty() && !content::valid_name(mod))
-				|| (!map.empty() && !content::valid_name(map));
-			if (manual && info.get("content_mod_hash").empty() && info.get("content_map_hash").empty()
-				&& mods::get_loaded_mod() == mod && !mods::is_changing()
-				&& (map.empty() || (content::valid_name(utils::string::to_lower(map))
-					&& map == info.get("mapname") && fastfiles::exists(map))))
+			if (has_manual_requirements(info) && restore_before_manual_join(attempt_id, info.get("session_id"), reconnect))
+			{
+				return true;
+			}
+
+			if (matches_manual_content(info))
 			{
 				set_status("", "");
 				return false;
@@ -678,7 +1246,6 @@ namespace download
 		}
 
 		const auto automatic = version == "2";
-		const auto map_name = info.get("mapname");
 		auto request = std::make_shared<join_request>();
 
 		for (const std::string kind : { "mod", "map" })
@@ -706,12 +1273,22 @@ namespace download
 		}
 
 		request->attempt_id = attempt_id;
-		request->host_ip = host.addr;
+		request->session_id = checked_session;
+		request->host = host;
 		request->mode = info.get("mode");
+		request->map = map_name;
 
 		const std::string address = network::net_adr_to_string(host);
 		const auto external = info.get("sv_wwwBaseUrl");
-		request->base_url = utils::download::resolve_base_url(external, automatic ? address : "");
+		if (info.get("content_download") != "0")
+		{
+			request->base_url = utils::download::resolve_base_url(external, automatic ? address : "");
+			if (automatic && request->base_url.empty())
+			{
+				return reject("The host supplied an invalid content download URL.");
+			}
+		}
+
 		session = { info.get("hostname"), request->base_url, info.get("content_map"),
 			info.get("content_mod"), !external.empty() };
 		if (session.host.empty())
@@ -728,11 +1305,6 @@ namespace download
 			request->advertised_size = size;
 		}
 
-		if (automatic && request->base_url.empty())
-		{
-			return reject("The host supplied an invalid content download URL.");
-		}
-
 		request->reconnect = reconnect;
 
 		if (automatic && info.get("content_pending") == "1")
@@ -747,26 +1319,21 @@ namespace download
 		}
 
 		// Once preparation finishes, every advertised package needs a manifest hash.
-		for (auto& package : request->packages)
+		for (const auto& package : request->packages)
 		{
 			if (package.hash.empty())
 			{
 				return reject("The host supplied invalid content requirements.");
 			}
-
-			find_local_roots(package);
 		}
 
-		const auto mod_hash = info.get("content_mod_hash");
-		const auto map_hash = info.get("content_map_hash");
-		if (activated_attempt == attempt_id && selected_mod_hash == mod_hash && selected_map_hash == map_hash
-			&& mods::get_loaded_mod() == info.get("content_mod") && !mods::is_changing())
+		if (activated_attempt == attempt_id && use_active_content(info))
 		{
 			set_status("", "");
 			return false;
 		}
 
-		if (request->packages.empty() && mods::get_loaded_mod().empty() && selected_map_path.empty())
+		if (request->packages.empty() && mods::get_loaded_mod().empty() && selected.map_path.empty())
 		{
 			return false;
 		}
@@ -776,12 +1343,12 @@ namespace download
 			return reject("The host kept changing its required content. Please try joining again.");
 		}
 
-		if (!request->packages.empty() && !cache.lock)
+		if (!request->packages.empty() && caches.empty())
 		{
 			try
 			{
 				// The engine can read mounted files even after the download worker finishes.
-				cache = content_storage::open();
+				caches = content_storage::open();
 			}
 			catch (const std::exception& error)
 			{
@@ -795,10 +1362,18 @@ namespace download
 
 		if (request->packages.empty())
 		{
-			set_status("confirm", "This session uses no mod. Unload the current mod and join?");
+			if (mods::get_loaded_mod().empty())
+			{
+				activate(request);
+			}
+			else
+			{
+				show_confirmation(request, "This session uses no mod. Unload the current mod and join?");
+			}
 		}
 		else
 		{
+			find_local_roots(*request);
 			set_status("checking", "Checking required content...");
 			queue_work(request, check_files);
 		}
@@ -813,6 +1388,7 @@ namespace download
 		session = {};
 		++ui_generation;
 		activated_attempt = 0;
+		restore_selection();
 	}
 
 	bool active()
@@ -820,9 +1396,42 @@ namespace download
 		return pending != nullptr;
 	}
 
-	bool is_map_package_active(const std::string& hash)
+	bool use_active_content(const utils::info_string& info)
 	{
-		return !hash.empty() && hash == selected_map_hash;
+		const auto version = info.get("content_version");
+		if ((version != "1" && version != "2") || !info.get("content_pending").empty() || mods::is_changing())
+		{
+			return false;
+		}
+
+		if (!info.get("content_error").empty())
+		{
+			return selected.mod_hash.empty() && selected.map_hash.empty() && matches_manual_content(info);
+		}
+
+		for (const auto* key : { "content_map", "content_mod" })
+		{
+			const auto name = info.get(key);
+			const auto hash = info.get(std::string{key} + "_hash");
+			if ((!name.empty() || !hash.empty()) && (!content::valid_name(name) || !content::valid_hash(hash)))
+			{
+				return false;
+			}
+		}
+
+		const auto map = info.get("content_map");
+		const auto mod = info.get("content_mod");
+		if ((version == "2" && map.empty() && mod.empty()) || (!map.empty() && map != info.get("mapname"))
+			|| !mods::is_loaded(mod) || info.get("content_mod_hash") != selected.mod_hash
+			|| info.get("content_map_hash") != selected.map_hash)
+		{
+			return false;
+		}
+
+		// A rotation can select another map supplied entirely by the already verified mod.
+		selected.map = info.get("mapname");
+		fastfiles::set_session_usermap(selected.map, selected.map_path, selected.mod_path);
+		return true;
 	}
 
 	void begin_map_rotation(const std::string& host, const std::string& map)
@@ -847,7 +1456,7 @@ namespace download
 		{
 			set_status("error", "The host stopped responding while preparing its content. Please try joining again.");
 		}
-		else if (status == "joining" || (previous_mod && status.empty()))
+		else if (status == "joining" || (personal_mod && status.empty() && !party::has_session(selected.session_id)))
 		{
 			set_status("error", "Content is ready, but the session could not be joined. Please try joining again.");
 		}
@@ -855,41 +1464,28 @@ namespace download
 		restore_selection();
 	}
 
+	void leave_session()
+	{
+		previous_lobby.reset();
+		selected.session_id.clear();
+		restore_selection();
+	}
+
 	void clear_selection()
 	{
 		party::cancel_pending_connection();
 		++restore_generation;
-		reset_selection();
+		previous_lobby.reset();
+		personal_mod.reset();
+		set_selection({});
 	}
 
 	void restore_selection()
 	{
-		if (!previous_mod)
+		if ((personal_mod || previous_lobby) && !pending)
 		{
-			return;
+			schedule_restore(nullptr);
 		}
-
-		const auto generation = ++restore_generation;
-		const auto attempt_id = party::get_connection_attempt_id();
-
-		scheduler::schedule([generation, attempt_id]
-		{
-			if (generation != restore_generation || !previous_mod || pending
-				|| !party::is_connection_attempt_current(attempt_id))
-			{
-				return scheduler::cond_end;
-			}
-
-			if (!game::virtual_lobby_loaded() || mods::is_changing())
-			{
-				return scheduler::cond_continue;
-			}
-
-			const auto previous = *previous_mod;
-			reset_selection();
-			mods::activate(previous.first, previous.second, [] {});
-			return scheduler::cond_end;
-		}, scheduler::main, 100ms);
 	}
 
 	class component final : public generic_component
@@ -936,8 +1532,8 @@ namespace download
 					if (update.is<ui_scripting::function>())
 					{
 						ui_scripting::table state;
-						state["state"] = status;
-						if (!status.empty())
+						state["state"] = status == "native_confirm" ? "" : status;
+						if (!status.empty() && status != "native_confirm")
 						{
 							const auto bytes = pending ? pending->total : 0;
 							const auto received = pending ? pending->progress.load() : 0;
