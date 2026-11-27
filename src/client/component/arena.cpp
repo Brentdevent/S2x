@@ -44,16 +44,26 @@ namespace arena
 		{
 			const auto map_name = utils::string::to_lower(utils::io::path_to_utf8(path.stem()));
 
-			// Reserve the entry's leading newline and the native buffer's terminating NUL.
-			if (arenas.size() + 2 >= capacity || content::is_stock_map_zone(map_name)
-				|| std::ranges::find(map_names, map_name) != map_names.end())
+			if (content::is_stock_map_zone(map_name) || std::ranges::find(map_names, map_name) != map_names.end())
 			{
 				return;
 			}
 
-			const auto available = std::min(content::max_arena_size, capacity - arenas.size() - 2);
+			// Reserve the entry's leading newline and the native buffer's terminating NUL.
+			const auto available = capacity > arenas.size() + 2 ? capacity - arenas.size() - 2 : 0;
 			std::string data;
-			if (!utils::io::read_file(path, &data, available) || data.empty())
+			if (!utils::io::read_file(path, &data, std::min(available, content::max_arena_size)))
+			{
+				std::error_code error;
+				if (std::filesystem::file_size(path, error) > available && !error)
+				{
+					console::warn("[Arena] Not enough space in the arena buffer for '%s', skipping it\n", utils::io::path_to_utf8(path).data());
+				}
+
+				return;
+			}
+
+			if (data.empty())
 			{
 				return;
 			}
@@ -68,16 +78,16 @@ namespace arena
 		void add_generated_arena(const std::string& map_name, std::vector<std::string>& map_names,
 			std::string& arenas, const std::size_t capacity)
 		{
-			if (arenas.size() >= capacity || content::is_stock_map_zone(map_name)
-				|| std::ranges::find(map_names, map_name) != map_names.end())
+			if (content::is_stock_map_zone(map_name) || std::ranges::find(map_names, map_name) != map_names.end())
 			{
 				return;
 			}
 
 			const std::string_view entry = utils::string::va("\n{\n\tmap \"%s\"\n\tlongname \"%s\"\n}\n",
 				map_name.data(), map_name.data());
-			if (entry.size() >= capacity - arenas.size())
+			if (arenas.size() + entry.size() >= capacity)
 			{
+				console::warn("[Arena] Not enough space in the arena buffer for '%s', skipping it\n", map_name.data());
 				return;
 			}
 
@@ -166,14 +176,8 @@ namespace arena
 			const auto length = strnlen(buffer, static_cast<size_t>(size));
 			const auto remaining = static_cast<size_t>(size) - length;
 			const auto custom_arenas = get_custom_arenas(remaining);
-			if (custom_arenas.empty())
+			if (custom_arenas.empty() || custom_arenas.size() >= remaining)
 			{
-				return result;
-			}
-
-			if (custom_arenas.size() >= remaining)
-			{
-				console::warn("[Arena] Custom arenas do not fit in the arena buffer, skipping them\n");
 				return result;
 			}
 
