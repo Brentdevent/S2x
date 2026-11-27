@@ -553,17 +553,19 @@ namespace game
 	{
 		int state;
 		int joinType;
-		char __pad0[0x158 - 2 * sizeof(int)];
+		char __pad0[0x14 - 2 * sizeof(int)];
+		PartySessionInfo sessionInfo;
+		char __pad1[0x158 - 0x14 - sizeof(PartySessionInfo)];
 		std::uint8_t addressValid;
-		char __pad1[0x15C - 0x158 - sizeof(std::uint8_t)];
+		char __pad2[0x15C - 0x158 - sizeof(std::uint8_t)];
 		netadr_s address;
-		char __pad2[0x794 - 0x15C - sizeof(netadr_s)];
+		char __pad3[0x794 - 0x15C - sizeof(netadr_s)];
 		std::uint8_t memberCount;
 		std::uint8_t subPartyCount;
 		std::uint8_t subPartySizes[48];
-		char __pad3[0x7D8 - 0x796 - 48];
+		char __pad4[0x7D8 - 0x796 - 48];
 		int hasSecondaryLocalClient;
-		char __pad4[0xA8A0 - 0x7D8 - sizeof(int)];
+		char __pad5[0xA8A0 - 0x7D8 - sizeof(int)];
 		int connectAttempts;
 	};
 	static_assert(offsetof(PartyAtomicJoinInfo, connectAttempts) == 0xA8A0);
@@ -572,6 +574,7 @@ namespace game
 	static_assert(offsetof(PartyAtomicJoinInfo, subPartySizes) == 0x796);
 	static_assert(offsetof(PartyAtomicJoinInfo, hasSecondaryLocalClient) == 0x7D8);
 	static_assert(offsetof(PartyAtomicJoinInfo, joinType) == 0x4);
+	static_assert(offsetof(PartyAtomicJoinInfo, sessionInfo) == 0x14);
 	static_assert(offsetof(PartyAtomicJoinInfo, addressValid) == 0x158);
 	static_assert(offsetof(PartyAtomicJoinInfo, address) == 0x15C);
 

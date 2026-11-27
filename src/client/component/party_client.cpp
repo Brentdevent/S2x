@@ -761,16 +761,16 @@ namespace party_client
 				}
 			}
 
-			// SetupPotentialHost hands off to the native join slot. It stays in use until
-			// PartyAtomic_IsJoiningSession clears on success, rejection or timeout.
-			const auto descriptor = *static_cast<const game::PartySessionInfo*>(session_info);
-			scheduler::schedule([join_info, descriptor, attempt = party::track_connection_attempt()]
+			// pa_accept updates the descriptor flags before the lobby is active. Track the
+			// session ID so content stays mounted until the native join finishes.
+			const auto session_id = static_cast<const game::PartySessionInfo*>(session_info)->id;
+			scheduler::schedule([join_info, session_id, attempt = party::track_connection_attempt()]
 			{
 				return !party::is_connection_attempt_current(*attempt)
-					|| !utils::hook::invoke<int>(0x4971A0_g, join_info, &descriptor);
+					|| !join_info->state || join_info->sessionInfo.id != session_id;
 			}, scheduler::main, 100ms);
 
-			if (declined_follow && declined_follow->game_session == descriptor.id)
+			if (declined_follow && declined_follow->game_session == session_id)
 			{
 				declined_follow.reset();
 			}
