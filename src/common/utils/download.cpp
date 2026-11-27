@@ -12,8 +12,10 @@
 #include <array>
 #include <chrono>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <share.h>
 #include <stdexcept>
 #include <thread>
@@ -30,6 +32,10 @@ namespace utils::download
 {
 	namespace
 	{
+		using namespace std::chrono_literals;
+
+		constexpr int max_retries = 2;
+		constexpr auto cancel_interval = 50ms;
 		constexpr auto verification_error = "Content failed verification. Please join again for the current version.";
 
 		std::string finish_hash(hash_state& state)
@@ -238,9 +244,14 @@ namespace utils::download
 				return true;
 			}
 
+			bool cancelled() const
+			{
+				return progress && !progress(received);
+			}
+
 			void check_cancelled() const
 			{
-				if (progress && !progress(received))
+				if (cancelled())
 				{
 					throw std::runtime_error("Download cancelled.");
 				}
@@ -277,7 +288,7 @@ namespace utils::download
 			const auto& state = *static_cast<transfer*>(user);
 			try
 			{
-				return state.progress && !state.progress(state.received) ? 1 : 0;
+				return state.cancelled() ? 1 : 0;
 			}
 			catch (...)
 			{
@@ -285,63 +296,171 @@ namespace utils::download
 			}
 		}
 
-		CURLcode perform_transfer(CURL* curl, const transfer& state, long& status)
+		void check_multi(const CURLMcode result)
 		{
-			using namespace std::chrono_literals;
-			using clock = std::chrono::steady_clock;
-			const auto deadline = clock::now() + 10min;
-
-			for (;;)
+			if (result != CURLM_OK)
 			{
-				const auto result = curl_easy_perform(curl);
-				curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-
-				curl_off_t retry_after{};
-				curl_easy_getinfo(curl, CURLINFO_RETRY_AFTER, &retry_after);
-				if (result != CURLE_HTTP_RETURNED_ERROR || status != 503 || retry_after <= 0
-					|| state.received != state.file.offset)
-				{
-					return result;
-				}
-
-				const auto now = clock::now();
-				if (std::chrono::seconds(retry_after) > std::chrono::duration_cast<std::chrono::seconds>(deadline - now))
-				{
-					throw std::runtime_error("The content server is still busy. Please try joining again.");
-				}
-
-				const auto retry = now + std::chrono::seconds(retry_after);
-				while (clock::now() < retry)
-				{
-					state.check_cancelled();
-					std::this_thread::sleep_for(100ms);
-				}
+				throw std::runtime_error(curl_multi_strerror(result));
 			}
 		}
 
-		void check_response(const CURLcode result, const long status, const long expected_status)
+		CURLcode perform_transfer(CURL* curl, const transfer& state)
 		{
-			if (result == CURLE_OK && status == expected_status)
+			auto* multi = curl_multi_init();
+			if (!multi)
 			{
-				return;
+				throw std::runtime_error("Could not start the download.");
 			}
 
+			const auto cleanup = finally([&] { curl_multi_cleanup(multi); });
+			check_multi(curl_multi_add_handle(multi, curl));
+			const auto remove = finally([&] { curl_multi_remove_handle(multi, curl); });
+
+			// Check Cancel even when the peer is connected but sends no data.
+			for (;;)
+			{
+				if (state.cancelled())
+				{
+					return CURLE_ABORTED_BY_CALLBACK;
+				}
+
+				int running{};
+				check_multi(curl_multi_perform(multi, &running));
+				if (!running)
+				{
+					int remaining{};
+					const auto* message = curl_multi_info_read(multi, &remaining);
+					if (message && message->msg == CURLMSG_DONE)
+					{
+						return message->data.result;
+					}
+
+					throw std::runtime_error("Could not get the download result.");
+				}
+
+				check_multi(curl_multi_poll(multi, nullptr, 0, static_cast<int>(cancel_interval.count()), nullptr));
+			}
+		}
+
+		bool can_retry(const CURLcode result, const long status)
+		{
+			if (status >= 400)
+			{
+				return result == CURLE_HTTP_RETURNED_ERROR && (status == 408 || status == 429 || status == 500
+					|| status == 502 || status == 503 || status == 504);
+			}
+
+			switch (result)
+			{
+			case CURLE_COULDNT_RESOLVE_HOST:
+			case CURLE_COULDNT_CONNECT:
+			case CURLE_OPERATION_TIMEDOUT:
+			case CURLE_GOT_NOTHING:
+			case CURLE_SEND_ERROR:
+			case CURLE_RECV_ERROR:
+			case CURLE_PARTIAL_FILE:
+			case CURLE_HTTP2:
+			case CURLE_HTTP2_STREAM:
+				return true;
+			default:
+				return false;
+			}
+		}
+
+		std::string response_error(const CURLcode result, const long status)
+		{
 			if (result == CURLE_COULDNT_RESOLVE_HOST || result == CURLE_COULDNT_CONNECT || result == CURLE_OPERATION_TIMEDOUT)
 			{
-				throw std::runtime_error("Could not reach the content server. Check the download address and try joining again.");
+				return std::format("Could not reach the content server ({}).", curl_easy_strerror(result));
 			}
 
 			if (status == 404)
 			{
-				throw std::runtime_error("Required content is missing from the download server. Ask the host to check its files.");
+				return "Required content is missing from the download server. Ask the host to check its files.";
 			}
 
 			if (status == 409)
 			{
-				throw std::runtime_error("The host's content changed during the download. Please join again.");
+				return "The host's content changed during the download. Please join again.";
 			}
 
-			throw std::runtime_error("Download failed (HTTP " + std::to_string(status) + "): " + curl_easy_strerror(result));
+			if (result == CURLE_OK || result == CURLE_HTTP_RETURNED_ERROR)
+			{
+				return std::format("The content server returned HTTP {}.", status);
+			}
+
+			return std::format("Download failed: {}.", curl_easy_strerror(result));
+		}
+
+		struct retry_info
+		{
+			std::string reason;
+			std::chrono::seconds delay{};
+		};
+
+		std::optional<retry_info> receive_file(CURL* curl, transfer& state, const bool resumable,
+			const int retries)
+		{
+			const auto offset = state.file.offset;
+			curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);
+			curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &state);
+			curl_easy_setopt(curl, CURLOPT_RESUME_FROM_LARGE, static_cast<curl_off_t>(offset));
+
+			auto result = perform_transfer(curl, state);
+			long status{};
+			curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+			const auto expected_status = offset ? 206L : 200L;
+			if (resumable && state.received != offset)
+			{
+				state.file.keep_partial = status == expected_status && result != CURLE_WRITE_ERROR;
+			}
+
+			state.check_cancelled();
+			if (offset && (status == 200 || status == 416 || (status == 206 && result == CURLE_RANGE_ERROR)))
+			{
+				state.file.keep_partial = false;
+				return retry_info{"The server did not honor the requested byte range."};
+			}
+
+			if (result == CURLE_OK && status == expected_status)
+			{
+				curl_off_t length{};
+				if (!resumable || state.received == state.limit
+					|| curl_easy_getinfo(curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &length) != CURLE_OK || length >= 0)
+				{
+					return std::nullopt;
+				}
+
+				// Without Content-Length, curl also reports success when the connection closes early.
+				result = CURLE_PARTIAL_FILE;
+			}
+
+			auto reason = response_error(result, status);
+			if (!can_retry(result, status))
+			{
+				throw std::runtime_error(reason);
+			}
+
+			curl_off_t retry_after{};
+			if (status == 429 || status == 503)
+			{
+				curl_easy_getinfo(curl, CURLINFO_RETRY_AFTER, &retry_after);
+			}
+
+			const auto delay = std::max(std::chrono::seconds(retries + 1), std::chrono::seconds(retry_after));
+			return retry_info{std::move(reason), delay};
+		}
+
+		void wait_for_retry(const transfer& state, const std::chrono::seconds delay)
+		{
+			const auto until = std::chrono::steady_clock::now() + delay;
+			while (std::chrono::steady_clock::now() < until)
+			{
+				state.check_cancelled();
+				std::this_thread::sleep_for(cancel_interval);
+			}
+
+			state.check_cancelled();
 		}
 
 		curl_socket_t open_socket(void* user, curlsocktype, curl_sockaddr* address)
@@ -542,7 +661,7 @@ namespace utils::download
 
 	void fetch(const std::string& url, const std::filesystem::path& destination, const std::uint64_t size,
 		const std::string& hash, const bool exact_size, const std::uint32_t allowed_private_ip,
-		const progress_callback& progress, const std::filesystem::path& partial)
+		const progress_callback& progress, const std::filesystem::path& partial, const log_callback& log)
 	{
 		if (!valid_url(url))
 		{
@@ -575,47 +694,96 @@ namespace utils::download
 		curl_easy_setopt(curl, CURLOPT_OPENSOCKETFUNCTION, open_socket);
 		curl_easy_setopt(curl, CURLOPT_OPENSOCKETDATA, &allowed_private_ip);
 
-		const auto partial_path = exact_size ? partial : std::filesystem::path{};
-		for (bool resume = !partial_path.empty();; resume = false)
+		const auto filename = io::path_to_utf8(destination.filename());
+		const auto report = [&](const std::string& message)
 		{
-			transfer state(destination, size, progress, partial_path, resume);
-			const auto offset = state.file.offset;
-
-			if (!offset || offset < size)
+			if (log)
 			{
-				curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);
-				curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &state);
-				curl_easy_setopt(curl, CURLOPT_RESUME_FROM_LARGE, static_cast<curl_off_t>(offset));
+				log(filename + ": " + message);
+			}
+		};
 
-				long status{};
-				const auto result = perform_transfer(curl, state, status);
-				const auto expected_status = offset ? 206L : 200L;
-				if (!partial_path.empty() && state.received != offset)
-				{
-					state.file.keep_partial = status == expected_status && result != CURLE_WRITE_ERROR;
-				}
+		const auto partial_path = exact_size ? partial : std::filesystem::path{};
+		auto next_report = std::chrono::steady_clock::now() + 5s;
+		std::uint64_t last_reported{};
+		const progress_callback update_progress = [&](const std::uint64_t received)
+		{
+			if (progress && !progress(received))
+			{
+				return false;
+			}
 
+			if (log && exact_size && received != last_reported && std::chrono::steady_clock::now() >= next_report)
+			{
+				report(std::format("{} / {} bytes.", received, size));
+				next_report = std::chrono::steady_clock::now() + 5s;
+				last_reported = received;
+			}
+
+			return true;
+		};
+
+		bool resume = !partial_path.empty();
+		auto wait_budget = std::chrono::seconds(10min);
+		try
+		{
+			for (int retries = 0;; ++retries)
+			{
+				transfer state(destination, size, update_progress, partial_path, resume);
+				const auto offset = state.file.offset;
 				state.check_cancelled();
 
-				if (offset && (status == 200 || status == 416 || (status == 206 && result == CURLE_RANGE_ERROR)))
+				std::optional<retry_info> retry;
+				if (!offset || offset < size)
 				{
-					// An external host may only support whole-file downloads.
-					state.file.keep_partial = false;
-					continue;
+					if (offset)
+					{
+						report(std::format("Resuming at byte {} of {}.", offset, size));
+					}
+					else
+					{
+						report(exact_size ? std::format("Downloading {} bytes.", size) : "Downloading manifest.");
+					}
+
+					retry = receive_file(curl, state, !partial_path.empty(), retries);
 				}
 
-				check_response(result, status, expected_status);
-			}
+				if (!retry)
+				{
+					if (state.finish(hash, exact_size))
+					{
+						report(std::format("Verified and installed {} bytes.", state.received));
+						return;
+					}
 
-			if (state.finish(hash, exact_size))
-			{
-				return;
-			}
+					if (!offset)
+					{
+						throw std::runtime_error(verification_error);
+					}
 
-			if (!offset)
-			{
-				throw std::runtime_error(verification_error);
+					retry = retry_info{"The saved data failed verification."};
+				}
+
+				if (retries == max_retries)
+				{
+					throw std::runtime_error(retry->reason);
+				}
+
+				if (retry->delay > wait_budget)
+				{
+					throw std::runtime_error("The content server is still busy. Please try joining again.");
+				}
+
+				resume = state.file.keep_partial;
+				report(std::format("{} Retry {}/{} in {}s from byte {}.", retry->reason, retries + 1,
+					max_retries, retry->delay.count(), resume ? state.received : 0));
+				wait_for_retry(state, retry->delay);
+				wait_budget -= retry->delay;
 			}
+		}
+		catch (const std::exception& error)
+		{
+			throw std::runtime_error(filename + ": " + error.what());
 		}
 	}
 }

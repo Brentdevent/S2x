@@ -11,6 +11,7 @@ namespace utils::download
 	constexpr std::size_t max_base_url_size = 512;
 
 	using progress_callback = std::function<bool(std::uint64_t)>;
+	using log_callback = std::function<void(const std::string&)>;
 
 	std::string resolve_base_url(std::string url, const std::string& game_address = {});
 
@@ -27,8 +28,8 @@ namespace utils::download
 		std::uint64_t size, const std::string& hash, const progress_callback& progress);
 
 	// A partial path allows exact-size payloads to resume. Manifests use size as an upper bound.
-	// Only a file matching the complete SHA-256 is installed.
+	// Each file gets at most three attempts and must match the complete SHA-256 before installation.
 	void fetch(const std::string& url, const std::filesystem::path& path, std::uint64_t size,
 		const std::string& hash, bool exact_size, std::uint32_t allowed_private_ip,
-		const progress_callback& progress, const std::filesystem::path& partial = {});
+		const progress_callback& progress, const std::filesystem::path& partial = {}, const log_callback& log = {});
 }

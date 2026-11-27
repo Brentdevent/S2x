@@ -259,6 +259,11 @@ namespace download
 			return std::nullopt;
 		}
 
+		void log_download(const std::string& message)
+		{
+			console::info("[Download] %s\n", message.data());
+		}
+
 		std::optional<content::package> load_manifest(const join_request& request, required_package& package,
 			const utils::download::progress_callback& progress)
 		{
@@ -291,7 +296,7 @@ namespace download
 				else
 				{
 					utils::download::fetch(request.base_url + "/" + package.hash + ".json", path,
-						content::max_manifest_size, package.hash, false, request.host.addr, progress);
+						content::max_manifest_size, package.hash, false, request.host.addr, progress, {}, log_download);
 					if (!content_storage::read_manifest(path, package.hash, data))
 					{
 						throw std::runtime_error("Could not verify the downloaded manifest.");
@@ -626,7 +631,7 @@ namespace download
 						{
 							request->progress = completed + progress;
 							return !request->cancelled;
-						}, partial);
+						}, partial, log_download);
 					completed += file.size;
 				}
 			}
