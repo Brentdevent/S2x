@@ -1187,8 +1187,8 @@ namespace download
 					}
 				}
 
-				update.as<ui_scripting::function>()(state);
-				return true;
+				const auto result = update.as<ui_scripting::function>()(state);
+				return !result.empty() && result[0].is<bool>() && result[0].as<bool>();
 			}
 			catch (const std::exception& error)
 			{

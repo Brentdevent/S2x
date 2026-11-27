@@ -4,7 +4,6 @@ end
 
 local menu_name = "s2x_content_download"
 local popup
-local opening = false
 
 local width, height = 1360, 380
 local right, edge = 472, 1320
@@ -167,7 +166,6 @@ LUI.MenuBuilder.registerPopupType( menu_name, function ( _, properties )
 	end )
 
 	popup = menu
-	opening = false
 	return menu
 end )
 
@@ -293,7 +291,7 @@ end
 
 function S2xContentUpdate( state )
 	if not downloads or not Engine.GetLuiRoot() then
-		return
+		return false
 	end
 
 	if state.state == "" then
@@ -305,19 +303,16 @@ function S2xContentUpdate( state )
 			popup.closing = true
 			ACTIONS.LeaveMenu( popup )
 		end
-		opening = false
-		return
+		return true
 	end
 
 	if not popup then
-		if not opening then
-			opening = true
-			LUI.FlowManager.RequestAddMenu( nil, menu_name, true, Engine.GetFirstActiveController(), false )
-		end
+		-- Popup requests are immediate, but Headquarters can decline one without building the menu.
+		LUI.FlowManager.RequestAddMenu( nil, menu_name, true, Engine.GetFirstActiveController(), false )
 	end
 
 	if not popup or popup.closing then
-		return
+		return false
 	end
 
 	if popup.state ~= state.state or popup.generation ~= state.generation then
@@ -327,4 +322,6 @@ function S2xContentUpdate( state )
 	if state.state == "downloading" then
 		update_progress( popup, state )
 	end
+
+	return true
 end
