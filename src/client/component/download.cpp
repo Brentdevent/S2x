@@ -102,6 +102,8 @@ namespace download
 		// Only the main pipeline publishes session details to Lua.
 		std::shared_ptr<join_request> pending;
 		std::optional<native_download_progress> native_progress;
+		std::shared_ptr<std::atomic_bool> native_error_cancelled;
+		bool error_needs_presentation{};
 		std::string status;
 		std::string details;
 		session_info session;
@@ -156,8 +158,15 @@ namespace download
 
 		void set_status(const std::string& new_status, const std::string& text)
 		{
+			if (native_error_cancelled)
+			{
+				*native_error_cancelled = true;
+				native_error_cancelled.reset();
+			}
+
 			status = new_status;
 			details = text;
+			error_needs_presentation = status == "error";
 		}
 
 		void cancel_pending_request()
@@ -211,11 +220,17 @@ namespace download
 			}, scheduler::main);
 		}
 
+		void queue_work(std::function<void()> task)
+		{
+			std::lock_guard lock(work_mutex);
+			work = std::move(task);
+			work_ready.notify_one();
+		}
+
 		template <typename T>
 		void queue_work(const std::shared_ptr<join_request>& request, T task)
 		{
-			std::lock_guard lock(work_mutex);
-			work = [request, task]
+			queue_work([request, task]
 			{
 				try
 				{
@@ -225,9 +240,7 @@ namespace download
 				{
 					fail(request, error.what());
 				}
-			};
-
-			work_ready.notify_one();
+			});
 		}
 
 		std::optional<content::manifest> find_local_manifest(const join_request& request, const required_package& package,
@@ -1068,21 +1081,32 @@ namespace download
 			begin_install(pending);
 		}
 
-		struct consent_dialog
+		struct native_dialog
 		{
-			const std::wstring text;
+			const std::wstring& text;
 			const wchar_t* action;
 			const std::atomic_bool& cancelled;
 		};
 
-		INT_PTR CALLBACK consent_dialog_proc(HWND window, UINT message, WPARAM button, LPARAM parameter)
+		INT_PTR CALLBACK native_dialog_proc(HWND window, UINT message, WPARAM button, LPARAM parameter)
 		{
 			if (message == WM_INITDIALOG)
 			{
-				const auto* dialog = reinterpret_cast<const consent_dialog*>(parameter);
+				const auto* dialog = reinterpret_cast<const native_dialog*>(parameter);
 				SetWindowLongPtrW(window, DWLP_USER, parameter);
 				SetDlgItemTextW(window, DOWNLOAD_DETAILS, dialog->text.c_str());
-				SetDlgItemTextW(window, IDOK, dialog->action);
+
+				if (dialog->action)
+				{
+					SetDlgItemTextW(window, IDOK, dialog->action);
+				}
+				else
+				{
+					SetWindowTextW(window, L"S2x - Content unavailable");
+					ShowWindow(GetDlgItem(window, IDOK), SW_HIDE);
+					SetDlgItemTextW(window, IDCANCEL, L"Close");
+				}
+
 				SetFocus(GetDlgItem(window, IDCANCEL));
 				if (!SetTimer(window, 1, 100, nullptr))
 				{
@@ -1092,7 +1116,7 @@ namespace download
 				return FALSE;
 			}
 
-			const auto* dialog = reinterpret_cast<const consent_dialog*>(GetWindowLongPtrW(window, DWLP_USER));
+			const auto* dialog = reinterpret_cast<const native_dialog*>(GetWindowLongPtrW(window, DWLP_USER));
 			if (message == WM_CLOSE || (message == WM_TIMER && dialog && dialog->cancelled))
 			{
 				EndDialog(window, IDCANCEL);
@@ -1106,6 +1130,17 @@ namespace download
 			}
 
 			return FALSE;
+		}
+
+		INT_PTR show_native_dialog(const native_dialog& dialog)
+		{
+			if (dialog.cancelled)
+			{
+				return IDCANCEL;
+			}
+
+			return DialogBoxParamW(utils::nt::library::get_by_address(native_dialog_proc),
+				MAKEINTRESOURCEW(DOWNLOAD_CONSENT), nullptr, native_dialog_proc, reinterpret_cast<LPARAM>(&dialog));
 		}
 
 		void show_native_confirmation(const std::shared_ptr<join_request>& request)
@@ -1148,15 +1183,9 @@ namespace download
 			set_status("native_confirm", "");
 			queue_work(request, [generation, text = std::move(text)](const std::shared_ptr<join_request>& current)
 			{
-				if (current->cancelled)
-				{
-					return;
-				}
-
-				const consent_dialog dialog{utils::string::convert(text), current->needs_download ? L"Download && Join"
-					: current->packages.empty() ? L"Unload && Join" : L"Load && Join", current->cancelled};
-				const auto result = DialogBoxParamW(utils::nt::library::get_by_address(consent_dialog_proc),
-					MAKEINTRESOURCEW(DOWNLOAD_CONSENT), nullptr, consent_dialog_proc, reinterpret_cast<LPARAM>(&dialog));
+				const auto action = current->needs_download ? L"Download && Join"
+					: current->packages.empty() ? L"Unload && Join" : L"Load && Join";
+				const auto result = show_native_dialog({utils::string::convert(text), action, current->cancelled});
 				if (result == -1)
 				{
 					throw std::runtime_error("Could not open the download confirmation.");
@@ -1183,6 +1212,21 @@ namespace download
 
 		void update_native_menu(const bool menu_visible)
 		{
+			// An error already shown in-game should not reappear when another popup covers it.
+			if (std::exchange(error_needs_presentation, false) && !menu_visible)
+			{
+				const auto text = utils::string::convert(details);
+				set_status("", "");
+				native_error_cancelled = std::make_shared<std::atomic_bool>(false);
+				queue_work([text, cancelled = native_error_cancelled]
+				{
+					if (show_native_dialog({text, nullptr, *cancelled}) == -1)
+					{
+						console::error("[Download] Could not display the download error: %ls\n", text.c_str());
+					}
+				});
+			}
+
 			const auto needs_fallback = !menu_visible && pending && is_current(pending);
 			const auto needs_progress = status == "checking" || status == "installing" || status == "downloading"
 				|| status == "verifying";
