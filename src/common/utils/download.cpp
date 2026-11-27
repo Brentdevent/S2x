@@ -14,6 +14,7 @@
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <share.h>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -29,6 +30,8 @@ namespace utils::download
 {
 	namespace
 	{
+		constexpr auto verification_error = "Content failed verification. Please join again for the current version.";
+
 		std::string finish_hash(hash_state& state)
 		{
 			std::array<unsigned char, 32> digest{};
@@ -75,20 +78,27 @@ namespace utils::download
 		{
 			const std::filesystem::path path;
 			std::filesystem::path temporary;
-			std::ofstream stream;
+			std::fstream stream;
+			std::uint64_t offset{};
+			bool keep_partial{};
 
-			explicit cache_file(const std::filesystem::path& destination)
-				: path(check_path(destination)), temporary(path)
+			explicit cache_file(const std::filesystem::path& destination, const std::filesystem::path& partial = {},
+				const std::uint64_t max_offset = 0)
+				: path(check_path(destination)), temporary(check_path(partial.empty()
+					? std::filesystem::path(path.native() + L".part") : partial))
 			{
-				temporary += ".part";
-				check_path(temporary);
 				std::filesystem::create_directories(path.parent_path());
 				if (std::filesystem::is_regular_file(temporary))
 				{
+					if (max_offset && open_partial(max_offset))
+					{
+						return;
+					}
+
 					std::filesystem::remove(temporary);
 				}
 
-				stream.open(temporary, std::ios::binary | std::ios::trunc);
+				stream.open(temporary, std::ios::binary | std::ios::out | std::ios::trunc, _SH_DENYWR);
 				if (!stream)
 				{
 					throw std::runtime_error("Could not write to the content cache. Check free space and folder permissions.");
@@ -97,7 +107,7 @@ namespace utils::download
 
 			~cache_file()
 			{
-				if (!temporary.empty())
+				if (!temporary.empty() && !keep_partial)
 				{
 					if (stream.is_open())
 					{
@@ -107,6 +117,26 @@ namespace utils::download
 					std::error_code error;
 					std::filesystem::remove(temporary, error);
 				}
+			}
+
+			bool open_partial(const std::uint64_t max_size)
+			{
+				stream.open(temporary, std::ios::binary | std::ios::in | std::ios::out, _SH_DENYWR);
+				if (!stream)
+				{
+					return false;
+				}
+
+				const auto size = std::filesystem::file_size(temporary);
+				if (!size || size > max_size || std::filesystem::hard_link_count(temporary) != 1)
+				{
+					stream.close();
+					return false;
+				}
+
+				offset = size;
+				keep_partial = true;
+				return true;
 			}
 
 			void commit()
@@ -159,10 +189,36 @@ namespace utils::download
 			hash_state hash{};
 			std::uint64_t received{};
 
-			transfer(const std::filesystem::path& destination, const std::uint64_t size, const progress_callback& callback)
-				: progress(callback), limit(size), file(destination)
+			transfer(const std::filesystem::path& destination, const std::uint64_t size, const progress_callback& callback,
+				const std::filesystem::path& partial = {}, const bool resume = false)
+				: progress(callback), limit(size), file(destination, partial, resume ? size : 0), received(file.offset)
 			{
 				sha256_init(&hash);
+				if (file.offset)
+				{
+					// Hash the saved prefix through the same handle used to append the response.
+					std::array<char, 64 * 1024> buffer;
+					for (auto left = file.offset; left;)
+					{
+						check_cancelled();
+						const auto bytes = static_cast<size_t>(std::min<std::uint64_t>(left, buffer.size()));
+						if (!file.stream.read(buffer.data(), bytes) || !hash_bytes(buffer.data(), bytes))
+						{
+							file.keep_partial = false;
+							throw std::runtime_error("Could not read the partial download.");
+						}
+
+						left -= bytes;
+					}
+
+					file.stream.seekp(static_cast<std::streamoff>(file.offset));
+				}
+			}
+
+			bool hash_bytes(const char* data, const size_t bytes)
+			{
+				return sha256_process(&hash, reinterpret_cast<const unsigned char*>(data),
+					static_cast<unsigned long>(bytes)) == CRYPT_OK;
 			}
 
 			bool write(const char* data, const size_t bytes)
@@ -173,8 +229,7 @@ namespace utils::download
 				}
 
 				file.stream.write(data, static_cast<std::streamsize>(bytes));
-				if (!file.stream || sha256_process(&hash, reinterpret_cast<const unsigned char*>(data),
-					static_cast<unsigned long>(bytes)) != CRYPT_OK)
+				if (!file.stream || !hash_bytes(data, bytes))
 				{
 					return false;
 				}
@@ -191,15 +246,17 @@ namespace utils::download
 				}
 			}
 
-			void finish(const std::string& expected_hash, const bool exact_size)
+			bool finish(const std::string& expected_hash, const bool exact_size)
 			{
 				check_cancelled();
 				if ((exact_size && received != limit) || finish_hash(hash) != expected_hash)
 				{
-					throw std::runtime_error("Content failed verification. Please join again for the current version.");
+					file.keep_partial = false;
+					return false;
 				}
 
 				file.commit();
+				return true;
 			}
 		};
 
@@ -241,7 +298,8 @@ namespace utils::download
 
 				curl_off_t retry_after{};
 				curl_easy_getinfo(curl, CURLINFO_RETRY_AFTER, &retry_after);
-				if (result != CURLE_HTTP_RETURNED_ERROR || status != 503 || retry_after <= 0 || state.received)
+				if (result != CURLE_HTTP_RETURNED_ERROR || status != 503 || retry_after <= 0
+					|| state.received != state.file.offset)
 				{
 					return result;
 				}
@@ -255,14 +313,35 @@ namespace utils::download
 				const auto retry = now + std::chrono::seconds(retry_after);
 				while (clock::now() < retry)
 				{
-					if (state.progress && !state.progress(0))
-					{
-						throw std::runtime_error("Download cancelled.");
-					}
-
+					state.check_cancelled();
 					std::this_thread::sleep_for(100ms);
 				}
 			}
+		}
+
+		void check_response(const CURLcode result, const long status, const long expected_status)
+		{
+			if (result == CURLE_OK && status == expected_status)
+			{
+				return;
+			}
+
+			if (result == CURLE_COULDNT_RESOLVE_HOST || result == CURLE_COULDNT_CONNECT || result == CURLE_OPERATION_TIMEDOUT)
+			{
+				throw std::runtime_error("Could not reach the content server. Check the download address and try joining again.");
+			}
+
+			if (status == 404)
+			{
+				throw std::runtime_error("Required content is missing from the download server. Ask the host to check its files.");
+			}
+
+			if (status == 409)
+			{
+				throw std::runtime_error("The host's content changed during the download. Please join again.");
+			}
+
+			throw std::runtime_error("Download failed (HTTP " + std::to_string(status) + "): " + curl_easy_strerror(result));
 		}
 
 		curl_socket_t open_socket(void* user, curlsocktype, curl_sockaddr* address)
@@ -455,19 +534,21 @@ namespace utils::download
 			}
 		} while (!input.eof());
 
-		state.finish(hash, true);
+		if (!state.finish(hash, true))
+		{
+			throw std::runtime_error(verification_error);
+		}
 	}
 
 	void fetch(const std::string& url, const std::filesystem::path& destination, const std::uint64_t size,
 		const std::string& hash, const bool exact_size, const std::uint32_t allowed_private_ip,
-		const progress_callback& progress)
+		const progress_callback& progress, const std::filesystem::path& partial)
 	{
 		if (!valid_url(url))
 		{
 			throw std::runtime_error("The host has an invalid download address.");
 		}
 
-		transfer state(destination, size, progress);
 		auto* curl = curl_easy_init();
 		if (!curl)
 		{
@@ -489,38 +570,52 @@ namespace utils::download
 		curl_easy_setopt(curl, CURLOPT_USERAGENT, "s2x-content/1");
 
 		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
-		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);
 		curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, progress_callback_stub);
-		curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &state);
 		curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
 		curl_easy_setopt(curl, CURLOPT_OPENSOCKETFUNCTION, open_socket);
 		curl_easy_setopt(curl, CURLOPT_OPENSOCKETDATA, &allowed_private_ip);
 
-		long status{};
-		const auto result = perform_transfer(curl, state, status);
-
-		if (result != CURLE_OK || status != 200)
+		const auto partial_path = exact_size ? partial : std::filesystem::path{};
+		for (bool resume = !partial_path.empty();; resume = false)
 		{
-			state.check_cancelled();
+			transfer state(destination, size, progress, partial_path, resume);
+			const auto offset = state.file.offset;
 
-			if (result == CURLE_COULDNT_RESOLVE_HOST || result == CURLE_COULDNT_CONNECT || result == CURLE_OPERATION_TIMEDOUT)
+			if (!offset || offset < size)
 			{
-				throw std::runtime_error("Could not reach the content server. Check the download address and try joining again.");
+				curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);
+				curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &state);
+				curl_easy_setopt(curl, CURLOPT_RESUME_FROM_LARGE, static_cast<curl_off_t>(offset));
+
+				long status{};
+				const auto result = perform_transfer(curl, state, status);
+				const auto expected_status = offset ? 206L : 200L;
+				if (!partial_path.empty() && state.received != offset)
+				{
+					state.file.keep_partial = status == expected_status && result != CURLE_WRITE_ERROR;
+				}
+
+				state.check_cancelled();
+
+				if (offset && (status == 200 || status == 416 || (status == 206 && result == CURLE_RANGE_ERROR)))
+				{
+					// An external host may only support whole-file downloads.
+					state.file.keep_partial = false;
+					continue;
+				}
+
+				check_response(result, status, expected_status);
 			}
 
-			if (status == 404)
+			if (state.finish(hash, exact_size))
 			{
-				throw std::runtime_error("Required content is missing from the download server. Ask the host to check its files.");
+				return;
 			}
 
-			if (status == 409)
+			if (!offset)
 			{
-				throw std::runtime_error("The host's content changed during the download. Please join again.");
+				throw std::runtime_error(verification_error);
 			}
-
-			throw std::runtime_error("Download failed (HTTP " + std::to_string(status) + "): " + curl_easy_strerror(result));
 		}
-
-		state.finish(hash, exact_size);
 	}
 }

@@ -601,9 +601,15 @@ namespace download
 						continue;
 					}
 
-					check_disk_space(file.size);
+					const auto partial = utils::download::check_path(file.partial_path(root.parent_path()));
 					if (!source->second.empty())
 					{
+						if (std::filesystem::is_regular_file(partial))
+						{
+							std::filesystem::remove(partial);
+						}
+
+						check_disk_space(file.size);
 						utils::download::copy_file(source->second, path, file.size, file.hash, check_cancel);
 						continue;
 					}
@@ -613,13 +619,14 @@ namespace download
 						throw std::runtime_error("Content must be approved before downloading.");
 					}
 
+					check_disk_space(file.size - std::min(file.size, replaceable_size(partial)));
 					request->current_file.access([&](std::string& name) { name = path.filename().string(); });
 					utils::download::fetch(request->base_url + "/" + file.hash, path, file.size,
 						file.hash, true, request->host.addr, [request, completed](const std::uint64_t progress)
 						{
 							request->progress = completed + progress;
 							return !request->cancelled;
-						});
+						}, partial);
 					completed += file.size;
 				}
 			}
@@ -812,6 +819,7 @@ namespace download
 				const auto approval = read_approval(caches.front().root / package.hash);
 				approved = (approval == package.manifest_json || approval == package.hash) && approved;
 
+				std::unordered_set<std::string> partials;
 				for (const auto& file : package.manifest.files)
 				{
 					const auto destination = file.path_in(root);
@@ -823,6 +831,12 @@ namespace download
 
 					// The temporary file is complete before replacing the old cache entry.
 					written += file.size;
+					if (partials.insert(file.hash).second)
+					{
+						const auto partial = utils::download::check_path(file.partial_path(root.parent_path()));
+						released += std::min(file.size, replaceable_size(partial));
+					}
+
 					if (written > released)
 					{
 						peak_space = std::max(peak_space, written - released);

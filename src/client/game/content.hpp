@@ -25,6 +25,11 @@ namespace content
 		{
 			return (root / path).make_preferred();
 		}
+
+		std::filesystem::path partial_path(const std::filesystem::path& package_folder) const
+		{
+			return package_folder / (hash + ".part");
+		}
 	};
 
 	struct package

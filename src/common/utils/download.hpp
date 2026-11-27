@@ -26,9 +26,9 @@ namespace utils::download
 	void copy_file(const std::filesystem::path& source, const std::filesystem::path& destination,
 		std::uint64_t size, const std::string& hash, const progress_callback& progress);
 
-	// Streams into a sibling temporary file, verifies the complete SHA-256, then renames it.
-	// With exact_size=false, size is the upper bound for a manifest. No redirects or proxies.
+	// A partial path allows exact-size payloads to resume. Manifests use size as an upper bound.
+	// Only a file matching the complete SHA-256 is installed.
 	void fetch(const std::string& url, const std::filesystem::path& path, std::uint64_t size,
 		const std::string& hash, bool exact_size, std::uint32_t allowed_private_ip,
-		const progress_callback& progress);
+		const progress_callback& progress, const std::filesystem::path& partial = {});
 }

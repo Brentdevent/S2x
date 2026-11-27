@@ -183,12 +183,18 @@ namespace content_storage
 						result.damaged = true;
 					}
 
+					std::unordered_set<std::string> partials;
 					for (const auto& asset : files)
 					{
 						auto path = asset.path_in(files_root);
 						result.add_file(path);
 						path += ".part";
 						result.add_file(path);
+
+						if (partials.insert(asset.hash).second)
+						{
+							result.add_file(asset.partial_path(folder));
+						}
 					}
 				}
 
