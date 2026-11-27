@@ -151,9 +151,10 @@ LUI.MenuBuilder.registerPopupType( menu_name, function ( _, properties )
 		set_visible( menu, false )
 	end )
 	local function uncover()
-		menu.covered = false
-		if menu.state then
-			set_visible( menu, true )
+		if menu.covered then
+			-- Let the next update restore the panel and its Cancel button together.
+			menu.covered = false
+			menu.state = nil
 		end
 	end
 	menu:addEventHandler( "popup_inactive", uncover )
@@ -311,17 +312,18 @@ function S2xContentUpdate( state )
 		LUI.FlowManager.RequestAddMenu( nil, menu_name, true, Engine.GetFirstActiveController(), false )
 	end
 
-	if not popup or popup.closing then
+	local menu = popup
+	if not menu or menu.closing then
 		return false
 	end
 
-	if popup.state ~= state.state or popup.generation ~= state.generation then
-		popup.state, popup.generation = state.state, state.generation
-		update_panel( popup, state )
+	if menu.state ~= state.state or menu.generation ~= state.generation then
+		update_panel( menu, state )
+		menu.state, menu.generation = state.state, state.generation
 	end
 	if state.state == "downloading" then
-		update_progress( popup, state )
+		update_progress( menu, state )
 	end
 
-	return true
+	return popup == menu and not menu.closing and not menu.covered
 end

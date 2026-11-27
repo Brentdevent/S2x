@@ -26,6 +26,7 @@
 #include <utils/info_string.hpp>
 #include <utils/io.hpp>
 #include <utils/nt.hpp>
+#include <utils/progress_ui.hpp>
 #include <utils/string.hpp>
 #include <utils/thread.hpp>
 
@@ -81,6 +82,12 @@ namespace download
 			bool external{};
 		};
 
+		struct native_download_progress
+		{
+			std::shared_ptr<join_request> request;
+			utils::progress_ui dialog{false};
+		};
+
 		struct content_selection
 		{
 			std::string mod;
@@ -94,6 +101,7 @@ namespace download
 
 		// Only the main pipeline publishes session details to Lua.
 		std::shared_ptr<join_request> pending;
+		std::optional<native_download_progress> native_progress;
 		std::string status;
 		std::string details;
 		session_info session;
@@ -159,6 +167,26 @@ namespace download
 				pending->cancelled = true;
 				pending.reset();
 			}
+
+			native_progress.reset();
+		}
+
+		void cancel_join()
+		{
+			party_client::decline_party_follow();
+			party::cancel_pending_connection();
+			restore_selection();
+		}
+
+		bool check_native_cancellation()
+		{
+			if (native_progress && is_current(native_progress->request) && native_progress->dialog.is_cancelled())
+			{
+				cancel_join();
+				return true;
+			}
+
+			return false;
 		}
 
 		bool reject(const std::string& error)
@@ -173,7 +201,7 @@ namespace download
 		{
 			scheduler::once([request, error]
 			{
-				if (!is_current(request))
+				if (!is_current(request) || check_native_cancellation())
 				{
 					return;
 				}
@@ -467,10 +495,12 @@ namespace download
 
 		void activate(const std::shared_ptr<join_request>& request)
 		{
-			if (!is_current(request))
+			if (!is_current(request) || check_native_cancellation())
 			{
 				return;
 			}
+
+			native_progress.reset();
 
 			if (!game::virtual_lobby_loaded() || mods::is_changing())
 			{
@@ -1078,13 +1108,6 @@ namespace download
 			return FALSE;
 		}
 
-		void cancel_join()
-		{
-			party_client::decline_party_follow();
-			party::cancel_pending_connection();
-			restore_selection();
-		}
-
 		void show_native_confirmation(const std::shared_ptr<join_request>& request)
 		{
 			const auto generation = ui_generation;
@@ -1156,6 +1179,59 @@ namespace download
 					}
 				}, scheduler::main);
 			});
+		}
+
+		void update_native_menu(const bool menu_visible)
+		{
+			const auto needs_fallback = !menu_visible && pending && is_current(pending);
+			const auto needs_progress = status == "checking" || status == "installing" || status == "downloading"
+				|| status == "verifying";
+			if (!needs_fallback || !needs_progress)
+			{
+				// Honor a click made while Lua was opening its popup.
+				if (check_native_cancellation())
+				{
+					return;
+				}
+
+				native_progress.reset();
+
+				if (needs_fallback && status == "confirm")
+				{
+					show_native_confirmation(pending);
+				}
+
+				return;
+			}
+
+			try
+			{
+				if (!native_progress || native_progress->request != pending)
+				{
+					auto& progress = native_progress.emplace(pending).dialog;
+					progress.set_title("S2x - Session content");
+
+					if (!progress.show(false, GetActiveWindow()))
+					{
+						throw std::runtime_error("Could not open the download progress dialog.");
+					}
+				}
+
+				auto& progress = native_progress->dialog;
+				const auto file = pending->current_file.copy();
+				progress.set_line(1, status == "downloading" && !file.empty() ? "Downloading " + file : details);
+
+				if (pending->total)
+				{
+					progress.set_progress(pending->progress.load(), pending->total);
+				}
+			}
+			catch (const std::exception& error)
+			{
+				console::error("[Download] %s\n", error.what());
+				cancel_join();
+				set_status("error", error.what());
+			}
 		}
 
 		bool update_menu()
@@ -1600,13 +1676,8 @@ namespace download
 			});
 
 			ui_scripting::on_start(install_lua_api);
-			scheduler::loop([]
-			{
-				if (!update_menu() && status == "confirm" && pending && is_current(pending))
-				{
-					show_native_confirmation(pending);
-				}
-			}, scheduler::main, 200ms);
+			scheduler::loop(check_native_cancellation, scheduler::main);
+			scheduler::loop([] { update_native_menu(update_menu()); }, scheduler::main, 200ms);
 		}
 
 		void pre_destroy() override
