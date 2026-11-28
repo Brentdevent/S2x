@@ -38,6 +38,12 @@ namespace content
 	};
 
 	using file_index = std::map<std::filesystem::path, file_version>;
+	using mirror_paths = std::map<std::string, std::string>;
+
+	std::string encode_mirror_paths(const mirror_paths& paths);
+	mirror_paths parse_mirror_paths(const std::string& data);
+	std::string mirror_file_path(const mirror_paths& paths, const std::string& kind,
+		const std::string& name, const std::string& path);
 
 	struct manifest
 	{
@@ -56,5 +62,5 @@ namespace content
 
 	manifest make_manifest(const package_source& source, const std::string& title,
 		const std::vector<std::string>& modes, const file_index& previous, file_index& files,
-		const utils::download::progress_callback& current);
+		const utils::download::progress_callback& current, mirror_paths* paths = nullptr);
 }

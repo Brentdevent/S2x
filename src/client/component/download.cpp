@@ -3,6 +3,7 @@
 #include "game/ui_scripting/types.hpp"
 
 #include "console/console.hpp"
+#include "content_query.hpp"
 #include "content_server.hpp"
 #include "download.hpp"
 #include "fastfiles.hpp"
@@ -43,6 +44,7 @@ namespace download
 			std::string kind;
 			std::string name;
 			std::string hash;
+			std::string mirror_paths_hash;
 			content::package manifest;
 			std::string manifest_json;
 			std::vector<std::filesystem::path> local_roots;
@@ -64,6 +66,7 @@ namespace download
 			std::vector<std::filesystem::path> mounted_map_directories;
 			std::function<void()> reconnect;
 			std::optional<std::uint64_t> advertised_size;
+			bool external{};
 			bool plan_ready{};
 			bool needs_download{};
 			bool download_accepted{};
@@ -142,8 +145,7 @@ namespace download
 		{
 			const auto mod = info.get("content_mod");
 			const auto map = info.get("content_map");
-			const auto manual = info.get("content_version") == "1" || (!mod.empty() && !content::valid_name(mod))
-				|| (!map.empty() && !content::valid_name(map));
+			const auto manual = (!mod.empty() && !content::valid_name(mod)) || (!map.empty() && !content::valid_name(map));
 
 			return manual && info.get("content_mod_hash").empty() && info.get("content_map_hash").empty();
 		}
@@ -151,7 +153,7 @@ namespace download
 		bool matches_manual_content(const utils::info_string& info, const std::string& map_name)
 		{
 			const auto map = info.get("content_map");
-			return has_manual_requirements(info) && mods::is_loaded(info.get("content_mod")) && !mods::is_changing()
+			return mods::is_loaded(info.get("content_mod")) && !mods::is_changing()
 				&& (map.empty() || (!map_name.empty() && content::map_id_for_mode(map, info.get("mode")) == map_name
 					&& !content::is_stock_map_zone(map_name) && fastfiles::map_exists(map_name)));
 		}
@@ -333,6 +335,12 @@ namespace download
 				else if (!request.download_accepted)
 				{
 					return std::nullopt;
+				}
+				else if (request.external)
+				{
+					// The game server supplies the manifest for files hosted on an external site.
+					data = content_query::fetch(request.host, package.hash, request.cancelled);
+					utils::download::write_file(path, data);
 				}
 				else
 				{
@@ -631,6 +639,8 @@ namespace download
 					utils::download::write_file(storage.root / package.hash / "approved", package.manifest_json);
 				}
 
+				content::mirror_paths paths;
+				auto paths_hash = package.mirror_paths_hash;
 				const auto root = package_root(package);
 				for (const auto& file : package.manifest.files)
 				{
@@ -678,7 +688,21 @@ namespace download
 
 					check_disk_space(file.size - std::min(file.size, replaceable_size(partial)));
 					request->current_file.access([&](std::string& name) { name = path.filename().string(); });
-					utils::download::fetch(request->base_url + "/" + file.hash, path, file.size,
+
+					auto remote_path = file.hash;
+					if (request->external)
+					{
+						if (!paths_hash.empty())
+						{
+							paths = content::parse_mirror_paths(content_query::fetch(request->host, paths_hash, request->cancelled));
+							paths_hash.clear();
+						}
+
+						remote_path = content::mirror_file_path(paths, package.kind, package.name, file.path);
+						remote_path = utils::string::replace(std::move(remote_path), " ", "%20");
+					}
+
+					utils::download::fetch(request->base_url + "/" + remote_path, path, file.size,
 						file.hash, true, request->host.addr, [request, completed](const std::uint64_t progress)
 						{
 							request->progress = completed + progress;
@@ -1414,9 +1438,9 @@ namespace download
 			return restore_before_manual_join(attempt_id, info.get("session_id"), reconnect);
 		}
 
-		if (version != "1" && version != "2")
+		if (version != content::protocol_version)
 		{
-			return reject("This host requires a newer content download protocol. Update S2x to join.");
+			return reject("This host uses an unsupported content download protocol. Update S2x to join.");
 		}
 
 		if (checked_attempt == attempt_id && checked_session != info.get("session_id"))
@@ -1439,8 +1463,12 @@ namespace download
 				return reject("The host's content requirements changed. Please join again.");
 			}
 
-			// Legacy or manually named content can still use the existing manual join path.
-			if (has_manual_requirements(info) && restore_before_manual_join(attempt_id, info.get("session_id"), reconnect))
+			if (!has_manual_requirements(info))
+			{
+				return reject("The host could not prepare its content. Ask the host to check the S2x console.");
+			}
+
+			if (restore_before_manual_join(attempt_id, info.get("session_id"), reconnect))
 			{
 				return true;
 			}
@@ -1451,11 +1479,9 @@ namespace download
 				return false;
 			}
 
-			return reject(version == "2" ? "The host could not prepare its content. Ask the host to check the S2x console."
-				: "The host has not published the required content. Install and load it manually, or contact the host.");
+			return reject("Install and load the required content manually before joining this host.");
 		}
 
-		const auto automatic = version == "2";
 		auto request = std::make_shared<join_request>();
 
 		for (const std::string kind : { "mod", "map" })
@@ -1463,23 +1489,20 @@ namespace download
 			const auto key = "content_" + kind;
 			const auto& name = kind == "map" ? map : mod;
 			const auto hash = info.get(key + "_hash");
+			const auto paths_hash = info.get(key + "_paths");
 			if (info.get(key).empty() && hash.empty())
 			{
 				continue;
 			}
 
 			if (!content::valid_name(name) || (!hash.empty() && !content::valid_hash(hash))
+				|| (!paths_hash.empty() && !content::valid_hash(paths_hash))
 				|| (kind == "map" && name != map_name))
 			{
 				return reject("The host supplied invalid content requirements.");
 			}
 
-			request->packages.push_back({ kind, name, hash });
-		}
-
-		if (automatic && request->packages.empty())
-		{
-			return reject("The host supplied empty content requirements.");
+			request->packages.push_back({ kind, name, hash, paths_hash });
 		}
 
 		request->attempt_id = attempt_id;
@@ -1490,16 +1513,17 @@ namespace download
 
 		const std::string address = network::net_adr_to_string(host);
 		const auto external = info.get("sv_wwwBaseUrl");
-		if (info.get("content_download") != "0")
+		request->external = !external.empty();
+		if (!request->packages.empty() && info.get("content_download") != "0")
 		{
-			request->base_url = utils::download::resolve_base_url(external, automatic ? address : "");
-			if (automatic && request->base_url.empty())
+			request->base_url = utils::download::resolve_base_url(external, address);
+			if (request->base_url.empty())
 			{
 				return reject("The host supplied an invalid content download URL.");
 			}
 		}
 
-		session = { info.get("hostname"), request->base_url, map, mod, !external.empty() };
+		session = { info.get("hostname"), request->base_url, map, mod, request->external };
 		if (session.host.empty())
 		{
 			session.host = address;
@@ -1516,8 +1540,13 @@ namespace download
 
 		request->reconnect = reconnect;
 
-		if (automatic && info.get("content_pending") == "1")
+		if (info.get("content_pending") == "1")
 		{
+			if (request->packages.empty())
+			{
+				return reject("The host supplied empty content requirements.");
+			}
+
 			wait_for_host(request);
 			return true;
 		}
@@ -1607,8 +1636,8 @@ namespace download
 
 	bool use_active_content(const utils::info_string& info)
 	{
-		const auto version = info.get("content_version");
-		if ((version != "1" && version != "2") || !info.get("content_pending").empty() || mods::is_changing())
+		if (info.get("content_version") != content::protocol_version
+			|| !info.get("content_pending").empty() || mods::is_changing())
 		{
 			return false;
 		}
@@ -1617,7 +1646,8 @@ namespace download
 		const auto map_name = content::map_id_for_mode(info.get("mapname"), mode);
 		if (!info.get("content_error").empty())
 		{
-			return selected.mod_hash.empty() && selected.map_hash.empty() && matches_manual_content(info, map_name);
+			return selected.mod_hash.empty() && selected.map_hash.empty()
+				&& has_manual_requirements(info) && matches_manual_content(info, map_name);
 		}
 
 		const auto map = content::map_id_for_mode(info.get("content_map"), mode);
@@ -1633,8 +1663,7 @@ namespace download
 			}
 		}
 
-		if ((version == "2" && map.empty() && mod.empty()) || (!map.empty() && map != map_name)
-			|| !mods::is_loaded(mod) || info.get("content_mod_hash") != selected.mod_hash
+		if ((!map.empty() && map != map_name) || !mods::is_loaded(mod) || info.get("content_mod_hash") != selected.mod_hash
 			|| info.get("content_map_hash") != selected.map_hash)
 		{
 			return false;

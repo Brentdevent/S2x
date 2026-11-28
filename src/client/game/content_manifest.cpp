@@ -28,9 +28,9 @@ namespace content
 				&& MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, title.data(), static_cast<int>(title.size()), nullptr, 0) > 0;
 		}
 
-		bool valid_path(std::string_view path)
+		bool valid_path(std::string_view path, const std::size_t limit = 180)
 		{
-			if (path.empty() || path.size() > 180 || path.front() == '/' || path.back() == '/')
+			if (path.empty() || path.size() > limit || path.front() == '/' || path.back() == '/')
 			{
 				return false;
 			}
@@ -158,7 +158,31 @@ namespace content
 		bool is_shared_zone(const std::filesystem::path& directory)
 		{
 			// A usermap keeps localized files beside its base. Shared zone and install folders use language subfolders.
-			return directory.parent_path().filename() != "usermaps";
+			return _wcsicmp(directory.parent_path().filename().c_str(), L"usermaps") != 0;
+		}
+
+		std::string mod_mirror_path(const std::string& name, std::filesystem::path directory,
+			const std::filesystem::path& original)
+		{
+			if (!directory.has_filename())
+			{
+				directory = directory.parent_path();
+			}
+
+			std::string prefix;
+			if (_wcsicmp(directory.parent_path().filename().c_str(), L"mods") == 0)
+			{
+				directory = directory.parent_path().parent_path();
+			}
+			else
+			{
+				// A mounted cache can also be used as a mod source.
+				prefix = "mods/" + name + "/";
+			}
+
+			// open_original verified the complete path. Keep its spelling below the public root.
+			const std::filesystem::path relative{original.native().substr(directory.native().size())};
+			return prefix + utils::io::path_to_utf8(relative.relative_path());
 		}
 
 		[[noreturn]] void invalid_manifest()
@@ -166,15 +190,42 @@ namespace content
 			throw std::runtime_error("Invalid content manifest.");
 		}
 
-		std::string string_member(const rapidjson::Value& object, const char* key)
+		rapidjson::Document parse_json(const std::string& data)
 		{
-			const auto member = object.FindMember(key);
-			if (member == object.MemberEnd() || !member->value.IsString())
+			if (data.size() > max_manifest_size)
 			{
 				invalid_manifest();
 			}
 
-			return std::string{ member->value.GetString(), member->value.GetStringLength() };
+			rapidjson::Document document;
+			document.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag>(data.data(), data.size());
+			if (document.HasParseError())
+			{
+				invalid_manifest();
+			}
+
+			return document;
+		}
+
+		std::string string_value(const rapidjson::Value& value)
+		{
+			if (!value.IsString())
+			{
+				invalid_manifest();
+			}
+
+			return {value.GetString(), value.GetStringLength()};
+		}
+
+		std::string string_member(const rapidjson::Value& object, const char* key)
+		{
+			const auto member = object.FindMember(key);
+			if (member == object.MemberEnd())
+			{
+				invalid_manifest();
+			}
+
+			return string_value(member->value);
 		}
 	}
 
@@ -225,16 +276,55 @@ namespace content
 		});
 	}
 
-	package parse_manifest(const std::string& data)
+	std::string encode_mirror_paths(const mirror_paths& paths)
 	{
-		if (data.size() > max_manifest_size)
+		rapidjson::StringBuffer buffer;
+		rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+		writer.StartArray();
+
+		for (const auto& entry : paths)
 		{
-			invalid_manifest();
+			writer.String(entry.second);
 		}
 
-		rapidjson::Document document;
-		document.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag>(data.data(), data.size());
-		if (document.HasParseError() || !document.IsObject())
+		writer.EndArray();
+		return {buffer.GetString(), buffer.GetSize()};
+	}
+
+	mirror_paths parse_mirror_paths(const std::string& data)
+	{
+		const auto document = parse_json(data);
+		if (!document.IsArray() || document.Size() > max_files)
+		{
+			throw std::runtime_error("Invalid external download paths.");
+		}
+
+		mirror_paths paths;
+		for (const auto& value : document.GetArray())
+		{
+			auto original = string_value(value);
+			auto path = utils::string::to_lower(original);
+			if (!valid_path(path, 256) || !paths.emplace(std::move(path), std::move(original)).second)
+			{
+				throw std::runtime_error("Invalid external download paths.");
+			}
+		}
+
+		return paths;
+	}
+
+	std::string mirror_file_path(const mirror_paths& paths, const std::string& kind,
+		const std::string& name, const std::string& path)
+	{
+		const auto key = kind == "mod" ? "mods/" + name + "/" + path : path;
+		const auto entry = paths.find(key);
+		return entry == paths.end() ? key : entry->second;
+	}
+
+	package parse_manifest(const std::string& data)
+	{
+		const auto document = parse_json(data);
+		if (!document.IsObject())
 		{
 			invalid_manifest();
 		}
@@ -494,7 +584,7 @@ namespace content
 
 	manifest make_manifest(const package_source& source, const std::string& title,
 		const std::vector<std::string>& modes, const file_index& previous, file_index& files,
-		const utils::download::progress_callback& current)
+		const utils::download::progress_callback& current, mirror_paths* paths)
 	{
 		if (!valid_package(source.kind, source.name) || modes.empty() || source.directories.empty())
 		{
@@ -504,7 +594,7 @@ namespace content
 		std::map<std::string, file_version> entries;
 		std::uint64_t total{};
 
-		const auto add = [&](const std::filesystem::path& path, const std::string& name)
+		const auto add = [&](const std::filesystem::path& path, const std::string& name) -> const std::filesystem::path&
 		{
 			if (!current(0))
 			{
@@ -547,11 +637,17 @@ namespace content
 			{
 				throw std::runtime_error("Duplicate downloadable filename: " + name);
 			}
+
+			return entry->first;
 		};
 
 		if (source.kind == "map")
 		{
 			const auto prefix = "usermaps/" + source.name + "/";
+			const auto base_file = source.name + ".ff";
+			std::string mirror_directory;
+			mirror_paths filenames;
+
 			for (const auto& root : source.directories)
 			{
 				const auto directory = utils::io::extended_path(root);
@@ -572,7 +668,17 @@ namespace content
 					if (std::filesystem::is_regular_file(path))
 					{
 						// open_original checks for links along each selected file's path.
-						add(path, name);
+						const auto& original = add(path, name);
+						if (paths)
+						{
+							if (!is_shared_zone(directory) && (mirror_directory.empty() || filename == base_file))
+							{
+								const auto folder = original.parent_path();
+								mirror_directory = utils::io::path_to_utf8(folder.parent_path().filename() / folder.filename()) + "/";
+							}
+
+							filenames.emplace(name, utils::io::path_to_utf8(original.filename()));
+						}
 					}
 				};
 
@@ -604,6 +710,17 @@ namespace content
 					}
 				}
 			}
+
+			// All files for a usermap share its public folder, including loose and localized zones.
+			const auto& folder = mirror_directory.empty() ? prefix : mirror_directory;
+			for (const auto& [name, filename] : filenames)
+			{
+				auto location = folder + filename;
+				if (location != name)
+				{
+					paths->emplace(name, std::move(location));
+				}
+			}
 		}
 		else
 		{
@@ -624,7 +741,16 @@ namespace content
 				const auto name = utils::string::to_lower(utils::io::path_to_utf8(entry.path().lexically_relative(root)));
 				if (allowed_file("mod", source.name, name))
 				{
-					add(entry.path(), name);
+					const auto& original = add(entry.path(), name);
+					if (paths)
+					{
+						const auto key = "mods/" + source.name + "/" + name;
+						auto location = mod_mirror_path(source.name, root, original);
+						if (location != key)
+						{
+							paths->emplace(key, std::move(location));
+						}
+					}
 				}
 				else if (is_mod_asset(name))
 				{

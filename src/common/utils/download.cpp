@@ -499,7 +499,7 @@ namespace utils::download
 
 		bool valid_url(const std::string& url)
 		{
-			if (url.empty() || url.size() > 1024 || url.find_first_of("\\?#") != std::string::npos
+			if (url.empty() || url.size() > 2048 || url.find_first_of("\\?#") != std::string::npos
 				|| std::ranges::any_of(url, [](const unsigned char c) { return c <= ' ' || c == 0x7F; }))
 			{
 				return false;

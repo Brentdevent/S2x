@@ -3,6 +3,7 @@
 #include "content_server.hpp"
 
 #include "console/console.hpp"
+#include "content_query.hpp"
 #include "dedicated_party.hpp"
 #include "fastfiles.hpp"
 #include "headquarters.hpp"
@@ -107,10 +108,17 @@ namespace content_server
 			content::file_stamp stamp;
 		};
 
+		struct hosted_package
+		{
+			content::manifest manifest;
+			std::string mirror_paths;
+			std::string mirror_paths_hash;
+		};
+
 		struct catalog
 		{
 			std::vector<content::package_source> sources;
-			std::map<std::string, content::manifest> packages;
+			std::map<std::string, hosted_package> packages;
 			std::map<std::string, hosted_file> files;
 			std::uint64_t download_size{};
 		};
@@ -229,6 +237,11 @@ namespace content_server
 				}
 			}
 
+			if (!external_url || !external_url->empty())
+			{
+				next.bind = {};
+			}
+
 			if (!stopping && next != active)
 			{
 				if (next.bind != active.bind || next.mode != active.mode)
@@ -250,20 +263,28 @@ namespace content_server
 		}
 
 		// Call under the catalog lock. Only unchanged packages remain available during a rotation.
+		const hosted_package* published_package(const content::package_source& source)
+		{
+			if (is_published(source))
+			{
+				const auto entry = published->packages.find(source.kind);
+				if (entry != published->packages.end())
+				{
+					return &entry->second;
+				}
+			}
+
+			return nullptr;
+		}
+
 		const content::manifest* find_package(const std::string& hash, const bool json)
 		{
 			for (const auto& source : active.packages)
 			{
-				if (!is_published(source))
+				const auto* package = published_package(source);
+				if (package && (json ? package->manifest.hash == hash : package->manifest.file_hashes.contains(hash)))
 				{
-					continue;
-				}
-
-				const auto package = published->packages.find(source.kind);
-				if (package != published->packages.end() && (json ? package->second.hash == hash
-					: package->second.file_hashes.contains(hash)))
-				{
-					return &package->second;
+					return &package->manifest;
 				}
 			}
 
@@ -440,11 +461,19 @@ namespace content_server
 			for (const auto& source : next.packages)
 			{
 				const auto file_count = files.size();
-				auto manifest = make_manifest(source, next.mode, previous, files, current);
+				content::mirror_paths paths;
+				auto manifest = make_manifest(source, next.mode, previous, files, current, next.bind.port ? nullptr : &paths);
+
 				// The active mod already supplies a map if it owns every resolved file.
 				if (files.size() != file_count)
 				{
-					result->packages.emplace(source.kind, std::move(manifest));
+					auto& package = result->packages[source.kind];
+					package.manifest = std::move(manifest);
+					if (!paths.empty())
+					{
+						package.mirror_paths = content::encode_mirror_paths(paths);
+						package.mirror_paths_hash = utils::string::to_lower(utils::cryptography::sha256::compute(package.mirror_paths, true));
+					}
 				}
 
 				// Keep the mod's original when a usermap supplies the same bytes.
@@ -478,9 +507,13 @@ namespace content_server
 				std::string error;
 				std::string origin_error;
 
-				if (next.packages.empty())
+				if (!next.bind.port)
 				{
 					http.stop();
+				}
+
+				if (next.packages.empty())
+				{
 					previous.clear();
 				}
 				else
@@ -488,7 +521,10 @@ namespace content_server
 					try
 					{
 						result = build_catalog(next, previous, current);
-						origin_error = http.bind(next.bind);
+						if (next.bind.port)
+						{
+							origin_error = http.bind(next.bind);
+						}
 					}
 					catch (const std::exception& exception)
 					{
@@ -544,17 +580,18 @@ namespace content_server
 	}
 
 	content::manifest make_manifest(const content::package_source& source, const std::string& mode,
-		const content::file_index& previous, content::file_index& files, const utils::download::progress_callback& current)
+		const content::file_index& previous, content::file_index& files, const utils::download::progress_callback& current,
+		content::mirror_paths* paths)
 	{
 		if (source.kind != "mod" || source.directories.empty())
 		{
-			return content::make_manifest(source, source.name, { mode }, previous, files, current);
+			return content::make_manifest(source, source.name, { mode }, previous, files, current, paths);
 		}
 
 		const auto meta = utils::download::check_path(source.directories.front() / "meta.json");
 		if (!std::filesystem::is_regular_file(meta))
 		{
-			return content::make_manifest(source, source.name, { "mp", "zm" }, previous, files, current);
+			return content::make_manifest(source, source.name, { "mp", "zm" }, previous, files, current, paths);
 		}
 
 		content::file_stamp stamp;
@@ -581,7 +618,7 @@ namespace content_server
 			modes.emplace_back("zm");
 		}
 
-		return content::make_manifest(source, mod.name, modes, previous, files, current);
+		return content::make_manifest(source, mod.name, modes, previous, files, current, paths);
 	}
 
 	bool is_hosting_downloads()
@@ -593,7 +630,7 @@ namespace content_server
 	void append_info(utils::info_string& info, const std::string& map_name)
 	{
 		const auto required = get_packages(map_name);
-		info.set("content_version", "1");
+		info.set("content_version", content::protocol_version);
 		if (required.empty())
 		{
 			return;
@@ -619,9 +656,14 @@ namespace content_server
 			}
 			else if (ready)
 			{
-				const auto& manifest = published->packages.at(source.kind);
-				info.set(key + "_hash", manifest.hash);
-				size += manifest.download_size;
+				const auto& package = published->packages.at(source.kind);
+				info.set(key + "_hash", package.manifest.hash);
+				if (!package.mirror_paths_hash.empty())
+				{
+					info.set(key + "_paths", package.mirror_paths_hash);
+				}
+
+				size += package.manifest.download_size;
 			}
 			else
 			{
@@ -634,7 +676,6 @@ namespace content_server
 			return;
 		}
 
-		info.set("content_version", "2");
 		if (external_url && !external_url->empty())
 		{
 			info.set("sv_wwwBaseUrl", *external_url);
@@ -664,6 +705,29 @@ namespace content_server
 
 			if (game::environment::is_dedicated())
 			{
+				content_query::serve([](const std::string& hash) -> std::shared_ptr<const std::string>
+				{
+					std::lock_guard lock(mutex);
+					if (external_url && !external_url->empty())
+					{
+						for (const auto& source : active.packages)
+						{
+							const auto* package = published_package(source);
+							if (package && hash == package->manifest.hash)
+							{
+								return { published, &package->manifest.json };
+							}
+
+							if (package && hash == package->mirror_paths_hash)
+							{
+								return { published, &package->mirror_paths };
+							}
+						}
+					}
+
+					return {};
+				});
+
 				network::on("s2x_getContentUrl", [](const game::netadr_s& from, const std::string_view& challenge)
 				{
 					if (challenge.size() != 16 || !std::ranges::all_of(challenge, [](const unsigned char c)
@@ -678,6 +742,17 @@ namespace content_server
 					{
 						std::lock_guard lock(mutex);
 						url = external_url.value_or("");
+						utils::info_string paths;
+						for (const auto& source : active.packages)
+						{
+							const auto* package = published_package(source);
+							if (package && !package->mirror_paths_hash.empty())
+							{
+								paths.set(package->manifest.hash, package->mirror_paths_hash);
+							}
+						}
+
+						url += paths.build();
 					}
 
 					network::send(from, "s2x_contentUrl", std::string{challenge} + " " + url);

@@ -1466,7 +1466,7 @@ namespace party_client
 		lobby.map_name = get_hosted_map_id(info);
 		lobby.gametype = info.get("party_gametype");
 		lobby.max_players = max_players;
-		result.supports_downloads = !info.get("content_version").empty();
+		result.supports_downloads = info.get("content_version") == content::protocol_version;
 		if (!is_hq_join && !is_social_join)
 		{
 			result.content_revision = info.get("party_content_revision");

@@ -1296,6 +1296,8 @@ namespace party
 			if (body.size() > limit && !info.get("sv_wwwBaseUrl").empty())
 			{
 				info.set("sv_wwwBaseUrl", deferred_download_url);
+				info.remove("content_mod_paths");
+				info.remove("content_map_paths");
 				body = info.build();
 			}
 
@@ -2061,7 +2063,7 @@ namespace party
 
 				console::info("[party] validated server response from %s.\n", network::net_adr_to_string(from));
 
-				if (info.get("sv_wwwBaseUrl") == deferred_download_url)
+				if (info.get("sv_wwwBaseUrl") == deferred_download_url && info.get("content_version") == content::protocol_version)
 				{
 					// Keep the validated descriptor and the original query deadline while fetching the URL.
 					connect_state = connection;
@@ -2182,15 +2184,42 @@ namespace party
 				}
 
 				const auto separator = data.find(' ');
-				if (separator == std::string_view::npos || data.substr(0, separator) != connect_state.challenge
-					|| data.size() - separator - 1 > utils::download::max_base_url_size)
+				if (separator == std::string_view::npos || data.substr(0, separator) != connect_state.challenge)
+				{
+					return;
+				}
+
+				const auto location = data.substr(separator + 1);
+				const auto split = location.find('\\');
+				const auto base = location.substr(0, split);
+				if (base.size() > utils::download::max_base_url_size || data.size() > network::routing::max_payload_size)
+				{
+					return;
+				}
+
+				const auto suffix = split == std::string_view::npos ? std::string_view{} : location.substr(split + 1);
+				const auto fields = utils::string::split(std::string{suffix}, '\\');
+				if (location.ends_with('\\') || fields.size() > 4 || fields.size() % 2 != 0
+					|| !std::ranges::all_of(fields, content::valid_hash))
 				{
 					return;
 				}
 
 				auto info = std::move(*pending_download_info);
+				for (std::size_t i = 0; i < fields.size(); i += 2)
+				{
+					// A rotation can change the map between the offer and this reply.
+					for (const std::string key : { "content_mod", "content_map" })
+					{
+						if (info.get(key + "_hash") == fields[i])
+						{
+							info.set(key + "_paths", fields[i + 1]);
+						}
+					}
+				}
+
 				pending_download_info.reset();
-				const auto url = utils::download::resolve_base_url(std::string{data.substr(separator + 1)});
+				const auto url = utils::download::resolve_base_url(std::string{base});
 				info.set("sv_wwwBaseUrl", url);
 				if (url.empty())
 				{
