@@ -96,7 +96,8 @@ namespace download
 
 		struct native_download_progress
 		{
-			std::shared_ptr<join_request> request;
+			std::uint64_t attempt_id;
+			bool marquee;
 			utils::progress_ui dialog{false};
 		};
 
@@ -219,7 +220,8 @@ namespace download
 
 		bool check_native_cancellation()
 		{
-			if (native_progress && is_current(native_progress->request) && native_progress->dialog.is_cancelled())
+			if (native_progress && party::is_connection_attempt_current(native_progress->attempt_id)
+				&& native_progress->dialog.is_cancelled())
 			{
 				cancel_join();
 				return true;
@@ -1131,7 +1133,7 @@ namespace download
 
 			scheduler::once([request]
 			{
-				if (is_current(request))
+				if (is_current(request) && !check_native_cancellation())
 				{
 					pending.reset();
 					request->reconnect();
@@ -1332,17 +1334,20 @@ namespace download
 				});
 			}
 
-			const auto needs_fallback = !menu_visible && pending && is_current(pending);
-			const auto needs_progress = status == "checking" || status == "installing" || status == "downloading"
-				|| status == "verifying";
+			// The join remains cancellable while a new host query is in flight and pending is empty.
+			const auto preparing = status == "preparing" && party::is_connection_attempt_current(checked_attempt);
+			const auto needs_fallback = !menu_visible && (preparing || (pending && is_current(pending)));
+			const auto needs_progress = preparing || status == "checking" || status == "installing"
+				|| status == "downloading" || status == "verifying";
+
+			// Honor Cancel before closing the dialog or switching its progress mode.
+			if (check_native_cancellation())
+			{
+				return;
+			}
+
 			if (!needs_fallback || !needs_progress)
 			{
-				// Honor a click made while Lua was opening its popup.
-				if (check_native_cancellation())
-				{
-					return;
-				}
-
 				native_progress.reset();
 
 				if (needs_fallback && status == "confirm")
@@ -1355,24 +1360,28 @@ namespace download
 
 			try
 			{
-				if (!native_progress || native_progress->request != pending)
+				const auto attempt_id = preparing ? checked_attempt : pending->attempt_id;
+				const auto total = pending ? pending->total : 0;
+				const auto marquee = total == 0;
+
+				if (!native_progress || native_progress->attempt_id != attempt_id || native_progress->marquee != marquee)
 				{
-					auto& progress = native_progress.emplace(pending).dialog;
+					auto& progress = native_progress.emplace(attempt_id, marquee).dialog;
 					progress.set_title("S2x - Session content");
 
-					if (!progress.show(false, GetActiveWindow()))
+					if (!progress.show(marquee, GetActiveWindow()))
 					{
 						throw std::runtime_error("Could not open the download progress dialog.");
 					}
 				}
 
 				auto& progress = native_progress->dialog;
-				const auto file = pending->current_file.copy();
-				progress.set_line(1, status == "downloading" && !file.empty() ? "Downloading " + file : details);
+				const auto file = status == "downloading" ? pending->current_file.copy() : std::string{};
+				progress.set_line(1, file.empty() ? details : "Downloading " + file);
 
-				if (pending->total)
+				if (total)
 				{
-					progress.set_progress(pending->progress.load(), pending->total);
+					progress.set_progress(pending->progress.load(), total);
 				}
 			}
 			catch (const std::exception& error)
@@ -1476,6 +1485,11 @@ namespace download
 		if (game::environment::is_dedicated())
 		{
 			return false;
+		}
+
+		if (check_native_cancellation())
+		{
+			return true;
 		}
 
 		if (status == "rotation")
@@ -1802,6 +1816,11 @@ namespace download
 
 	void connection_failed(const std::string& reason)
 	{
+		if (check_native_cancellation())
+		{
+			return;
+		}
+
 		if (!reason.empty())
 		{
 			reject(reason);
