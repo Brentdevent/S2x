@@ -591,9 +591,18 @@ namespace download
 
 		void check_disk_space(const std::uint64_t bytes)
 		{
-			if (bytes && std::filesystem::space(caches.front().root).available < bytes + 64 * 1024 * 1024)
+			if (!bytes)
 			{
-				throw std::runtime_error("There is not enough free disk space for the required content.");
+				return;
+			}
+
+			constexpr std::uint64_t bytes_per_mib = 1024 * 1024;
+			const auto required = bytes + 64 * bytes_per_mib;
+			const auto available = std::filesystem::space(caches.front().root).available;
+			if (available < required)
+			{
+				throw std::runtime_error(std::format("Not enough disk space to install this content. {} MiB required, {} MiB free.",
+					(required + bytes_per_mib - 1) / bytes_per_mib, available / bytes_per_mib));
 			}
 		}
 
