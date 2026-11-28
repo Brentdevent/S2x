@@ -862,23 +862,23 @@ namespace party
 			);
 		}
 
-		void connect(const game::netadr_s& target, const std::uint64_t attempt_id)
+		bool connect(const game::netadr_s& target, const std::uint64_t attempt_id)
 		{
 			if (!is_connection_attempt_current(attempt_id))
 			{
-				return;
+				return false;
 			}
 
 			if (target.type <= game::NA_BAD)
 			{
 				console::error("Cannot connect to bad address.\n");
-				return;
+				return false;
 			}
 
 			if (!game::virtual_lobby_loaded())
 			{
 				console::error("Cannot connect: virtual lobby is not loaded.\n");
-				return;
+				return false;
 			}
 
 			// Replace the saved context with every new target, including direct connects.
@@ -937,6 +937,8 @@ namespace party
 					party_client::cancel_pending_connection();
 				}
 			}, scheduler::pipeline::main, 10s);
+
+			return true;
 		}
 
 		void connect(const game::netadr_s& target)
@@ -1957,9 +1959,9 @@ namespace party
 				}
 
 				const auto attempt_id = connection.attempt_id;
-				auto restore_on_failure = utils::finally([]
+				auto restore_on_failure = utils::finally([attempt_id]
 				{
-					if (!download::active())
+					if (is_connection_attempt_current(attempt_id) && !download::active())
 					{
 						download::connection_failed();
 					}
@@ -2101,9 +2103,15 @@ namespace party
 					// Never replay a session descriptor captured before a long download.
 					connect_state = connection;
 					party_client::resume_content_join(attempt_id);
-					connect(from, attempt_id);
+					if (!connect(from, attempt_id))
+					{
+						clear_pending_connect_query();
+						download::connection_failed();
+					}
 				}))
 				{
+					// Content handling can start a fresh query before returning.
+					restore_on_failure.cancel();
 					return;
 				}
 

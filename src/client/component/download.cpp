@@ -1414,7 +1414,8 @@ namespace download
 		const auto map_name = content::map_id_for_mode(info.get("mapname"), mode);
 		const auto map = content::map_id_for_mode(info.get("content_map"), mode);
 		const auto mod = info.get("content_mod");
-		if (content::is_stock_map_zone(map_name))
+		const auto stock_map = content::is_stock_map_zone(map_name);
+		if (stock_map)
 		{
 			if (map == map_name)
 			{
@@ -1663,10 +1664,28 @@ namespace download
 			}
 		}
 
-		if ((!map.empty() && map != map_name) || !mods::is_loaded(mod) || info.get("content_mod_hash") != selected.mod_hash
-			|| info.get("content_map_hash") != selected.map_hash)
+		const auto stock_map = content::is_stock_map_zone(map_name);
+		if ((!map.empty() && (map != map_name || stock_map)) || !mods::is_loaded(mod)
+			|| info.get("content_mod_hash") != selected.mod_hash)
 		{
 			return false;
+		}
+
+		if (info.get("content_map_hash") != selected.map_hash)
+		{
+			// The same lobby can release its standalone usermap before launching a stock map.
+			if (!stock_map || selected.session_id.empty() || selected.session_id != info.get("session_id")
+				|| !game::virtual_lobby_loaded() || !fastfiles::map_exists(map_name))
+			{
+				return false;
+			}
+
+			auto next = selected;
+			next.map = map_name;
+			next.map_hash.clear();
+			next.map_path.clear();
+			set_selection(std::move(next));
+			return true;
 		}
 
 		// A rotation can select another map supplied entirely by the already verified mod.
