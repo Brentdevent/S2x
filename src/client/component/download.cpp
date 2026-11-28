@@ -34,6 +34,7 @@
 #include <charconv>
 #include <condition_variable>
 #include <format>
+#include <tuple>
 
 namespace download
 {
@@ -70,10 +71,18 @@ namespace download
 			bool plan_ready{};
 			bool needs_download{};
 			bool download_accepted{};
+			bool map_changed{};
+			bool join_only{};
 			std::uint64_t total{};
 			std::atomic_bool cancelled{};
 			std::atomic_uint64_t progress{};
 			utils::concurrency::container<std::string> current_file;
+		};
+
+		struct offer_check
+		{
+			std::shared_ptr<join_request> request;
+			std::string error;
 		};
 
 		struct session_info
@@ -104,6 +113,7 @@ namespace download
 
 		// Only the main pipeline publishes session details to Lua.
 		std::shared_ptr<join_request> pending;
+		offer_check checking_offer;
 		std::optional<native_download_progress> native_progress;
 		std::shared_ptr<std::atomic_bool> native_error_cancelled;
 		bool error_needs_presentation{};
@@ -141,6 +151,18 @@ namespace download
 			return pending == request && !request->cancelled && party::is_connection_attempt_current(request->attempt_id);
 		}
 
+		bool same_offer(const join_request& previous, const join_request& current)
+		{
+			const auto package_key = [](const required_package& package)
+			{
+				return std::tie(package.kind, package.name, package.hash, package.mirror_paths_hash);
+			};
+
+			return previous.base_url == current.base_url && previous.external == current.external
+				&& previous.advertised_size == current.advertised_size
+				&& std::ranges::equal(previous.packages, current.packages, {}, package_key, package_key);
+		}
+
 		bool has_manual_requirements(const utils::info_string& info)
 		{
 			const auto mod = info.get("content_mod");
@@ -171,6 +193,11 @@ namespace download
 			error_needs_presentation = status == "error";
 		}
 
+		void show_content_prompt(const join_request& request)
+		{
+			set_status("confirm", request.map_changed ? "The server changed maps." : "");
+		}
+
 		void cancel_pending_request()
 		{
 			if (pending)
@@ -179,6 +206,7 @@ namespace download
 				pending.reset();
 			}
 
+			checking_offer = {};
 			native_progress.reset();
 		}
 
@@ -208,12 +236,27 @@ namespace download
 			return true;
 		}
 
-		void fail(const std::shared_ptr<join_request>& request, const std::string& error)
+		void recheck_offer(std::string error = {})
 		{
-			scheduler::once([request, error]
+			// Keep the player's offer until the fresh join query returns.
+			const auto request = std::exchange(pending, {});
+			checking_offer = {request, std::move(error)};
+			set_status("preparing", "Checking the server's current map...");
+			request->reconnect();
+		}
+
+		void fail(const std::shared_ptr<join_request>& request, const std::string& error, const bool check_offer = false)
+		{
+			scheduler::once([request, error, check_offer]
 			{
 				if (!is_current(request) || check_native_cancellation())
 				{
+					return;
+				}
+
+				if (check_offer && request->download_accepted)
+				{
+					recheck_offer(error);
 					return;
 				}
 
@@ -237,6 +280,12 @@ namespace download
 				try
 				{
 					task(request);
+				}
+				catch (const utils::download::unavailable& error)
+				{
+					// Built-in hosting stops listening when the next map needs no downloads.
+					const auto check_offer = !request->external || error.reason == utils::download::unavailable::cause::content;
+					fail(request, error.what(), check_offer);
 				}
 				catch (const std::exception& error)
 				{
@@ -881,7 +930,7 @@ namespace download
 							if (is_current(request))
 							{
 								request->needs_download = true;
-								set_status("confirm", "");
+								show_content_prompt(*request);
 							}
 						}, scheduler::main);
 						return;
@@ -1012,13 +1061,15 @@ namespace download
 					return;
 				}
 
-				if (request->download_accepted || (approved && !needs_download))
+				const auto installed = approved && !needs_download;
+				if (request->download_accepted || (installed && !request->map_changed))
 				{
 					begin_install(request);
 					return;
 				}
 
-				set_status("confirm", "");
+				request->join_only = installed;
+				show_content_prompt(*request);
 			}, scheduler::main);
 		}
 
@@ -1094,6 +1145,19 @@ namespace download
 			return !modded_ui && !mods::is_changing() && mods::get_loaded_mod().empty();
 		}
 
+		void accept_content(const std::shared_ptr<join_request>& request)
+		{
+			request->download_accepted = request->needs_download;
+			if (!request->plan_ready && !request->packages.empty())
+			{
+				set_status("checking", "Checking required content...");
+				queue_work(request, check_files);
+				return;
+			}
+
+			begin_install(request);
+		}
+
 		void accept_request(const double generation, const bool native_dialog)
 		{
 			if (!pending || !is_current(pending) || generation != static_cast<double>(ui_generation)
@@ -1103,15 +1167,8 @@ namespace download
 				return;
 			}
 
-			pending->download_accepted = pending->needs_download;
-			if (!pending->plan_ready && !pending->packages.empty())
-			{
-				set_status("checking", "Checking required content...");
-				queue_work(pending, check_files);
-				return;
-			}
-
-			begin_install(pending);
+			// The server can rotate while the player is deciding whether to unload their mod.
+			recheck_offer();
 		}
 
 		struct native_dialog
@@ -1179,7 +1236,23 @@ namespace download
 		void show_native_confirmation(const std::shared_ptr<join_request>& request)
 		{
 			const auto generation = ui_generation;
-			std::string text = request->packages.empty() ? "Unload the current mod to join?" : "This session requires";
+			const wchar_t* action = L"Load && Join";
+			std::string text = "This session requires";
+			if (request->packages.empty())
+			{
+				action = L"Unload && Join";
+				text = "Unload the current mod to join?";
+			}
+			else if (request->join_only)
+			{
+				action = L"Join";
+				text = "Join " + request->map + "?";
+			}
+			else if (request->map_changed)
+			{
+				text = "Required content for " + request->map;
+			}
+
 			for (const auto& package : request->packages)
 			{
 				text += "\n" + package.kind + ": " + package.name;
@@ -1188,6 +1261,7 @@ namespace download
 			text += "\nServer: " + std::string{network::net_adr_to_string(request->host)};
 			if (request->needs_download)
 			{
+				action = L"Download && Join";
 				if (session.external && !request->base_url.empty())
 				{
 					const auto end = request->base_url.find('/', request->base_url.find("://") + 3);
@@ -1205,19 +1279,17 @@ namespace download
 				{
 					text += "\nYou'll see the size before downloading the content.";
 				}
+			}
 
-				if (!details.empty())
-				{
-					text += "\n" + details;
-				}
+			if (!request->packages.empty() && !details.empty())
+			{
+				text += "\n" + details;
 			}
 
 			// The download worker owns the dialog so the game keeps pumping the lobby.
 			set_status("native_confirm", "");
-			queue_work(request, [generation, text = std::move(text)](const std::shared_ptr<join_request>& current)
+			queue_work(request, [generation, action, text = std::move(text)](const std::shared_ptr<join_request>& current)
 			{
-				const auto action = current->needs_download ? L"Download && Join"
-					: current->packages.empty() ? L"Unload && Join" : L"Load && Join";
 				const auto result = show_native_dialog({utils::string::convert(text), action, current->cancelled});
 				if (result == -1)
 				{
@@ -1342,6 +1414,7 @@ namespace download
 					state["map"] = session.map;
 					state["mod"] = session.mod;
 					state["needsDownload"] = pending && pending->needs_download;
+					state["joinOnly"] = pending && pending->join_only;
 					state["progress"] = bytes ? std::min(1.0, static_cast<double>(received) / bytes) : 0.0;
 					if (pending && pending->plan_ready)
 					{
@@ -1459,6 +1532,7 @@ namespace download
 
 		if (!info.get("content_error").empty())
 		{
+			checking_offer = {};
 			if (activated_attempt == attempt_id)
 			{
 				return reject("The host's content requirements changed. Please join again.");
@@ -1515,6 +1589,7 @@ namespace download
 		const std::string address = network::net_adr_to_string(host);
 		const auto external = info.get("sv_wwwBaseUrl");
 		request->external = !external.empty();
+
 		if (!request->packages.empty() && info.get("content_download") != "0")
 		{
 			request->base_url = utils::download::resolve_base_url(external, address);
@@ -1524,7 +1599,8 @@ namespace download
 			}
 		}
 
-		session = { info.get("hostname"), request->base_url, map, mod, request->external };
+		const auto custom_map = !map_name.empty() && !stock_map && !request->packages.empty();
+		session = { info.get("hostname"), request->base_url, custom_map ? map_name : "", mod, request->external };
 		if (session.host.empty())
 		{
 			session.host = address;
@@ -1554,6 +1630,7 @@ namespace download
 
 		if (status == "preparing")
 		{
+			prepare_deadline = {};
 			set_status("", "");
 		}
 
@@ -1566,7 +1643,30 @@ namespace download
 			}
 		}
 
-		if (activated_attempt == attempt_id && use_active_content(info))
+		const auto previous = std::exchange(checking_offer, {});
+		if (previous.request && previous.request->attempt_id == attempt_id)
+		{
+			request->map_changed = custom_map && previous.request->map != map_name;
+			if (same_offer(*previous.request, *request))
+			{
+				if (!previous.error.empty())
+				{
+					console::error("[Download] %s\n", previous.error.data());
+					return reject(previous.error);
+				}
+
+				if (!request->map_changed)
+				{
+					pending = previous.request;
+					pending->map = map_name;
+					pending->reconnect = reconnect;
+					accept_content(pending);
+					return true;
+				}
+			}
+		}
+
+		if (!request->map_changed && activated_attempt == attempt_id && use_active_content(info))
 		{
 			set_status("", "");
 			return false;
@@ -1705,6 +1805,14 @@ namespace download
 		if (!reason.empty())
 		{
 			reject(reason);
+			return;
+		}
+
+		if (checking_offer.request)
+		{
+			const auto previous = std::exchange(checking_offer, {});
+			reject(previous.error.empty() ? "Could not confirm the server's current map. Please try joining again."
+				: previous.error);
 			return;
 		}
 

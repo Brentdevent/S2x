@@ -243,9 +243,9 @@ local function update_panel( menu, state )
 	local amount, message = "", ""
 	local accept = "Download & Join"
 	if confirm then
+		message = has_content and state.message or ""
 		if state.needsDownload then
 			activity = "Download required content?"
-			message = state.message
 			if state.bytes then
 				amount = "Download size   " .. format_size( state.bytes )
 			elseif state.estimate then
@@ -253,6 +253,8 @@ local function update_panel( menu, state )
 			else
 				amount = "You'll see the size before downloading the content."
 			end
+		elseif state.joinOnly then
+			activity, amount, accept = "Join " .. map .. "?", "Already on this PC", "Join"
 		elseif has_content then
 			activity, amount, accept = "Load required content?", "Already on this PC", "Load & Join"
 		else

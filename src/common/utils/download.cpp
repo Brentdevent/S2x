@@ -374,16 +374,6 @@ namespace utils::download
 				return std::format("Could not reach the content server ({}).", curl_easy_strerror(result));
 			}
 
-			if (status == 404)
-			{
-				return "Required content is missing from the download server. Ask the host to check its files.";
-			}
-
-			if (status == 409)
-			{
-				return "The host's content changed during the download. Please join again.";
-			}
-
 			if (result == CURLE_OK || result == CURLE_HTTP_RETURNED_ERROR)
 			{
 				return std::format("The content server returned HTTP {}.", status);
@@ -435,10 +425,25 @@ namespace utils::download
 				result = CURLE_PARTIAL_FILE;
 			}
 
+			if (status == 404)
+			{
+				throw unavailable("Required content is missing from the download server. Ask the host to check its files.");
+			}
+
+			if (status == 409)
+			{
+				throw unavailable("The host's content changed during the download. Please join again.");
+			}
+
 			auto reason = response_error(result, status);
 			if (!can_retry(result, status))
 			{
 				throw std::runtime_error(reason);
+			}
+
+			if (retries == max_retries && result != CURLE_HTTP_RETURNED_ERROR)
+			{
+				throw unavailable(reason, unavailable::cause::connection);
 			}
 
 			curl_off_t retry_after{};
@@ -780,6 +785,10 @@ namespace utils::download
 				wait_for_retry(state, retry->delay);
 				wait_budget -= retry->delay;
 			}
+		}
+		catch (const unavailable& error)
+		{
+			throw unavailable(filename + ": " + error.what(), error.reason);
 		}
 		catch (const std::exception& error)
 		{

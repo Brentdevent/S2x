@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <stdexcept>
 #include <string>
 
 namespace utils::download
@@ -12,6 +13,22 @@ namespace utils::download
 
 	using progress_callback = std::function<bool(std::uint64_t)>;
 	using log_callback = std::function<void(const std::string&)>;
+
+	struct unavailable : std::runtime_error
+	{
+		enum class cause
+		{
+			content,
+			connection,
+		};
+
+		explicit unavailable(const std::string& message, const cause why = cause::content)
+			: std::runtime_error(message), reason(why)
+		{
+		}
+
+		cause reason;
+	};
 
 	std::string resolve_base_url(std::string url, const std::string& game_address = {});
 

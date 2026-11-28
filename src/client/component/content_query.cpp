@@ -6,6 +6,7 @@
 #include "network.hpp"
 
 #include <utils/cryptography.hpp>
+#include <utils/download.hpp>
 #include <utils/finally.hpp>
 #include <utils/string.hpp>
 
@@ -55,7 +56,7 @@ namespace content_query
 			const auto offset = index * page_size;
 			if (!size)
 			{
-				throw std::runtime_error("The game server no longer offers the required content. Try joining again.");
+				throw utils::download::unavailable("The game server no longer offers the required content. Try joining again.");
 			}
 
 			if (size > content::max_manifest_size || (!data.empty() && data.size() != size) || offset >= size
