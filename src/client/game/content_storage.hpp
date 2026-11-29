@@ -1,16 +1,34 @@
 #pragma once
 
+#include "content.hpp"
+
+#include <utils/download.hpp>
 #include <utils/nt.hpp>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 namespace content_storage
 {
+	class file_hash_cache
+	{
+	public:
+		static file_hash_cache load(const std::filesystem::path& folder);
+		bool matches(const std::filesystem::path& path, const content::file& expected,
+			const utils::download::progress_callback& progress);
+		void save(const std::filesystem::path& folder) const;
+
+	private:
+		bool private_folder_{};
+		std::set<std::string> stored_;
+		std::set<std::string> verified_;
+	};
+
 	struct cache
 	{
 		std::filesystem::path root;

@@ -1,18 +1,156 @@
 #include <std_include.hpp>
 #include "content_storage.hpp"
-#include "content.hpp"
+#include "content_manifest.hpp"
 #include "game.hpp"
 
 #include <utils/cryptography.hpp>
 #include <utils/download.hpp>
+#include <utils/finally.hpp>
 #include <utils/io.hpp>
 #include <utils/string.hpp>
+
+#include <Aclapi.h>
+#include <format>
+#include <io.h>
 
 namespace content_storage
 {
 	namespace
 	{
 		namespace fs = std::filesystem;
+
+		constexpr char hash_cache_name[] = "verified.hashes";
+
+		bool trusted_writer(PSID sid, PSID user)
+		{
+			// TrustedInstaller owns standard ancestors such as the system drive and Program Files.
+			static const auto installer = []
+			{
+				SID_IDENTIFIER_AUTHORITY authority = SECURITY_NT_AUTHORITY;
+				PSID result{};
+				AllocateAndInitializeSid(&authority, 6, SECURITY_SERVICE_ID_BASE_RID, SECURITY_TRUSTED_INSTALLER_RID1,
+					SECURITY_TRUSTED_INSTALLER_RID2, SECURITY_TRUSTED_INSTALLER_RID3, SECURITY_TRUSTED_INSTALLER_RID4,
+					SECURITY_TRUSTED_INSTALLER_RID5, 0, 0, &result);
+				return std::shared_ptr<void>(result, FreeSid);
+			}();
+
+			return sid && (EqualSid(sid, user) || IsWellKnownSid(sid, WinLocalSystemSid)
+				|| IsWellKnownSid(sid, WinBuiltinAdministratorsSid) || (installer && EqualSid(sid, installer.get())));
+		}
+
+		bool private_access(const HANDLE handle, PSID user, const DWORD writes)
+		{
+			PSID owner{};
+			PACL acl{};
+			PSECURITY_DESCRIPTOR security{};
+			if (GetSecurityInfo(handle, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+				&owner, nullptr, &acl, nullptr, &security) != ERROR_SUCCESS)
+			{
+				return false;
+			}
+
+			const auto cleanup = utils::finally([&] { LocalFree(security); });
+			if (!acl || !trusted_writer(owner, user))
+			{
+				return false;
+			}
+
+			for (DWORD i = 0; i < acl->AceCount; ++i)
+			{
+				void* entry{};
+				if (!GetAce(acl, i, &entry))
+				{
+					return false;
+				}
+
+				auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(entry);
+				if ((ace->Header.AceFlags & INHERIT_ONLY_ACE) || ace->Header.AceType == ACCESS_DENIED_ACE_TYPE)
+				{
+					continue;
+				}
+
+				if (ace->Header.AceType != ACCESS_ALLOWED_ACE_TYPE)
+				{
+					return false;
+				}
+
+				// OWNER RIGHTS refers to the owner checked above.
+				if ((ace->Mask & writes) && !IsWellKnownSid(&ace->SidStart, WinCreatorOwnerRightsSid)
+					&& !trusted_writer(&ace->SidStart, user))
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		bool is_private_ntfs_path(const fs::path& path, const HANDLE file = nullptr)
+		{
+			// Strip the extended path prefix so parent_path() stops at the drive root.
+			auto directory = fs::path(utils::io::extended_path(path).native().substr(4));
+			if (!directory.is_absolute())
+			{
+				return false;
+			}
+
+			alignas(TOKEN_USER) BYTE token[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE]{};
+			DWORD length{};
+			if (!GetTokenInformation(GetCurrentProcessToken(), TokenUser, token, sizeof(token), &length))
+			{
+				return false;
+			}
+
+			const auto user = reinterpret_cast<TOKEN_USER*>(token)->User.Sid;
+			constexpr DWORD replace = DELETE | WRITE_DAC | WRITE_OWNER | FILE_DELETE_CHILD | FILE_WRITE_ATTRIBUTES
+				| GENERIC_ALL | GENERIC_WRITE;
+			constexpr DWORD writes = replace | FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA;
+			if (file && !private_access(file, user, writes))
+			{
+				return false;
+			}
+
+			// Check ancestors too: a writable parent can replace a protected child. The drive root
+			// commonly allows creating unrelated directories, which cannot replace this existing path.
+			if (file)
+			{
+				directory = directory.parent_path();
+			}
+
+			const auto root_path = directory.root_path();
+			const auto drive = GetDriveTypeW(root_path.c_str());
+			if (drive != DRIVE_FIXED && drive != DRIVE_REMOVABLE)
+			{
+				return false;
+			}
+
+			for (;; directory = directory.parent_path())
+			{
+				const bool root = directory == root_path;
+				const auto handle = CreateFileW(utils::io::extended_path(directory).c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES,
+					FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+					FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+				if (handle == INVALID_HANDLE_VALUE)
+				{
+					return false;
+				}
+
+				const utils::nt::handle<> parent{handle};
+				if (!private_access(parent, user, root ? replace : writes))
+				{
+					return false;
+				}
+
+				if (root)
+				{
+					DWORD flags{};
+					wchar_t filesystem[32]{};
+					return GetVolumeInformationByHandleW(file ? file : handle, nullptr, 0, nullptr, nullptr,
+						&flags, filesystem, ARRAYSIZE(filesystem)) && (flags & FILE_PERSISTENT_ACLS)
+						&& std::wstring_view(filesystem) == L"NTFS";
+				}
+			}
+		}
 
 		struct inventory
 		{
@@ -163,6 +301,8 @@ namespace content_storage
 				const auto approval = folder / "approved";
 				result.add_file(folder / "manifest.json.part");
 				result.add_file(folder / "approved.part");
+				result.add_file(folder / hash_cache_name);
+				result.add_file(folder / "verified.hashes.part");
 				const auto first_file = result.files.size();
 				const auto files_root = folder / "files";
 
@@ -208,6 +348,117 @@ namespace content_storage
 			}
 
 			return result;
+		}
+	}
+
+	file_hash_cache file_hash_cache::load(const fs::path& folder)
+	{
+		file_hash_cache cache;
+		try
+		{
+			const auto path = utils::download::check_path(folder / hash_cache_name);
+			cache.private_folder_ = is_private_ntfs_path(path.parent_path());
+			if (!cache.private_folder_)
+			{
+				return cache;
+			}
+
+			content::file_stamp stamp;
+			const auto file = content::open_original(path, stamp);
+			const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file.get())));
+			if (stamp.size > content::max_manifest_size || !is_private_ntfs_path(path, handle))
+			{
+				return cache;
+			}
+
+			std::string data(static_cast<std::size_t>(stamp.size), '\0');
+			if (std::fread(data.data(), 1, data.size(), file.get()) != data.size())
+			{
+				return cache;
+			}
+
+			std::istringstream input(std::move(data));
+			for (std::string line; std::getline(input, line);)
+			{
+				cache.stored_.insert(std::move(line));
+			}
+		}
+		catch (const std::runtime_error&)
+		{
+			// The files can still be verified without the optional hash cache.
+		}
+
+		return cache;
+	}
+
+	bool file_hash_cache::matches(const fs::path& path, const content::file& expected,
+		const utils::download::progress_callback& progress)
+	{
+		if (progress && !progress(0))
+		{
+			throw std::runtime_error("Download cancelled.");
+		}
+
+		content::file_stamp stamp;
+		std::shared_ptr<std::FILE> file;
+		try
+		{
+			file = content::open_original(path, stamp);
+		}
+		catch (const std::runtime_error&)
+		{
+			return utils::download::matches(path, expected.size, expected.hash, progress);
+		}
+
+		if (stamp.size != expected.size)
+		{
+			return false;
+		}
+
+		// Reuse NTFS identity only when other accounts cannot change the file or its parents.
+		const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file.get())));
+		if (!private_folder_ || !stamp.id || !stamp.volume || !stamp.changed || !stamp.written
+			|| !is_private_ntfs_path(path, handle))
+		{
+			return utils::download::file_hash(file.get(), progress) == expected.hash;
+		}
+
+		// Compare the manifest hash and the identity of the same write-locked handle we would hash.
+		auto record = std::format("{} {} {} {} {} {}", expected.hash, stamp.volume, stamp.id,
+			stamp.size, stamp.changed, stamp.written);
+		if (!stored_.contains(record) && !verified_.contains(record)
+			&& utils::download::file_hash(file.get(), progress) != expected.hash)
+		{
+			return false;
+		}
+
+		verified_.insert(std::move(record));
+		return true;
+	}
+
+	void file_hash_cache::save(const fs::path& folder) const
+	{
+		if (verified_ == stored_)
+		{
+			return;
+		}
+
+		std::string data;
+		for (const auto& record : verified_)
+		{
+			data += record + '\n';
+		}
+
+		try
+		{
+			if (is_private_ntfs_path(utils::download::check_path(folder)))
+			{
+				utils::download::write_file(folder / hash_cache_name, data);
+			}
+		}
+		catch (const std::runtime_error&)
+		{
+			// A read-only cache or a full disk must not prevent joining with verified files.
 		}
 	}
 

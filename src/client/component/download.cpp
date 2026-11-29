@@ -51,6 +51,7 @@ namespace download
 			std::vector<std::filesystem::path> local_roots;
 			bool checked_local_manifest{};
 			std::size_t cache_index{};
+			content_storage::file_hash_cache hashes;
 			// Only missing cache entries are planned. An empty source means a network transfer.
 			std::unordered_map<std::string, std::filesystem::path> sources;
 		};
@@ -670,7 +671,7 @@ namespace download
 			const auto check_cancel = [request](std::uint64_t) { return !request->cancelled; };
 			std::uint64_t completed{};
 
-			for (const auto& package : request->packages)
+			for (auto& package : request->packages)
 			{
 				if (package.cache_index != 0)
 				{
@@ -708,7 +709,7 @@ namespace download
 
 					const auto path = file.path_in(root);
 					// Another client may have installed this file while the prompt was open.
-					if (utils::download::matches(path, file.size, file.hash, check_cancel))
+					if (package.hashes.matches(path, file, check_cancel))
 					{
 						if (source->second.empty())
 						{
@@ -771,7 +772,7 @@ namespace download
 				}
 			}, scheduler::main);
 
-			for (const auto& package : request->packages)
+			for (auto& package : request->packages)
 			{
 				const auto lock = content_storage::lock_package(caches[package.cache_index], package.hash, request->cancelled);
 				if (!lock)
@@ -787,15 +788,17 @@ namespace download
 						return;
 					}
 
-					// New files were verified before installation. Recheck files reused in place.
-					if (!package.sources.contains(file.path)
-						&& !utils::download::matches(file.path_in(root), file.size, file.hash, check_cancel))
+					if (!package.hashes.matches(file.path_in(root), file, check_cancel))
 					{
 						throw std::runtime_error("Locally installed content changed. Please try joining again.");
 					}
 				}
 
 				content::check_cached_directory(root, package.manifest.files);
+				if (package.cache_index == 0)
+				{
+					package.hashes.save(root.parent_path());
+				}
 			}
 
 			scheduler::once([request] { activate(request); }, scheduler::main);
@@ -860,9 +863,10 @@ namespace download
 
 					auto manifest = content::parse_manifest(data, package.kind, package.name, request.mode);
 					const auto root = folder / "files";
+					package.hashes = content_storage::file_hash_cache::load(folder);
 					if (!std::ranges::all_of(manifest.files, [&](const content::file& file)
 					{
-						return utils::download::matches(file.path_in(root), file.size, file.hash, progress);
+						return package.hashes.matches(file.path_in(root), file, progress);
 					}))
 					{
 						continue;
@@ -950,12 +954,13 @@ namespace download
 				const auto root = package_root(package);
 				const auto approval = read_approval(caches.front().root / package.hash);
 				approved = (approval == package.manifest_json || approval == package.hash) && approved;
+				package.hashes = content_storage::file_hash_cache::load(root.parent_path());
 
 				std::unordered_set<std::string> partials;
 				for (const auto& file : package.manifest.files)
 				{
 					const auto destination = file.path_in(root);
-					if (utils::download::matches(destination, file.size, file.hash, check_cancel))
+					if (package.hashes.matches(destination, file, check_cancel))
 					{
 						sources.try_emplace(file.hash, destination);
 						continue;
