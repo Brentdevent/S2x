@@ -30,6 +30,9 @@ namespace fastfiles
 		constexpr auto mod_zone_name = "mod";
 
 		constexpr auto techset_size = 0x3A0u;
+		constexpr auto weapon_complete_def_size = 0x1090u;
+		constexpr auto stock_weapon_pool_size = 826;
+		constexpr auto zombies_weapon_pool_size = 1024;
 
 		template <game::XAssetType Type, size_t ElementSize, size_t Size>
 		void reallocate_asset_pool()
@@ -43,6 +46,12 @@ namespace fastfiles
 		void reallocate_asset_pools()
 		{
 			reallocate_asset_pool<game::ASSET_TYPE_TECHSET, techset_size, 3584 * 2>();
+
+			// The asset database holds definitions even when they have no gameplay weapon ID.
+			if (game::environment::is_zombies() && game::mp::g_poolSize[game::ASSET_TYPE_WEAPON] == stock_weapon_pool_size)
+			{
+				reallocate_asset_pool<game::ASSET_TYPE_WEAPON, weapon_complete_def_size, zombies_weapon_pool_size>();
+			}
 		}
 
 		// makeshift database read (0xA0B00)
