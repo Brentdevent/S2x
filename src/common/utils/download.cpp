@@ -13,10 +13,8 @@
 #include <chrono>
 #include <cstring>
 #include <format>
-#include <fstream>
 #include <limits>
 #include <optional>
-#include <share.h>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -59,32 +57,25 @@ namespace utils::download
 			return result;
 		}
 
-		bool replace_read_only_file(const std::filesystem::path& source, const std::filesystem::path& destination)
+		bool rename_file(const HANDLE handle, const std::filesystem::path& destination, const bool read_only)
 		{
-			const auto handle = CreateFileW(source.c_str(), DELETE, 0, nullptr, OPEN_EXISTING,
-				FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-			if (handle == INVALID_HANDLE_VALUE)
-			{
-				return false;
-			}
-
-			const auto close = finally([&] { CloseHandle(handle); });
 			const auto bytes = destination.native().size() * sizeof(wchar_t);
 			std::vector<unsigned char> buffer(sizeof(FILE_RENAME_INFO) + bytes);
 			auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
 			// FILE_RENAME_IGNORE_READONLY_ATTRIBUTE is documented in the WDK, but omitted from WinBase.h.
 			constexpr DWORD ignore_read_only = 0x40;
-			info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | ignore_read_only;
+			info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | (read_only ? ignore_read_only : 0);
 			info->FileNameLength = static_cast<DWORD>(bytes);
 			std::memcpy(info->FileName, destination.c_str(), bytes);
-			return SetFileInformationByHandle(handle, FileRenameInfoEx, info, static_cast<DWORD>(buffer.size())) != FALSE;
+			return SetFileInformationByHandle(handle, read_only ? FileRenameInfoEx : FileRenameInfo,
+				info, static_cast<DWORD>(buffer.size())) != FALSE;
 		}
 
 		struct cache_file
 		{
 			const std::filesystem::path path;
 			std::filesystem::path temporary;
-			std::fstream stream;
+			nt::handle<> handle;
 			std::uint64_t offset{};
 			bool keep_partial{};
 
@@ -104,8 +95,8 @@ namespace utils::download
 					std::filesystem::remove(temporary);
 				}
 
-				stream.open(temporary, std::ios::binary | std::ios::out | std::ios::trunc, _SH_DENYWR);
-				if (!stream)
+				handle = open(CREATE_NEW);
+				if (!handle)
 				{
 					throw std::runtime_error("Could not write to the content cache. Check free space and folder permissions.");
 				}
@@ -115,40 +106,50 @@ namespace utils::download
 			{
 				if (!temporary.empty() && !keep_partial)
 				{
-					if (stream.is_open())
-					{
-						stream.close();
-					}
-
-					std::error_code error;
-					std::filesystem::remove(temporary, error);
+					FILE_DISPOSITION_INFO discard{TRUE};
+					SetFileInformationByHandle(handle, FileDispositionInfo, &discard, sizeof(discard));
 				}
+			}
+
+			nt::handle<> open(const DWORD disposition) const
+			{
+				const auto file = CreateFileW(temporary.c_str(), GENERIC_READ | GENERIC_WRITE | DELETE, FILE_SHARE_READ,
+					nullptr, disposition, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+				return file == INVALID_HANDLE_VALUE ? nullptr : file;
 			}
 
 			bool open_partial(const std::uint64_t max_size)
 			{
-				stream.open(temporary, std::ios::binary | std::ios::in | std::ios::out, _SH_DENYWR);
-				if (!stream)
+				auto partial = open(OPEN_EXISTING);
+				BY_HANDLE_FILE_INFORMATION info{};
+				if (!partial || !GetFileInformationByHandle(partial, &info) || info.nNumberOfLinks != 1
+					|| (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)))
 				{
 					return false;
 				}
 
-				const auto size = std::filesystem::file_size(temporary);
-				if (!size || size > max_size || std::filesystem::hard_link_count(temporary) != 1)
+				const auto size = static_cast<std::uint64_t>(info.nFileSizeHigh) << 32 | info.nFileSizeLow;
+				if (!size || size > max_size)
 				{
-					stream.close();
 					return false;
 				}
 
 				offset = size;
+				handle = std::move(partial);
 				keep_partial = true;
 				return true;
 			}
 
+			bool write(const char* data, const size_t bytes) const
+			{
+				DWORD written{};
+				return bytes <= MAXDWORD && WriteFile(handle, data, static_cast<DWORD>(bytes), &written, nullptr)
+					&& written == bytes;
+			}
+
 			void commit()
 			{
-				stream.close();
-				if (!stream)
+				if (!FlushFileBuffers(handle))
 				{
 					throw std::runtime_error("Could not finish writing to the content cache.");
 				}
@@ -160,7 +161,7 @@ namespace utils::download
 				const auto read_only = attributes != INVALID_FILE_ATTRIBUTES
 					&& (attributes & FILE_ATTRIBUTE_READONLY)
 					&& !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
-				if (read_only && replace_read_only_file(temporary, path))
+				if (read_only && rename_file(handle, path, true))
 				{
 					temporary.clear();
 					return;
@@ -173,7 +174,7 @@ namespace utils::download
 					throw std::runtime_error("Could not replace a read-only file in the content cache.");
 				}
 
-				if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+				if (!rename_file(handle, path, false))
 				{
 					if (read_only)
 					{
@@ -184,6 +185,18 @@ namespace utils::download
 				}
 
 				temporary.clear();
+			}
+
+			nt::handle<> pin_exfat_file()
+			{
+				wchar_t filesystem[32]{};
+				if (GetVolumeInformationByHandleW(handle, nullptr, 0, nullptr, nullptr, nullptr, filesystem, ARRAYSIZE(filesystem))
+					&& std::wstring_view(filesystem) == L"exFAT")
+				{
+					return std::move(handle);
+				}
+
+				return {};
 			}
 		};
 
@@ -207,8 +220,9 @@ namespace utils::download
 					for (auto left = file.offset; left;)
 					{
 						check_cancelled();
-						const auto bytes = static_cast<size_t>(std::min<std::uint64_t>(left, buffer.size()));
-						if (!file.stream.read(buffer.data(), bytes) || !hash_bytes(buffer.data(), bytes))
+						const auto bytes = static_cast<DWORD>(std::min<std::uint64_t>(left, buffer.size()));
+						DWORD read{};
+						if (!ReadFile(file.handle, buffer.data(), bytes, &read, nullptr) || read != bytes || !hash_bytes(buffer.data(), bytes))
 						{
 							file.keep_partial = false;
 							throw std::runtime_error("Could not read the partial download.");
@@ -216,8 +230,6 @@ namespace utils::download
 
 						left -= bytes;
 					}
-
-					file.stream.seekp(static_cast<std::streamoff>(file.offset));
 				}
 			}
 
@@ -234,8 +246,7 @@ namespace utils::download
 					return false;
 				}
 
-				file.stream.write(data, static_cast<std::streamsize>(bytes));
-				if (!file.stream || !hash_bytes(data, bytes))
+				if (!file.write(data, bytes) || !hash_bytes(data, bytes))
 				{
 					return false;
 				}
@@ -581,6 +592,24 @@ namespace utils::download
 		return absolute;
 	}
 
+	std::filesystem::path check_open_path(const HANDLE handle, const std::filesystem::path& path)
+	{
+		std::wstring name(GetFinalPathNameByHandleW(handle, nullptr, 0, 0), L'\0');
+		const auto length = GetFinalPathNameByHandleW(handle, name.data(), static_cast<DWORD>(name.size()), 0);
+		if (!length || length >= name.size())
+		{
+			throw std::runtime_error("Could not resolve the original content path.");
+		}
+
+		name.resize(length);
+		if (_wcsicmp(name.c_str(), path.c_str()) != 0)
+		{
+			throw std::runtime_error("The original content path contains a link or junction.");
+		}
+
+		return name;
+	}
+
 	std::string file_hash(std::FILE* file, const progress_callback& progress)
 	{
 		hash_state state{};
@@ -632,39 +661,47 @@ namespace utils::download
 	void write_file(const std::filesystem::path& destination, const std::string& data)
 	{
 		cache_file file(destination);
-		file.stream.write(data.data(), static_cast<std::streamsize>(data.size()));
+		if (!file.write(data.data(), data.size()))
+		{
+			throw std::runtime_error("Could not write to the content cache.");
+		}
+
 		file.commit();
 	}
 
-	void copy_file(const std::filesystem::path& source, const std::filesystem::path& destination,
+	nt::handle<> copy_file(const std::filesystem::path& source, const std::filesystem::path& destination,
 		const std::uint64_t size, const std::string& hash, const progress_callback& progress)
 	{
-		std::ifstream input(check_path(source), std::ios::binary);
-		if (!input)
+		const auto input = CreateFileW(check_path(source).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+			nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+		if (input == INVALID_HANDLE_VALUE)
 		{
 			throw std::runtime_error("Could not open the locally installed content.");
 		}
 
+		const nt::handle<> original{input};
 		transfer state(destination, size, progress);
 		std::array<char, 64 * 1024> buffer;
+		DWORD read{};
 		do
 		{
 			state.check_cancelled();
-			input.read(buffer.data(), buffer.size());
-			if (input.bad() || (input.fail() && !input.eof())
-				|| !state.write(buffer.data(), static_cast<size_t>(input.gcount())))
+			if (!ReadFile(original, buffer.data(), static_cast<DWORD>(buffer.size()), &read, nullptr)
+				|| !state.write(buffer.data(), read))
 			{
 				throw std::runtime_error("Could not copy the locally installed content.");
 			}
-		} while (!input.eof());
+		} while (read);
 
 		if (!state.finish(hash, true))
 		{
 			throw std::runtime_error(verification_error);
 		}
+
+		return state.file.pin_exfat_file();
 	}
 
-	void fetch(const std::string& url, const std::filesystem::path& destination, const std::uint64_t size,
+	nt::handle<> fetch(const std::string& url, const std::filesystem::path& destination, const std::uint64_t size,
 		const std::string& hash, const bool exact_size, const std::uint32_t allowed_private_ip,
 		const progress_callback& progress, const std::filesystem::path& partial, const log_callback& log)
 	{
@@ -758,7 +795,7 @@ namespace utils::download
 					if (state.finish(hash, exact_size))
 					{
 						report(std::format("Verified and installed {} bytes.", state.received));
-						return;
+						return exact_size ? state.file.pin_exfat_file() : nt::handle<>{};
 					}
 
 					if (!offset)

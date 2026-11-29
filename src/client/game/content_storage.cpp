@@ -479,34 +479,58 @@ namespace content_storage
 		return stores;
 	}
 
-	utils::nt::handle<> lock_package(const cache& storage, const std::string& hash, const std::atomic_bool& cancelled)
+	std::vector<utils::nt::handle<>> lock_packages(const std::vector<package_key>& packages, const std::atomic_bool& cancelled)
 	{
-		// A byte in the existing cache lock represents a hash prefix. A collision just makes
-		// two unrelated packages wait. Closing this handle releases only this writer's lock.
-		const auto offset = std::stoul(hash.substr(0, 8), nullptr, 16);
-		const auto handle = ReOpenFile(storage.lock, GENERIC_READ, FILE_SHARE_READ, 0);
-		if (handle == INVALID_HANDLE_VALUE)
+		// A hash prefix selects one lock byte per cache. A mod and a map may select the same byte.
+		std::map<std::pair<DWORD, fs::path>, const cache*> targets;
+		for (const auto& [storage, hash] : packages)
 		{
-			throw std::runtime_error("Could not open the download lock.");
+			const auto offset = std::stoul(std::string(hash.substr(0, 8)), nullptr, 16);
+			targets.try_emplace({offset, storage->root}, storage);
 		}
 
-		utils::nt::handle<> file{handle};
+		std::vector<utils::nt::handle<>> locks;
 		while (!cancelled)
 		{
-			if (LockFile(file, offset, 0, 1, 0))
+			for (const auto& [key, storage] : targets)
 			{
-				return file;
+				const auto handle = ReOpenFile(storage->lock, GENERIC_READ, FILE_SHARE_READ, 0);
+				if (handle == INVALID_HANDLE_VALUE)
+				{
+					throw std::runtime_error("Could not open the download lock.");
+				}
+
+				utils::nt::handle<> file{handle};
+				if (!LockFile(file, key.first, 0, 1, 0))
+				{
+					if (GetLastError() != ERROR_LOCK_VIOLATION)
+					{
+						throw std::runtime_error("Could not lock the downloaded package.");
+					}
+
+					break;
+				}
+
+				locks.push_back(std::move(file));
 			}
 
-			if (GetLastError() != ERROR_LOCK_VIOLATION)
+			if (locks.size() == targets.size())
 			{
-				throw std::runtime_error("Could not lock the downloaded package.");
+				return locks;
 			}
 
+			// Never wait for another installer while holding part of the requested set.
+			locks.clear();
 			std::this_thread::sleep_for(50ms);
 		}
 
 		return {};
+	}
+
+	utils::nt::handle<> lock_package(const cache& storage, const std::string& hash, const std::atomic_bool& cancelled)
+	{
+		auto locks = lock_packages({{&storage, hash}}, cancelled);
+		return locks.empty() ? utils::nt::handle<>{} : std::move(locks.front());
 	}
 
 	bool read_manifest(const fs::path& path, const std::string& hash, std::string& data)

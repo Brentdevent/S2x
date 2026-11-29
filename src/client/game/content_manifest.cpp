@@ -484,19 +484,7 @@ namespace content
 		}
 
 		// Check the opened handle too, in case a parent was replaced between checking and opening.
-		std::wstring final_path(GetFinalPathNameByHandleW(handle, nullptr, 0, 0), L'\0');
-		const auto length = GetFinalPathNameByHandleW(handle, final_path.data(), static_cast<DWORD>(final_path.size()), 0);
-		if (!length || length >= final_path.size())
-		{
-			throw std::runtime_error("Could not resolve the original content path.");
-		}
-
-		final_path.resize(length);
-		if (_wcsicmp(final_path.c_str(), path.c_str()) != 0)
-		{
-			throw std::runtime_error("The original content path contains a link or junction.");
-		}
-
+		auto final_path = utils::download::check_open_path(handle, path);
 		if (resolved)
 		{
 			*resolved = std::move(final_path);

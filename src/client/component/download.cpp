@@ -669,6 +669,21 @@ namespace download
 		void install_files(const std::shared_ptr<join_request>& request)
 		{
 			const auto check_cancel = [request](std::uint64_t) { return !request->cancelled; };
+			std::vector<content_storage::package_key> keys;
+
+			for (const auto& package : request->packages)
+			{
+				keys.emplace_back(&caches[package.cache_index], package.hash);
+			}
+
+			// Keep other installers out until all verified files are ready for the game to open.
+			const auto locks = content_storage::lock_packages(keys, request->cancelled);
+			if (locks.empty())
+			{
+				return;
+			}
+
+			std::unordered_map<std::filesystem::path, utils::nt::handle<>> installed;
 			std::uint64_t completed{};
 
 			for (auto& package : request->packages)
@@ -679,11 +694,6 @@ namespace download
 				}
 
 				const auto& storage = caches.front();
-				const auto lock = content_storage::lock_package(storage, package.hash, request->cancelled);
-				if (!lock)
-				{
-					return;
-				}
 
 				// Keep the approved file list before writing any payload, including partial transfers.
 				if (read_approval(storage.root / package.hash) != package.manifest_json)
@@ -729,7 +739,11 @@ namespace download
 						}
 
 						check_disk_space(file.size);
-						utils::download::copy_file(source->second, path, file.size, file.hash, check_cancel);
+						if (auto handle = utils::download::copy_file(source->second, path, file.size, file.hash, check_cancel))
+						{
+							installed.emplace(path, std::move(handle));
+						}
+
 						continue;
 					}
 
@@ -754,12 +768,18 @@ namespace download
 						remote_path = utils::string::replace(std::move(remote_path), " ", "%20");
 					}
 
-					utils::download::fetch(request->base_url + "/" + remote_path, path, file.size,
+					auto handle = utils::download::fetch(request->base_url + "/" + remote_path, path, file.size,
 						file.hash, true, request->host.addr, [request, completed](const std::uint64_t progress)
 						{
 							request->progress = completed + progress;
 							return !request->cancelled;
 						}, partial, log_download);
+
+					if (handle)
+					{
+						installed.emplace(path, std::move(handle));
+					}
+
 					completed += file.size;
 				}
 			}
@@ -774,12 +794,6 @@ namespace download
 
 			for (auto& package : request->packages)
 			{
-				const auto lock = content_storage::lock_package(caches[package.cache_index], package.hash, request->cancelled);
-				if (!lock)
-				{
-					return;
-				}
-
 				const auto root = package_root(package);
 				for (const auto& file : package.manifest.files)
 				{
@@ -788,7 +802,12 @@ namespace download
 						return;
 					}
 
-					if (!package.hashes.matches(file.path_in(root), file, check_cancel))
+					const auto path = file.path_in(root);
+					if (const auto fresh = installed.find(path); fresh != installed.end())
+					{
+						utils::download::check_open_path(fresh->second, utils::download::check_path(path));
+					}
+					else if (!package.hashes.matches(path, file, check_cancel))
 					{
 						throw std::runtime_error("Locally installed content changed. Please try joining again.");
 					}
@@ -801,6 +820,7 @@ namespace download
 				}
 			}
 
+			installed.clear();
 			scheduler::once([request] { activate(request); }, scheduler::main);
 		}
 
