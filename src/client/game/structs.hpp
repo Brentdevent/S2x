@@ -456,7 +456,9 @@ namespace game
 		std::uint8_t state;
 		char __pad0[0x10 - sizeof(std::uint8_t)];
 		char name[36];
-		char __pad1[0x5048 - 0x10 - 36];
+		char __pad1[0x88 - 0x10 - 36];
+		std::int16_t unrankedTeamSkill;
+		char __padSkill[0x5048 - 0x88 - sizeof(std::int16_t)];
 		std::uint64_t xuid;
 		char __pad2[0x81C0 - 0x5048 - sizeof(std::uint64_t)];
 	};
@@ -464,6 +466,25 @@ namespace game
 	static_assert(offsetof(PartyMember, name) == 0x10);
 	static_assert(offsetof(PartyMember, xuid) == 0x5048);
 	static_assert(sizeof(PartyMember) == 0x81C0);
+	static_assert(offsetof(PartyMember, unrankedTeamSkill) == 0x88);
+
+	struct PartyTeamGroup
+	{
+		std::uint8_t members[48];
+		int memberCount;
+		int skill;
+		int team;
+	};
+	static_assert(offsetof(PartyTeamGroup, memberCount) == 48);
+	static_assert(offsetof(PartyTeamGroup, skill) == 52);
+	static_assert(offsetof(PartyTeamGroup, team) == 56);
+	static_assert(sizeof(PartyTeamGroup) == 60);
+
+	struct PartyTeamGroups
+	{
+		PartyTeamGroup groups[48];
+		std::uint32_t count;
+	};
 
 	struct PartyActiveClient
 	{
@@ -480,7 +501,8 @@ namespace game
 		PartySettings settings;
 		char __pad1[0x3F8 - 0x250 - sizeof(PartySettings)];
 		PartyMember members[48];
-		char __pad2[0x1863BC - 0x3F8 - sizeof(PartyMember) * 48];
+		PartyTeamGroups teamGroups;
+		char __pad2[0x1863BC - 0x1857F8 - sizeof(PartyTeamGroups)];
 		std::uint8_t hostIndex;
 		char __padHostIndex[0x186400 - 0x1863BC - sizeof(std::uint8_t)];
 		PartyActiveClient activeClient;
@@ -494,6 +516,8 @@ namespace game
 	static_assert(offsetof(PartyData, session) == 0x0);
 	static_assert(offsetof(PartyData, settings) == 0x250);
 	static_assert(offsetof(PartyData, members) == 0x3F8);
+	static_assert(offsetof(PartyData, teamGroups) == 0x1857F8);
+	static_assert(offsetof(PartyData, teamGroups) + offsetof(PartyTeamGroups, count) == 0x186338);
 	static_assert(offsetof(PartyData, hostIndex) == 0x1863BC);
 	static_assert(offsetof(PartyData, activeClient) == 0x186400);
 	static_assert(offsetof(PartyData, launchDeadline) == 0x186430);

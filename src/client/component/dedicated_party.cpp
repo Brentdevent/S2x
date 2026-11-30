@@ -1,4 +1,5 @@
 #include <std_include.hpp>
+#include <span>
 #include "loader/component_loader.hpp"
 
 #include "dedicated_party.hpp"
@@ -15,6 +16,7 @@
 #include "game/dvars.hpp"
 #include "game/game.hpp"
 
+#include <utils/finally.hpp>
 #include <utils/flags.hpp>
 #include <utils/hook.hpp>
 #include <utils/nt.hpp>
@@ -56,6 +58,7 @@ namespace dedicated_party
 			game::PartyData* game_lobby{};
 			std::chrono::steady_clock::time_point stage_started{};
 			std::chrono::steady_clock::time_point last_launch_request{};
+			bool reported_prematch_wait{};
 		};
 
 		dedicated_party_state_t dedicated_party_state{};
@@ -65,11 +68,13 @@ namespace dedicated_party
 		game::dvar_t* sv_maprotation{};
 		game::dvar_t* sv_maprotation_current{};
 		bool map_rotate_requested{};
+		thread_local std::optional<game::PartyTeamGroups>* prematch_team_backup{};
 
 		void set_stage(const dedicated_party_stage stage)
 		{
 			dedicated_party_state.stage = stage;
 			dedicated_party_state.stage_started = std::chrono::steady_clock::now();
+			dedicated_party_state.reported_prematch_wait = false;
 			if (stage == dedicated_party_stage::waiting_for_countdown)
 			{
 				dedicated_party_state.last_launch_request = {};
@@ -146,6 +151,64 @@ namespace dedicated_party
 			}
 
 			return utils::hook::invoke<bool>(0x481980_g, party_data, member_index);
+		}
+
+		int balance_match_teams_stub(game::PartyData* party_data, const int players, const int max_team_diff,
+			const int seed)
+		{
+			const auto balance = [&]
+			{
+				return utils::hook::invoke<int>(0x72FCF0_g, party_data, players, max_team_diff, seed);
+			};
+			const auto result = balance();
+			auto& teams = party_data->teamGroups;
+			if (result || !prematch_team_backup || party_data != dedicated_party_state.game_lobby
+				|| !std::ranges::any_of(std::span(teams.groups).first(teams.count), [](const auto& group)
+				{
+					return group.memberCount > 1;
+				}))
+			{
+				return result;
+			}
+
+			// An entire friend party can be the only group in the lobby. If stock balancing
+			// cannot keep the groups together, let it assign teams to individual players.
+			const auto& original = prematch_team_backup->emplace(teams);
+			teams = {};
+			for (const auto& group : std::span(original.groups).first(original.count))
+			{
+				for (const auto member : std::span(group.members).first(group.memberCount))
+				{
+					auto& solo = teams.groups[teams.count++];
+					solo.members[0] = member;
+					solo.memberCount = 1;
+					solo.skill = party_data->members[member].unrankedTeamSkill;
+				}
+			}
+
+			const auto assigned = balance();
+			if (assigned)
+			{
+				console::info("Dedicated party: assigned teams individually to start %s.\n",
+					dedicated_party_state.current_match.map_name.data());
+			}
+			return assigned;
+		}
+
+		void prepare_match_teams(game::PartyData* party_data)
+		{
+			std::optional<game::PartyTeamGroups> backup;
+			prematch_team_backup = &backup;
+			const auto restore = utils::finally([&]
+			{
+				prematch_team_backup = nullptr;
+				if (backup)
+				{
+					// PreMatch has applied the teams to the members. Keep their original party groups.
+					party_data->teamGroups = *backup;
+				}
+			});
+			game::PartyHost_PreMatch(party_data, 0);
 		}
 
 		int gscr_get_party_max_players_stub(game::PartyData* party_data)
@@ -1041,12 +1104,20 @@ namespace dedicated_party
 					// and leaves Raid party members without an assigned team.
 					if (host_state == 4)
 					{
-						game::PartyHost_PreMatch(dedicated_party_state.game_lobby, 0);
+						prepare_match_teams(dedicated_party_state.game_lobby);
 						apply_configured_party_limits();
 					}
 
-					if (get_party_host_state(dedicated_party_state.game_lobby) != 32)
+					const auto prematch_state = get_party_host_state(dedicated_party_state.game_lobby);
+					if (prematch_state != 32)
 					{
+						if (!dedicated_party_state.reported_prematch_wait)
+						{
+							console::info("Dedicated party: waiting to start %s (host state %u, %d remote members).\n",
+								dedicated_party_state.current_match.map_name.data(), prematch_state,
+								get_remote_party_member_count(dedicated_party_state.game_lobby));
+							dedicated_party_state.reported_prematch_wait = true;
+						}
 						break;
 					}
 
@@ -1478,6 +1549,9 @@ namespace dedicated_party
 
 			if (game::environment::is_multiplayer())
 			{
+				// PartyHost's prematch team assignment consumes the groups immediately after this call.
+				utils::hook::call(0x48D043_g, balance_match_teams_stub);
+
 				// CL_Live_PartyGo checks the private-match flag three times: before
 				// leaving the virtual lobby, as the fallback when the normal local host
 				// check fails, and before requesting the match. Only MP stores its
