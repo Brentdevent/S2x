@@ -1479,7 +1479,7 @@ namespace dedicated_party
 			: game_lobby;
 		info.player_count = get_remote_party_member_count(hosted_game_lobby);
 		info.max_players = dedicated_party_state.player_capacity;
-		info.match_running = party::server_running();
+		info.match_running = game::is_server_running();
 
 		return party::session::valid_descriptor(info.session)
 			&& !info.map_name.empty()

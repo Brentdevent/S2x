@@ -26,7 +26,7 @@ namespace party_client
 	std::optional<hosted_session> read_hosted_session(const utils::info_string& info, party::session::kind kind,
 		int max_players, std::uint64_t attempt_id, bool follow_party);
 	void join(const game::netadr_s& from, const hosted_session& session, std::uint64_t attempt_id,
-		const party::join_admission& admission, bool custom_invite, bool follow_party);
+		const party::join_admission& admission, bool custom_invite, bool follow_party, bool dedicated_rotation);
 	bool try_handle_sync_response(const game::netadr_s& from, const utils::info_string& info,
 		const std::string& challenge);
 	bool is_party_follow_current(std::uint64_t attempt_id);

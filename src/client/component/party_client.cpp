@@ -59,6 +59,7 @@ namespace party_client
 			bool custom_invite{};
 			bool supports_downloads{};
 			std::string content_revision;
+			bool dedicated_rotation{};
 		};
 
 		struct hosted_dedicated_party_state_t
@@ -82,6 +83,7 @@ namespace party_client
 			std::string go_revision;
 			bool supports_downloads{};
 			bool rejoining{};
+			bool launch_blocked{};
 			std::string challenge;
 			std::chrono::steady_clock::time_point next_query{};
 		};
@@ -382,7 +384,7 @@ namespace party_client
 					|| hosted_party_join_state.kind == party::session::kind::custom)
 				&& party::is_connection_attempt_current(hosted_party_join_state.attempt_id)
 				&& private_party && utils::hook::invoke<bool>(0x471200_g, private_party)
-				&& game::Party_AreWeHost(private_party);
+				&& (game::Party_AreWeHost(private_party) || hosted_party_join_state.dedicated_rotation);
 		}
 
 		void stop_private_party_for_join(game::PartyData* party_data)
@@ -429,24 +431,45 @@ namespace party_client
 			return map;
 		}
 
+		void leave_rotation_lobby(const std::string& session)
+		{
+			auto* lobby = game::Lobby_GetPartyData(0);
+			if (has_joined_session(lobby, 0, session))
+			{
+				// Same game-party stop as the stock unavailable-content path in CL_ConnectAndPreloadMap.
+				utils::hook::invoke<void>(0x4843B0_g, lobby);
+			}
+
+			launch_content = {};
+			hosted_dedicated_party_state = {};
+			joined_custom_session_id.clear();
+			joined_game_target = {};
+		}
+
 		void queue_rotation_content(const std::string& map)
 		{
-			const auto attempt = launch_content.attempt;
 			if (launch_content.rejoining)
 			{
 				return;
 			}
 
 			launch_content.rejoining = true;
+			launch_content.attempt = party::get_connection_attempt_id();
 			const auto custom = !joined_custom_session_id.empty();
 			const auto session = custom ? joined_custom_session_id : hosted_dedicated_party_state.session_id;
 			const auto kind = custom ? party::session::kind::custom : party::session::kind::dedicated;
 			console::info("[Download] Checking content for the next map '%s'.\n", map.data());
 
-			scheduler::schedule([attempt, session, kind, map, host = joined_game_target, admission = launch_content.admission]
+			scheduler::schedule([attempt = launch_content.attempt, session, kind, map, host = joined_game_target, admission = launch_content.admission]
 			{
 				if (attempt != launch_content.attempt || !launch_content.rejoining)
 				{
+					return scheduler::cond_end;
+				}
+
+				if (!party::is_connection_attempt_current(attempt))
+				{
+					leave_rotation_lobby(session);
 					return scheduler::cond_end;
 				}
 
@@ -454,6 +477,7 @@ namespace party_client
 				if (!has_joined_session(lobby, 0, session))
 				{
 					launch_content.rejoining = false;
+					launch_content.launch_blocked = false;
 					return scheduler::cond_end;
 				}
 
@@ -462,15 +486,35 @@ namespace party_client
 					return scheduler::cond_continue;
 				}
 
-				// Use the same game-party stop as the stock unavailable-content path in
-				// CL_ConnectAndPreloadMap, after the native launch handler has returned.
-				utils::hook::invoke<void>(0x4843B0_g, lobby);
-				launch_content = {};
-				hosted_dedicated_party_state = {};
-				joined_custom_session_id.clear();
-				joined_game_target = {};
+				const auto keep_lobby = kind == party::session::kind::dedicated && game::environment::is_multiplayer()
+					&& !launch_content.launch_blocked;
+				if (!keep_lobby)
+				{
+					leave_rotation_lobby(session);
+				}
 
 				party::rejoin_for_map_rotation(host, kind, session, map, admission);
+				if (keep_lobby)
+				{
+					launch_content.attempt = party::get_connection_attempt_id();
+					// A download can finish through a fresh join once the native launch has been missed.
+					scheduler::schedule([attempt = launch_content.attempt, session]
+					{
+						if (launch_content.attempt != attempt || !launch_content.rejoining)
+						{
+							return scheduler::cond_end;
+						}
+
+						if (!launch_content.launch_blocked && party::is_connection_attempt_current(attempt)
+							&& party::has_pending_connection())
+						{
+							return scheduler::cond_continue;
+						}
+
+						leave_rotation_lobby(session);
+						return scheduler::cond_end;
+					}, scheduler::main, 100ms);
+				}
 				return scheduler::cond_end;
 			}, scheduler::main);
 		}
@@ -488,6 +532,7 @@ namespace party_client
 				const auto needs_check = launch_content.supports_downloads && (launch_content.verified_map != map_id || revision_changed);
 				if ((!hub_mode && (launch_content.rejoining || needs_check)) || !fastfiles::map_exists(map_id))
 				{
+					launch_content.launch_blocked = true;
 					queue_rotation_content(map_id);
 					return 0;
 				}
@@ -530,6 +575,36 @@ namespace party_client
 			}
 
 			return true;
+		}
+
+		bool resume_dedicated_rotation(const game::netadr_s& from, const hosted_session& session, const std::uint64_t attempt)
+		{
+			const auto& lobby = session.lobby;
+			if (!launch_content.rejoining || launch_content.attempt != attempt
+				|| hosted_dedicated_party_state.session_id != lobby.session.session_id
+				|| !game::NET_CompareAdr(&from, &joined_game_target))
+			{
+				return false;
+			}
+
+			// A check that finishes in intermission can use the existing party slot and the next native go.
+			if (!launch_content.launch_blocked && !lobby.match_running && session.supports_downloads
+				&& !session.content_revision.empty() && lobby.match_sequence >= hosted_dedicated_party_state.match_sequence
+				&& party::session::is_dedicated_lobby(game::Lobby_GetPartyData(0))
+				&& update_hosted_dedicated_party_match(lobby.map_name, lobby.gametype, false))
+			{
+				hosted_dedicated_party_state.match_sequence = lobby.match_sequence;
+				hosted_dedicated_party_state.sync_after_next_go = false;
+				launch_content.verified_map = lobby.map_name;
+				launch_content.verified_revision = session.content_revision;
+				launch_content.rejoining = false;
+				console::info("[Download] Ready for '%s' in the current dedicated lobby.\n", lobby.map_name.data());
+				return true;
+			}
+
+			// A slow download can outlast the launch. Join the live match through normal admission.
+			leave_rotation_lobby(lobby.session.session_id);
+			return false;
 		}
 
 		void request_game_content_sync()
@@ -802,7 +877,6 @@ namespace party_client
 			}
 
 			joined_game_target = pending_join.target;
-			launch_content.attempt = pending_join.attempt_id;
 			launch_content.verified_map = pending_join.map_name;
 			launch_content.verified_revision = pending_join.content_revision;
 			launch_content.supports_downloads = pending_join.supports_downloads;
@@ -1466,6 +1540,7 @@ namespace party_client
 		lobby.map_name = get_hosted_map_id(info);
 		lobby.gametype = info.get("party_gametype");
 		lobby.max_players = max_players;
+		lobby.match_running = info.get("sv_running") != "0";
 		result.supports_downloads = info.get("content_version") == content::protocol_version;
 		if (!is_hq_join && !is_social_join)
 		{
@@ -1489,7 +1564,7 @@ namespace party_client
 	}
 
 	void join(const game::netadr_s& from, const hosted_session& session, const std::uint64_t attempt_id,
-		const party::join_admission& admission, const bool custom_invite, const bool follow_party)
+		const party::join_admission& admission, const bool custom_invite, const bool follow_party, const bool dedicated_rotation)
 	{
 		const auto& lobby = session.lobby;
 		const auto kind = lobby.type;
@@ -1502,13 +1577,6 @@ namespace party_client
 			return;
 		}
 
-		if (kind == party::session::kind::custom || kind == party::session::kind::dedicated)
-		{
-			console::info("Joining %s lobby on map '%s' gametype '%s'.\n",
-				kind == party::session::kind::custom ? "custom match" : "hosted dedicated",
-				lobby.map_name.data(), lobby.gametype.data());
-		}
-
 		if (!party::is_connection_attempt_current(attempt_id))
 		{
 			return;
@@ -1516,6 +1584,18 @@ namespace party_client
 
 		registration.keep();
 		restore_on_failure.cancel();
+
+		if (dedicated_rotation && resume_dedicated_rotation(from, session, attempt_id))
+		{
+			return;
+		}
+
+		if (kind == party::session::kind::custom || kind == party::session::kind::dedicated)
+		{
+			console::info("Joining %s lobby on map '%s' gametype '%s'.\n",
+				kind == party::session::kind::custom ? "custom match" : "hosted dedicated",
+				lobby.map_name.data(), lobby.gametype.data());
+		}
 
 		auto pending_follow = follow_party ? std::move(party_follow) : std::nullopt;
 		cancel_pending_connection();
@@ -1530,7 +1610,7 @@ namespace party_client
 			attempt_id, lobby.session, lobby.map_name, lobby.gametype, admission, custom_invite, follow_party
 		};
 		scheduler::schedule([request, target, max_players = lobby.max_players, match_sequence = lobby.match_sequence,
-			kind, revision = session.content_revision, supports_downloads = session.supports_downloads,
+			kind, revision = session.content_revision, supports_downloads = session.supports_downloads, dedicated_rotation,
 			attempt = party::track_connection_attempt(), generation, deadline, preparing_hq = false]() mutable
 		{
 			if (!party::is_connection_attempt_current(*attempt)
@@ -1567,7 +1647,7 @@ namespace party_client
 			hosted_party_join_state = {
 				true, kind, request.attempt_id, match_sequence, target,
 				request.session.session_id, request.map_name, request.gametype, max_players, request.admission,
-				request.custom_invite, supports_downloads, revision
+				request.custom_invite, supports_downloads, revision, dedicated_rotation
 			};
 			if (request.follow_party)
 			{
@@ -1874,8 +1954,8 @@ namespace party_client
 
 			utils::hook::call(0x497767_g, party_atomic_activate_lobby_stub);
 
-			// CL_Connect and RequestJoin normally discard the social party. Keep it
-			// only when its leader selects an S2x server, then use native hostPresence.
+			// Keep the leader's social party when selecting a server. A dedicated rotation
+			// may also need a fresh join from a follower who was already in that game.
 			utils::hook::call(0x6D1A5_g, stop_private_party_for_join);
 			utils::hook::call(0x497CF4_g, stop_private_party_for_join);
 			utils::hook::call(0x497D06_g, clear_private_session_for_join);

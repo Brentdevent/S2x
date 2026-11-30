@@ -2125,7 +2125,8 @@ namespace party
 				{
 					const auto custom_invite = !connection.expected_session_id.empty()
 						&& !connection.follow_party && !connection.reconnecting;
-					party_client::join(from, *hosted, attempt_id, connection.admission, custom_invite, connection.follow_party);
+					party_client::join(from, *hosted, attempt_id, connection.admission, custom_invite, connection.follow_party,
+						rotation && session_kind == party::session::kind::dedicated);
 					restore_on_failure.cancel();
 					return;
 				}
