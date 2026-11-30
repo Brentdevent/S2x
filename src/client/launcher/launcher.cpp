@@ -181,13 +181,13 @@ void launcher::clear_downloads()
 			}
 
 			message += L"\n\nYou can download them again the next time you join a server.";
-			return MessageBoxW(owner, message.c_str(), L"Clear server downloads?",
+			return MessageBoxW(owner, message.c_str(), L"Clear downloaded user content?",
 				MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
 		});
 	}
 	catch (const std::exception& error)
 	{
-		MessageBoxA(owner, error.what(), "S2x server downloads", MB_OK | MB_ICONINFORMATION);
+		MessageBoxA(owner, error.what(), "S2x - Downloaded User Content", MB_OK | MB_ICONINFORMATION);
 	}
 
 	this->update_downloads(true);

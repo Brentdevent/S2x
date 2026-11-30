@@ -92,7 +92,7 @@
                 </button>
                 <div class="option-row">
                     <div class="option-text">
-                        <div class="option-title">Server downloads</div>
+                        <div class="option-title">Downloaded User Content</div>
                         <div id="downloads-folder" class="option-desc"></div>
                         <div id="downloads-usage" class="option-desc"></div>
                     </div>
