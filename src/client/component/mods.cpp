@@ -314,13 +314,6 @@ namespace mods
 
 		if (name == loaded_mod && path == loaded_mod_path)
 		{
-			// Keep the active mod ahead of a newly mounted usermap in the search order.
-			if (!path.empty())
-			{
-				filesystem::unregister_path(path);
-				filesystem::register_path(path);
-			}
-
 			on_loaded();
 			return true;
 		}

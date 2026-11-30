@@ -410,19 +410,7 @@ namespace download
 
 		void set_selection(content_selection next)
 		{
-			if (selected.map_path != next.map_path)
-			{
-				if (!selected.map_path.empty())
-				{
-					filesystem::unregister_path(selected.map_path);
-				}
-
-				if (!next.map_path.empty())
-				{
-					filesystem::register_path(next.map_path);
-				}
-			}
-
+			// A downloaded map supplies zones and an arena, never a loose UI search path.
 			fastfiles::set_session_usermap(next.map, next.map_path, next.mod_path);
 			// Code from a mounted package can remain in this Lua VM until LUI restarts.
 			modded_ui = modded_ui || !next.map_path.empty() || !next.mod_path.empty();
@@ -1105,12 +1093,14 @@ namespace download
 			auto roots = filesystem::get_search_paths();
 			std::vector<std::filesystem::path> mounted;
 			const auto loaded_mod = mods::get_loaded_mod_path();
-			for (const auto& path : { loaded_mod, selected.map_path })
+			if (std::erase(roots, loaded_mod))
 			{
-				if (std::erase(roots, path))
-				{
-					mounted.push_back(path);
-				}
+				mounted.push_back(loaded_mod);
+			}
+
+			if (!selected.map_path.empty())
+			{
+				mounted.push_back(selected.map_path);
 			}
 
 			// The required mod precedes the shared roots when the session starts.
