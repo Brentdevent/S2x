@@ -93,6 +93,7 @@ namespace fastfiles
 
 		utils::concurrency::container<session_usermap> session_map;
 		utils::concurrency::container<std::string> loading_map;
+		utils::concurrency::container<std::unordered_set<std::string>> custom_zones;
 
 		HANDLE try_open_zone_file(const std::filesystem::path& path, const bool log_open)
 		{
@@ -254,15 +255,23 @@ namespace fastfiles
 
 		HANDLE sys_create_file_stub(const int folder, const char* filename)
 		{
-			if (folder == zone_folder || folder == localized_zone_folder)
+			const auto file = folder == zone_folder || folder == localized_zone_folder
+				? find_custom_file(folder, filename) : std::nullopt;
+			if (!file)
 			{
-				if (const auto file = find_custom_file(folder, filename))
+				return sys_create_file_hook.invoke<HANDLE>(folder, filename);
+			}
+
+			if (*file != INVALID_HANDLE_VALUE && !game::environment::is_dedicated())
+			{
+				const auto name = utils::string::to_lower(filename);
+				if (name.ends_with(".ff"))
 				{
-					return *file;
+					custom_zones.access([&](auto& zones) { zones.insert(name.substr(0, name.size() - 3)); });
 				}
 			}
 
-			return sys_create_file_hook.invoke<HANDLE>(folder, filename);
+			return *file;
 		}
 
 		bool zone_exists(const std::string& zone, const bool exact_map)
@@ -557,6 +566,45 @@ namespace fastfiles
 		}
 
 		return std::string(zone->name, strnlen(zone->name, sizeof(zone->name)));
+	}
+
+	bool is_stock_lua_file(const game::LuaFile& file)
+	{
+		if (!file.name)
+		{
+			return false;
+		}
+
+		db_read_lock lock;
+		const auto* entry = game::mp::DB_FindXAssetEntry(game::ASSET_TYPE_LUAFILE, file.name);
+		if (!entry || entry->asset.header.luaFile != &file)
+		{
+			return false;
+		}
+
+		const auto zone = utils::string::to_lower(get_zone_name(entry->zoneIndex));
+		// A mod can also supply a fastfile with the name of a shared UI zone.
+		if (zone.empty() || zone == mod_zone_name ||
+			custom_zones.access<bool>([&](const auto& zones) { return zones.contains(zone); }))
+		{
+			return false;
+		}
+
+		// Downloadable map zones are named for their mp_ map, including localized and cache variants.
+		const auto names = content::map_zone_names(zone);
+		return std::ranges::none_of(names, [](const auto name) { return name.starts_with("mp_"); })
+			|| content::is_stock_map_zone(zone);
+	}
+
+	void forget_custom_zones(const std::vector<std::string>& names)
+	{
+		custom_zones.access([&](auto& zones)
+		{
+			for (const auto& name : names)
+			{
+				zones.erase(utils::string::to_lower(name));
+			}
+		});
 	}
 
 	std::vector<zone_info> get_loaded_zones()

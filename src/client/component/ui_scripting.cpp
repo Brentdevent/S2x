@@ -11,6 +11,7 @@
 #include "game/ui_scripting/execution.hpp"
 #include "game/ui_scripting/debug.hpp"
 
+#include "fastfiles.hpp"
 #include "filesystem.hpp"
 #include "ui_scripting.hpp"
 
@@ -47,6 +48,7 @@ namespace ui_scripting
 
 		std::unordered_map<game::hks::lua_State*, globals_s> state_globals{};
 		thread_local game::hks::lua_State* active_lua_state{};
+		std::atomic_bool custom_ui_scripts{};
 
 		std::string normalize_script_path(std::string path)
 		{
@@ -191,6 +193,27 @@ namespace ui_scripting
 			return info.short_src;
 		}
 
+		bool is_base_ui_script(const std::filesystem::path& file)
+		{
+			const auto in_ui_scripts = [](const std::filesystem::path& relative)
+			{
+				return !relative.empty() && _wcsicmp(relative.begin()->c_str(), L"ui_scripts") == 0;
+			};
+
+			for (const auto& root : filesystem::get_base_search_paths())
+			{
+				if (in_ui_scripts(file.lexically_relative(root)))
+				{
+					// A loose require can reach a mod through a directory link.
+					std::error_code error;
+					const auto relative = std::filesystem::relative(file, root, error);
+					return !error && in_ui_scripts(relative);
+				}
+			}
+
+			return false;
+		}
+
 		int load_buffer(game::hks::lua_State* state, const std::string& name, const std::string& data)
 		{
 			const auto sharing_mode = state->m_global->m_bytecodeSharingMode;
@@ -201,7 +224,14 @@ namespace ui_scripting
 			});
 
 			game::hks::HksCompilerSettings compiler_settings{};
-			return debug::load_buffer(state, &compiler_settings, name, data);
+			const auto result = debug::load_buffer(state, &compiler_settings, name, data);
+			if (result == 0 && !custom_ui_scripts && game::environment::uses_multiplayer_binary()
+				&& !is_base_ui_script(utils::io::path_from_utf8(name)))
+			{
+				custom_ui_scripts = true;
+			}
+
+			return result;
 		}
 
 		std::string get_load_error(game::hks::lua_State* state, const std::ptrdiff_t top, const int result)
@@ -393,7 +423,8 @@ namespace ui_scripting
 			state_globals.clear();
 			debug::clear();
 
-			return hks_shutdown_hook.invoke<void>();
+			hks_shutdown_hook.invoke<void>();
+			custom_ui_scripts = false;
 		}
 
 		int hks_package_require_stub(game::hks::lua_State* state)
@@ -500,6 +531,19 @@ namespace ui_scripting
 			return game::DB_FindXAssetHeader(type, name, allow_create_default);
 		}
 
+		int load_packaged_script(game::hks::lua_State* state, void* compiler_options,
+			void* reader, void* reader_data, const char* chunk_name)
+		{
+			// Both native file loaders pass the resolved LuaFile to the HKS reader.
+			if (!custom_ui_scripts && game::environment::uses_multiplayer_binary()
+				&& !fastfiles::is_stock_lua_file(*static_cast<const game::LuaFile*>(reader_data)))
+			{
+				custom_ui_scripts = true;
+			}
+
+			return game::hks::load(state, compiler_options, reader, reader_data, chunk_name);
+		}
+
 		int hks_load_stub(game::hks::lua_State* state, void* compiler_options,
 			void* reader, void* reader_data, const char* chunk_name)
 		{
@@ -538,7 +582,7 @@ namespace ui_scripting
 				}
 				else
 				{
-					return game::hks::load(state, compiler_options, reader, reader_data, chunk_name);
+					return load_packaged_script(state, compiler_options, reader, reader_data, chunk_name);
 				}
 			}
 			catch (const std::exception& e)
@@ -614,6 +658,11 @@ namespace ui_scripting
 		return state->globals.v.table;
 	}
 
+	bool has_custom_ui_scripts()
+	{
+		return custom_ui_scripts;
+	}
+
 	game::hks::cclosure* convert_function(const std::function<arguments(const function_arguments&)>& f)
 	{
 		reserve_stack(*game::hks::lui_lua_state, 1);
@@ -644,6 +693,12 @@ namespace ui_scripting
 			utils::hook::call(game::select(0x309B7B, 0x17E16B), db_find_x_asset_header_stub);
 			utils::hook::call(game::select(0x309CBC, 0x17E2AC), db_find_x_asset_header_stub);
 			utils::hook::call(game::select(0x309CFF, 0x17E2EF), hks_load_stub);
+
+			if (game::environment::uses_multiplayer_binary())
+			{
+				utils::hook::call(0x309DD9_g, load_packaged_script);
+			}
+
 			utils::hook::call(game::select(0x2BA4B7, 0x12E877), hks_base_printf_stub);
 
 			hks_package_require_hook.create(game::hks::package_require, hks_package_require_stub);

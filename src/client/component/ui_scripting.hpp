@@ -51,5 +51,6 @@ namespace ui_scripting
 	}
 
 	table get_globals();
+	bool has_custom_ui_scripts();
 	void on_start(const std::function<void()>& callback);
 }

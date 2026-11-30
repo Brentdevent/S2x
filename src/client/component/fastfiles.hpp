@@ -29,6 +29,8 @@ namespace fastfiles
 
 	std::string get_zone_name(unsigned int index);
 	std::vector<zone_info> get_loaded_zones();
+	bool is_stock_lua_file(const game::LuaFile& file);
+	void forget_custom_zones(const std::vector<std::string>& names);
 
 	void enum_asset_entries(game::XAssetType type, const std::function<void(game::XAssetEntry*)>& callback,
 		bool include_override);

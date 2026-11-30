@@ -108,19 +108,10 @@ namespace filesystem
 			static std::once_flag initialized;
 			std::call_once(initialized, []()
 			{
-				const auto base = std::filesystem::path{
-					utils::nt::library{}.get_folder()
-				};
-
-				register_path(base / "main");
-				register_path(base / "raw");
-				register_path(base / "raw_shared");
-				register_path(base / "devraw_shared");
-				register_path(base / "devraw");
-
-				// Client custom folders
-				register_path(base / "s2x");
-				register_path(game::get_appdata_path() / "data");
+				for (const auto& path : get_base_search_paths())
+				{
+					register_path(path);
+				}
 			});
 		}
 
@@ -226,6 +217,17 @@ namespace filesystem
 		{
 			console::debug("[FS] Unregistering path '%s'\n", utils::io::path_to_utf8(normalized).data());
 		}
+	}
+
+	const std::vector<std::filesystem::path>& get_base_search_paths()
+	{
+		static const auto base = utils::nt::library{}.get_folder();
+		static const std::vector<std::filesystem::path> paths{
+			base / "main", base / "raw", base / "raw_shared", base / "devraw_shared", base / "devraw",
+			base / "s2x", game::get_appdata_path() / "data"
+		};
+
+		return paths;
 	}
 
 	std::vector<std::filesystem::path> get_search_paths()

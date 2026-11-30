@@ -387,6 +387,7 @@ namespace game
 
 		WEAK symbol<HANDLE(int folder, const char* filename)> Sys_CreateFile{ 0x770450 };
 
+		WEAK symbol<XAssetEntry*(XAssetType type, const char* name)> DB_FindXAssetEntry{ 0xA0FC0 };
 		WEAK symbol<unsigned int> db_hashTable{ 0x27D1110 };
 		WEAK symbol<XAssetEntry> g_assetEntryPool{ 0x50F60E0 };
 		WEAK symbol<void*> g_assetPool{ 0xB2F780 };

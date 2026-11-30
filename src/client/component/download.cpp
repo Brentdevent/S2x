@@ -123,7 +123,6 @@ namespace download
 		std::string details;
 		session_info session;
 		std::uint64_t ui_generation{};
-		bool modded_ui{true};
 
 		std::uint64_t checked_attempt{};
 		std::uint64_t activated_attempt{};
@@ -412,8 +411,6 @@ namespace download
 		{
 			// A downloaded map supplies zones and an arena, never a loose UI search path.
 			fastfiles::set_session_usermap(next.map, next.map_path, next.mod_path);
-			// Code from a mounted package can remain in this Lua VM until LUI restarts.
-			modded_ui = modded_ui || !next.map_path.empty() || !next.mod_path.empty();
 			selected = std::move(next);
 		}
 
@@ -1158,8 +1155,7 @@ namespace download
 
 		bool can_confirm_in_game()
 		{
-			// A mod can replace the Lua globals and the menu's callbacks.
-			return !modded_ui && !mods::is_changing() && mods::get_loaded_mod().empty();
+			return !ui_scripting::has_custom_ui_scripts() && !mods::is_changing();
 		}
 
 		void accept_content(const std::shared_ptr<join_request>& request)
@@ -1472,12 +1468,15 @@ namespace download
 			ui_scripting::table api;
 			lua["downloads"] = api;
 
-			modded_ui = !mods::get_loaded_mod().empty() || !selected.map_path.empty();
-			if (!modded_ui)
+			if (!ui_scripting::has_custom_ui_scripts())
 			{
 				api["accept"] = [](const double generation)
 				{
-					scheduler::once([generation] { accept_request(generation, false); }, scheduler::main);
+					// A later require can load custom menu code after this callback was installed.
+					if (!ui_scripting::has_custom_ui_scripts())
+					{
+						scheduler::once([generation] { accept_request(generation, false); }, scheduler::main);
+					}
 				};
 			}
 
