@@ -276,6 +276,11 @@ namespace content
 		});
 	}
 
+	std::string display_title(const std::string& title, const std::string& fallback)
+	{
+		return valid_title(title) && title.find_first_not_of(' ') != std::string::npos ? title : fallback;
+	}
+
 	std::string encode_mirror_paths(const mirror_paths& paths)
 	{
 		rapidjson::StringBuffer buffer;
@@ -758,7 +763,7 @@ namespace content
 		writer.Key("name");
 		writer.String(source.name);
 		writer.Key("title");
-		writer.String(valid_title(title) && title.find_first_not_of(' ') != std::string::npos ? title : source.name);
+		writer.String(display_title(title, source.name));
 
 		writer.Key("modes");
 		writer.StartArray();

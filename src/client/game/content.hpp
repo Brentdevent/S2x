@@ -45,6 +45,7 @@ namespace content
 	};
 
 	bool valid_name(std::string_view name);
+	std::string display_title(const std::string& title, const std::string& fallback);
 	bool valid_map_for_mode(std::string_view name, std::string_view mode);
 	std::string map_id_for_mode(std::string_view name, std::string_view mode);
 	bool valid_hash(std::string_view hash);

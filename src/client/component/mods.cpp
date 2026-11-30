@@ -5,6 +5,7 @@
 #include "game/content.hpp"
 #include "game/ui_scripting/types.hpp"
 
+#include "branding.hpp"
 #include "command.hpp"
 #include "download.hpp"
 #include "fastfiles.hpp"
@@ -174,15 +175,17 @@ namespace mods
 				loaded_mod_path.clear();
 			}
 
-			loaded_mod.clear();
-			if (name.empty())
+			loaded_mod = name;
+			if (!name.empty())
 			{
-				return;
+				loaded_mod_path = path;
+				filesystem::register_path(loaded_mod_path);
 			}
 
-			loaded_mod = name;
-			loaded_mod_path = path;
-			filesystem::register_path(loaded_mod_path);
+			if (!game::environment::is_dedicated())
+			{
+				branding::set_mod_name(name.empty() ? "" : get_mod_info(name, path).name);
+			}
 		}
 
 		std::filesystem::path find_installed_mod(const std::string& name)
@@ -399,7 +402,7 @@ namespace mods
 		}
 
 		info.valid = true;
-		info.name = read_string_member(document, "name", name);
+		info.name = content::display_title(read_string_member(document, "name"), name);
 		info.description = read_string_member(document, "description", info.description);
 		info.author = read_string_member(document, "author");
 		info.version = read_string_member(document, "version");
