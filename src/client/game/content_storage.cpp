@@ -10,6 +10,7 @@
 #include <utils/string.hpp>
 
 #include <Aclapi.h>
+#include <winioctl.h>
 #include <format>
 #include <io.h>
 
@@ -20,6 +21,96 @@ namespace content_storage
 		namespace fs = std::filesystem;
 
 		constexpr char hash_cache_name[] = "verified.hashes";
+
+		fs::path hash_record_path(const fs::path& package, const bool private_folder)
+		{
+			if (private_folder)
+			{
+				return package / hash_cache_name;
+			}
+
+			// Only the verification record belongs in the user's profile when the game folder is shared.
+			const auto hash = package.filename();
+			return content::valid_hash(utils::io::path_to_utf8(hash))
+				? game::get_appdata_path() / "verified-downloads" / hash : fs::path{};
+		}
+
+		void remove_profile_hash_record(const fs::path& package)
+		{
+			try
+			{
+				const auto path = hash_record_path(package, false);
+				if (!path.empty())
+				{
+					utils::io::remove_file(utils::download::check_path(path));
+					utils::io::remove_file(utils::download::check_path(path.native() + L".part"));
+				}
+			}
+			catch (const std::runtime_error&)
+			{
+				// An unavailable profile must not prevent clearing the downloaded files.
+			}
+		}
+
+		bool is_local_drive(const fs::path& directory)
+		{
+			if (!directory.is_absolute())
+			{
+				return false;
+			}
+
+			const auto drive = GetDriveTypeW(directory.root_path().c_str());
+			return drive == DRIVE_FIXED || drive == DRIVE_REMOVABLE;
+		}
+
+		bool is_ntfs(const HANDLE file)
+		{
+			DWORD flags{};
+			wchar_t filesystem[32]{};
+			return GetVolumeInformationByHandleW(file, nullptr, 0, nullptr, nullptr, &flags, filesystem, ARRAYSIZE(filesystem))
+				&& (flags & FILE_PERSISTENT_ACLS) && std::wstring_view(filesystem) == L"NTFS";
+		}
+
+		std::string journal_version(const HANDLE file, const std::uint64_t id, const bool establish)
+		{
+			USN usn{};
+			DWORD size{};
+			if (establish)
+			{
+				// End any coalesced writes. The next edit must get a new USN even if another reader stays open.
+				if (!DeviceIoControl(file, FSCTL_WRITE_USN_CLOSE_RECORD, nullptr, 0, &usn, sizeof(usn), &size, nullptr)
+					|| size != sizeof(usn))
+				{
+					return {};
+				}
+			}
+			else
+			{
+				struct
+				{
+					USN_RECORD_V2 record;
+					wchar_t filename[MAX_PATH];
+				} output{};
+				if (!DeviceIoControl(file, FSCTL_READ_FILE_USN_DATA, nullptr, 0, &output, sizeof(output), &size, nullptr)
+					|| size < offsetof(USN_RECORD_V2, FileName) || output.record.MajorVersion != 2
+					|| output.record.FileReferenceNumber != id)
+				{
+					return {};
+				}
+
+				usn = output.record.Usn;
+			}
+
+			// USNs belong to a particular journal. A recreated journal invalidates an earlier verification.
+			USN_JOURNAL_DATA_V0 journal{};
+			if (usn <= 0 || !DeviceIoControl(file, FSCTL_QUERY_USN_JOURNAL, nullptr, 0, &journal, sizeof(journal), &size, nullptr)
+				|| size < sizeof(journal) || !journal.UsnJournalID || usn < journal.LowestValidUsn || usn >= journal.NextUsn)
+			{
+				return {};
+			}
+
+			return std::format(" {} {}", journal.UsnJournalID, usn);
+		}
 
 		bool trusted_writer(PSID sid, PSID user)
 		{
@@ -89,7 +180,7 @@ namespace content_storage
 		{
 			// Strip the extended path prefix so parent_path() stops at the drive root.
 			auto directory = fs::path(utils::io::extended_path(path).native().substr(4));
-			if (!directory.is_absolute())
+			if (!is_local_drive(directory))
 			{
 				return false;
 			}
@@ -118,12 +209,6 @@ namespace content_storage
 			}
 
 			const auto root_path = directory.root_path();
-			const auto drive = GetDriveTypeW(root_path.c_str());
-			if (drive != DRIVE_FIXED && drive != DRIVE_REMOVABLE)
-			{
-				return false;
-			}
-
 			for (;; directory = directory.parent_path())
 			{
 				const bool root = directory == root_path;
@@ -143,11 +228,7 @@ namespace content_storage
 
 				if (root)
 				{
-					DWORD flags{};
-					wchar_t filesystem[32]{};
-					return GetVolumeInformationByHandleW(file ? file : handle, nullptr, 0, nullptr, nullptr,
-						&flags, filesystem, ARRAYSIZE(filesystem)) && (flags & FILE_PERSISTENT_ACLS)
-						&& std::wstring_view(filesystem) == L"NTFS";
+					return is_ntfs(file ? file : handle);
 				}
 			}
 		}
@@ -356,9 +437,9 @@ namespace content_storage
 		file_hash_cache cache;
 		try
 		{
-			const auto path = utils::download::check_path(folder / hash_cache_name);
-			cache.private_folder_ = is_private_ntfs_path(path.parent_path());
-			if (!cache.private_folder_)
+			cache.private_folder_ = is_private_ntfs_path(utils::download::check_path(folder));
+			const auto path = hash_record_path(folder, cache.private_folder_);
+			if (path.empty())
 			{
 				return cache;
 			}
@@ -415,21 +496,46 @@ namespace content_storage
 			return false;
 		}
 
-		// Reuse NTFS identity only when other accounts cannot change the file or its parents.
-		const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file.get())));
-		if (!private_folder_ || !stamp.id || !stamp.volume || !stamp.changed || !stamp.written
-			|| !is_private_ntfs_path(path, handle))
+		if (!stamp.id || !stamp.volume || !stamp.changed || !stamp.written)
 		{
 			return utils::download::file_hash(file.get(), progress) == expected.hash;
 		}
 
 		// Compare the manifest hash and the identity of the same write-locked handle we would hash.
-		auto record = std::format("{} {} {} {} {} {}", expected.hash, stamp.volume, stamp.id,
+		const auto identity = std::format("{} {} {} {} {} {}", expected.hash, stamp.volume, stamp.id,
 			stamp.size, stamp.changed, stamp.written);
-		if (!stored_.contains(record) && !verified_.contains(record)
-			&& utils::download::file_hash(file.get(), progress) != expected.hash)
+		const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file.get())));
+		const bool shared = !private_folder_ || !is_private_ntfs_path(path, handle);
+		auto record = identity;
+		if (shared)
 		{
-			return false;
+			const auto directory = fs::path(utils::io::extended_path(path).native().substr(4));
+			const auto version = is_local_drive(directory) && is_ntfs(handle) ? journal_version(handle, stamp.id, false) : "";
+			if (version.empty())
+			{
+				return utils::download::file_hash(file.get(), progress) == expected.hash;
+			}
+
+			record += version;
+		}
+
+		if (!stored_.contains(record) && !verified_.contains(record))
+		{
+			if (utils::download::file_hash(file.get(), progress) != expected.hash)
+			{
+				return false;
+			}
+
+			if (shared)
+			{
+				const auto version = journal_version(handle, stamp.id, true);
+				if (version.empty())
+				{
+					return true;
+				}
+
+				record = identity + version;
+			}
 		}
 
 		verified_.insert(std::move(record));
@@ -451,9 +557,17 @@ namespace content_storage
 
 		try
 		{
-			if (is_private_ntfs_path(utils::download::check_path(folder)))
+			const auto path = hash_record_path(folder, private_folder_);
+			if (path.empty())
 			{
-				utils::download::write_file(folder / hash_cache_name, data);
+				return;
+			}
+
+			const auto parent = utils::download::check_path(path.parent_path());
+			fs::create_directories(parent);
+			if (is_private_ntfs_path(parent))
+			{
+				utils::download::write_file(path, data);
 			}
 		}
 		catch (const std::runtime_error&)
@@ -641,6 +755,11 @@ namespace content_storage
 				}
 
 				auto parent = path.parent_path();
+				if (parent.parent_path() == download.root && (path.filename() == "approved" || path.filename() == "manifest.json"))
+				{
+					remove_profile_hash_record(parent);
+				}
+
 				while (parent != download.root && fs::is_empty(parent))
 				{
 					fs::remove(parent);
