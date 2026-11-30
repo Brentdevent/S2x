@@ -394,6 +394,17 @@ namespace content_server
 				server.set_socket_options([](const SOCKET socket)
 				{
 					httplib::set_socket_opt(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
+
+					// Keep more data in flight between blocking writes on higher-latency connections.
+					constexpr int min_send_buffer_size = 1024 * 1024;
+					int send_buffer_size{};
+					int option_length = sizeof(send_buffer_size);
+					if (game::environment::is_dedicated()
+						&& getsockopt(socket, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<char*>(&send_buffer_size), &option_length) == 0
+						&& send_buffer_size < min_send_buffer_size)
+					{
+						httplib::set_socket_opt(socket, SOL_SOCKET, SO_SNDBUF, min_send_buffer_size);
+					}
 				});
 				server.set_keep_alive_max_count(1);
 				server.set_read_timeout(5s);
