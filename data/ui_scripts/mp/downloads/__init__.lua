@@ -127,7 +127,7 @@ LUI.MenuBuilder.registerPopupType( menu_name, function ( _, properties )
 	menu.message = label( panel, right, edge, 241, 305, 24, muted )
 
 	local function cancel()
-		if menu.state and not menu.covered and not menu.closing then
+		if menu.state and not menu.covered then
 			downloads.cancel( menu.generation )
 		end
 		return true
@@ -135,7 +135,7 @@ LUI.MenuBuilder.registerPopupType( menu_name, function ( _, properties )
 
 	menu.cancel = add_button( menu, properties, "CancelDownload", 904, edge, "Cancel", cancel )
 	menu.accept = add_button( menu, properties, "AcceptDownload", right, 888, "Download & Join", function ()
-		if menu.state == "confirm" and not menu.covered and not menu.closing then
+		if menu.state == "confirm" and not menu.covered then
 			downloads.accept( menu.generation )
 		end
 	end )
@@ -292,8 +292,14 @@ local function update_panel( menu, state )
 	end
 end
 
+local function is_top_menu( root, menu )
+	local top = LUI.FlowManager.GetTopMenuInfo( root.flowManager.menuInfoStack, true )
+	return top and top.menu == menu
+end
+
 function S2xContentUpdate( state )
-	if not downloads or not Engine.GetLuiRoot() then
+	local root = Engine.GetLuiRoot()
+	if not downloads or not root or not root.flowManager then
 		return false
 	end
 
@@ -301,10 +307,10 @@ function S2xContentUpdate( state )
 		if popup then
 			popup.state = nil
 			set_visible( popup, false )
-		end
-		if popup and not popup.closing and not popup.covered then
-			popup.closing = true
-			ACTIONS.LeaveMenu( popup )
+			-- Joining can temporarily replace the menu stack. Close our popup once it is on top again.
+			if is_top_menu( root, popup ) then
+				LUI.FlowManager.RequestLeaveMenu( popup, nil, true, Engine.GetFirstActiveController(), false )
+			end
 		end
 		return true
 	end
@@ -315,7 +321,7 @@ function S2xContentUpdate( state )
 	end
 
 	local menu = popup
-	if not menu or menu.closing then
+	if not menu or not is_top_menu( root, menu ) then
 		return false
 	end
 
@@ -327,5 +333,5 @@ function S2xContentUpdate( state )
 		update_progress( menu, state )
 	end
 
-	return popup == menu and not menu.closing and not menu.covered
+	return popup == menu and not menu.covered
 end
