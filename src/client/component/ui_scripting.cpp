@@ -50,6 +50,62 @@ namespace ui_scripting
 		thread_local game::hks::lua_State* active_lua_state{};
 		std::atomic_bool custom_ui_scripts{};
 
+		enum class library_filter
+		{
+			remove,
+			keep_only,
+		};
+
+		void filter_lua_library(const size_t address, const library_filter filter,
+			const std::initializer_list<std::string_view> names)
+		{
+			const auto entries = reinterpret_cast<const game::hks::luaL_Reg*>(address);
+			const auto keep_listed = filter == library_filter::keep_only;
+			std::vector<game::hks::luaL_Reg> allowed_entries;
+
+			for (auto entry = entries; entry->name; ++entry)
+			{
+				const auto is_listed = std::ranges::find(names, entry->name) != names.end();
+
+				if (is_listed == keep_listed)
+				{
+					allowed_entries.push_back(*entry);
+				}
+			}
+
+			// HKS stops registering functions at the first entry with a null name.
+			allowed_entries.push_back({});
+			utils::hook::copy(address, allowed_entries.data(), allowed_entries.size() * sizeof(*entries));
+		}
+
+		void restrict_lua_libraries()
+		{
+			// Every menu VM starts from these registration tables, including after lui_restart.
+			const auto library_openers = game::select(0xB53C90, 0x8684A0);
+			const auto base_functions = game::select(0xB53EB0, 0x8686C0);
+			const auto string_functions = game::select(0xB53740, 0x867F50);
+			const auto debug_functions = game::select(0xB540E0, 0x8688F0);
+			const auto os_functions = game::select(0xB54570, 0x868D80);
+			const auto package_functions = game::select(0xB54690, 0x868EA0);
+			const auto package_loaders = game::select(0xB546C0, 0x868ED0);
+			const auto profile_functions = game::select(0xB54710, 0x868F20);
+
+			filter_lua_library(library_openers, library_filter::remove, { "io", "havokscript" });
+			filter_lua_library(base_functions, library_filter::remove,
+				{ "dofile", "load", "loadfile", "loadstring", "getfenv", "setfenv", "newproxy" });
+			filter_lua_library(string_functions, library_filter::remove, { "dump" });
+
+			filter_lua_library(debug_functions, library_filter::keep_only, { "traceback" });
+			filter_lua_library(os_functions, library_filter::keep_only,
+				{ "clock", "clockpersecond", "rawclock", "time", "date", "difftime" });
+
+			// WWII installs its own game-asset loader alongside preload.
+			filter_lua_library(package_functions, library_filter::keep_only, { "seeall" });
+			filter_lua_library(package_loaders, library_filter::keep_only, { "preload" });
+
+			filter_lua_library(profile_functions, library_filter::remove, { "graphheap", "memorystats" });
+		}
+
 		std::string normalize_script_path(std::string path)
 		{
 			if (!path.empty() && path[0] == '@')
@@ -90,9 +146,35 @@ namespace ui_scripting
 			return hks_script;
 		}
 
+		bool is_script_in_directory(const std::filesystem::path& file, const std::filesystem::path& directory)
+		{
+			const auto belongs_to_directory = [](const std::filesystem::path& relative)
+			{
+				return !relative.empty() && !relative.is_absolute() && *relative.begin() != "..";
+			};
+
+			if (!belongs_to_directory(file.lexically_relative(directory)))
+			{
+				return false;
+			}
+
+			// Check the resolved path as well, since a junction can lead outside the script directory.
+			std::error_code error;
+			const auto resolved_relative = std::filesystem::relative(file, directory, error);
+
+			return !error && belongs_to_directory(resolved_relative);
+		}
+
+		bool is_utf8_script_name(const std::string& name)
+		{
+			// Loose paths use UTF-8. Packed asset names can use the author's Windows code page.
+			return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.c_str(), -1, nullptr, 0) > 0;
+		}
+
 		std::string get_root_script(globals_s& globals, const std::string& name)
 		{
 			const auto normalized_name = normalize_script_path(name);
+
 			for (const auto& loaded_script : globals.loaded_scripts)
 			{
 				if (loaded_script.name == normalized_name)
@@ -101,10 +183,22 @@ namespace ui_scripting
 				}
 			}
 
-			if (normalized_name.find("ui_scripts/") != std::string::npos
-				&& utils::io::file_exists(utils::io::path_from_utf8(normalized_name).wstring()))
+			if (normalized_name.find("ui_scripts/") == std::string::npos || !is_utf8_script_name(normalized_name))
+			{
+				return {};
+			}
+
+			const auto file = utils::io::path_from_utf8(normalized_name);
+			const auto contains_script = [&file](const auto& root)
+			{
+				return is_script_in_directory(file, root / "ui_scripts");
+			};
+
+			if (std::ranges::any_of(filesystem::get_search_paths(), contains_script)
+				&& utils::io::file_exists(file.wstring()))
 			{
 				globals.loaded_scripts.push_back({ normalized_name, normalized_name });
+
 				return normalized_name;
 			}
 
@@ -113,6 +207,14 @@ namespace ui_scripting
 
 		std::string find_local_script(const std::string& folder, const std::string& name)
 		{
+			if (name.empty() || name.front() == '/'
+				|| name.find("..") != std::string::npos || name.find(':') != std::string::npos
+				|| !is_utf8_script_name(name))
+			{
+				return {};
+			}
+
+			const auto directory = utils::io::path_from_utf8(folder);
 			std::vector<std::string> candidates{};
 
 			const auto add_candidate = [&](std::string path)
@@ -158,7 +260,10 @@ namespace ui_scripting
 
 			for (const auto& candidate : candidates)
 			{
-				if (utils::io::file_exists(utils::io::path_from_utf8(candidate).wstring()))
+				const auto file = utils::io::path_from_utf8(candidate);
+				std::error_code error;
+
+				if (is_script_in_directory(file, directory) && std::filesystem::is_regular_file(file, error))
 				{
 					return candidate;
 				}
@@ -311,12 +416,15 @@ namespace ui_scripting
 
 			for (const auto& script : scripts)
 			{
+				const auto init_script = script / "__init__.lua";
 				std::string data{};
+
 				if (std::filesystem::is_directory(script)
-					&& utils::io::read_file(script / "__init__.lua", &data, content::max_script_size))
+					&& is_script_in_directory(init_script, script_dir)
+					&& utils::io::read_file(init_script, &data, content::max_script_size))
 				{
 					print_loading_script(utils::io::path_to_utf8(script));
-					load_script(utils::io::path_to_utf8(script / "__init__.lua"), data);
+					load_script(utils::io::path_to_utf8(init_script), data);
 				}
 			}
 		}
@@ -358,15 +466,16 @@ namespace ui_scripting
 		void enable_globals()
 		{
 			const auto lua = get_globals();
-			const std::string script =
-				"local g = getmetatable(_G)\n"
-				"if not g then\n"
-					"g = {}\n"
-					"setmetatable(_G, g)\n"
-				"end\n"
-				"g.__newindex = nil\n";
+			const auto metatable = lua["getmetatable"](lua)[0];
 
-			(void)lua["loadstring"](script)[0]();
+			if (metatable.is<table>())
+			{
+				metatable.as<table>().set("__newindex", game::hks::HksObject{ game::hks::TNIL, {} });
+			}
+			else
+			{
+				lua["setmetatable"](lua, table{});
+			}
 		}
 
 		void start()
@@ -683,11 +792,13 @@ namespace ui_scripting
 
 		void post_unpack() override
 		{
+			restrict_lua_libraries();
+
 			if (game::environment::is_dedicated())
 			{
 				return;
 			}
-			
+
 			debug::initialize();
 
 			utils::hook::call(game::select(0x309B7B, 0x17E16B), db_find_x_asset_header_stub);
@@ -709,8 +820,6 @@ namespace ui_scripting
 			{
 				game::LUI_CoD_Restart(true);
 			});
-
-			// TODO: Patch unsafe LUA functions
 		}
 	};
 }
