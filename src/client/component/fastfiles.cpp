@@ -386,35 +386,6 @@ namespace fastfiles
 			skip_localized_zone = true;
 		}
 
-		void db_load_xassets_stub(game::XZoneInfo* zones, const unsigned int count, const game::DBSyncMode sync_mode)
-		{
-			std::vector<game::XZoneInfo> data(zones, zones + count);
-
-			// The mod zone shares the lifetime of the ui zones
-			const auto frees_ui_zones = std::ranges::any_of(data, [](const game::XZoneInfo& zone)
-			{
-				return (zone.freeFlags & ui_zone_alloc_flags) != 0;
-			});
-
-			if (frees_ui_zones)
-			{
-				free_mod_zone();
-			}
-
-			if (should_add_mod_zone(data))
-			{
-				console::info("[Fastfiles] Loading zone '%s' for mod '%s'\n", mod_zone_name, mods::get_loaded_mod().data());
-
-				game::XZoneInfo info{};
-				info.name = mod_zone_name;
-				info.allocFlags = mod_zone_alloc_flags;
-				info.freeFlags = 0;
-				data.emplace_back(info);
-			}
-
-			game::DB_LoadXAssets(data.data(), static_cast<unsigned int>(data.size()), sync_mode);
-		}
-
 		game::mp::XZone* get_zone(const unsigned int index)
 		{
 			if (index >= max_zone_slots)
@@ -451,6 +422,35 @@ namespace fastfiles
 	bool is_supported()
 	{
 		return game::environment::uses_multiplayer_binary() && !game::environment::is_dedicated();
+	}
+
+	void load_zones_with_optional_mod(game::XZoneInfo* zones, const unsigned int count, const game::DBSyncMode sync_mode)
+	{
+		std::vector<game::XZoneInfo> data(zones, zones + count);
+
+		// The mod zone shares the lifetime of the ui zones
+		const auto frees_ui_zones = std::ranges::any_of(data, [](const game::XZoneInfo& zone)
+		{
+			return (zone.freeFlags & ui_zone_alloc_flags) != 0;
+		});
+
+		if (frees_ui_zones)
+		{
+			free_mod_zone();
+		}
+
+		if (should_add_mod_zone(data))
+		{
+			console::info("[Fastfiles] Loading zone '%s' for mod '%s'\n", mod_zone_name, mods::get_loaded_mod().data());
+
+			game::XZoneInfo info{};
+			info.name = mod_zone_name;
+			info.allocFlags = mod_zone_alloc_flags;
+			info.freeFlags = 0;
+			data.emplace_back(info);
+		}
+
+		game::DB_LoadXAssets(data.data(), static_cast<unsigned int>(data.size()), sync_mode);
 	}
 
 	bool exists(const std::string& zone)
@@ -747,9 +747,9 @@ namespace fastfiles
 			utils::hook::set<std::uint8_t>(0x4A6BC3_g, 0xEB);
 
 			// ui group free and reload, and the post gfx group load, all call DB_LoadXAssets
-			utils::hook::call(0x8DF12_g, db_load_xassets_stub);
-			utils::hook::call(0x8DFCD_g, db_load_xassets_stub);
-			utils::hook::call(0x89B38B_g, db_load_xassets_stub);
+			utils::hook::call(0x8DF12_g, load_zones_with_optional_mod);
+			utils::hook::call(0x8DFCD_g, load_zones_with_optional_mod);
+			utils::hook::call(0x89B38B_g, load_zones_with_optional_mod);
 
 			// skip localized zones if map is zone is custom
 			const auto skip_localized_stub = utils::hook::assemble([](utils::hook::assembler& a)

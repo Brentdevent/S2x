@@ -15,6 +15,7 @@ namespace fastfiles
 
 	bool is_supported();
 
+	void load_zones_with_optional_mod(game::XZoneInfo* zones, unsigned int count, game::DBSyncMode sync_mode);
 	bool exists(const std::string& zone);
 	bool map_exists(const std::string& map);
 	void set_loading_map(std::string_view map);
