@@ -388,6 +388,12 @@ namespace game
 		WEAK symbol<void()> G_SetWeaponConfigstrings{ 0x55C7B0 };
 		WEAK symbol<void(unsigned int weaponIndex)> G_RegisterWeapon{ 0x55B380 };
 		WEAK symbol<Weapon(const char* name, void(*register_callback)(unsigned int weaponIndex))> BG_GetWeaponIndexForName{ 0x3B6EF0 };
+		WEAK symbol<const char*(unsigned int index)> CL_GetConfigString{ 0x79160 };
+		WEAK symbol<void(int localClientNum, unsigned int weaponIndex)> CG_SetupWeaponConfigString{ 0x524A0 };
+		WEAK symbol<void()> CG_RefreshWeaponHud{ 0x4E510 };
+		WEAK symbol<void(int localClientNum, const std::byte* snapshot)> CG_SetInitialSnapshot{ 0x43BAF0 };
+		WEAK symbol<unsigned int()> BG_GetNumWeapons{ 0x3B5F90 };
+		WEAK symbol<const XAssetHeader> bg_weaponCompleteDefs{ 0x8A9C660 };
 		WEAK symbol<int(mp::playerState_s* ps, const Weapon* weapon, int dualWield, int startAlt,
 			int a5, unsigned char sourceClientNum, unsigned short a7, unsigned short a8)> G_GivePlayerWeapon{ 0x5C5290 };
 		WEAK symbol<void(mp::playerState_s* ps, const Weapon* weapon, int hadWeapon)> G_InitializeAmmo{ 0x55AD90 };
