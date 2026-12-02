@@ -406,6 +406,7 @@ namespace game
 		int rowCount;
 		StringTableCell* values;
 	};
+	static_assert(sizeof(StringTable) == 0x18);
 
 	enum netadrtype_t : int
 	{
@@ -737,6 +738,7 @@ namespace game
 		int len;
 		const char* buffer;
 	};
+	static_assert(sizeof(RawFile) == 0x18);
 
 	struct MapEnts
 	{
