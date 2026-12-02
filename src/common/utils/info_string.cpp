@@ -29,6 +29,11 @@ namespace utils
 		this->key_value_pairs_[key] = value;
 	}
 
+	void info_string::remove(const std::string& key)
+	{
+		this->key_value_pairs_.erase(key);
+	}
+
 	std::string info_string::get(const std::string& key) const
 	{
 		const auto value = this->key_value_pairs_.find(key);

@@ -4,6 +4,7 @@
 #include "upnp.hpp"
 #include "upnp/protocol.hpp"
 #include "command.hpp"
+#include "content_server.hpp"
 #include "console/console.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
@@ -81,6 +82,7 @@ namespace upnp
 			std::uint32_t discovery_address{};
 			std::uint16_t port{};
 			std::uint16_t mapped_port{};
+			std::uint16_t content_port{};
 			std::uint64_t generation{};
 			clock::time_point deadline{};
 			clock::time_point renew_at{};
@@ -94,6 +96,28 @@ namespace upnp
 		};
 
 		std::unique_ptr<mapping> active;
+		std::unique_ptr<mapping> content_mapping;
+		clock::time_point content_retry_at{};
+
+		template <typename T>
+		mapping* find_mapping(T matches)
+		{
+			for (auto* value : {active.get(), content_mapping.get()})
+			{
+				if (value && matches(*value))
+				{
+					return value;
+				}
+			}
+
+			return nullptr;
+		}
+
+		mapping* mapping_for(const upnp_device* device)
+		{
+			return find_mapping([device](const mapping& value) { return device == &value.client.device; });
+		}
+
 		clock::time_point retry_at{};
 		std::string last_error;
 
@@ -112,16 +136,26 @@ namespace upnp
 		{
 			const std::lock_guard lock(mutex);
 
-			if (!active || device != &active->client.device)
+			auto* value = mapping_for(device);
+			if (!value)
 			{
 				return soap_hook.invoke<int>(device, action, body);
 			}
 
 			// A99E90 incorrectly uses +472 after a conflict changes +474. Also
 			// bound orphaned mappings after a crash with a renewable finite lease.
-			active->action = action;
+			value->action = action;
+			if (value->content_port && value->action == "AddPortMapping")
+			{
+				device->external_port = value->content_port;
+			}
 
-			const auto adapted = policy::soap_body(action, body, device->external_port);
+			const auto adapted = policy::soap_body(action, body, device->external_port, value->content_port != 0);
+			if (adapted.empty() && value->content_port && value->action == "AddPortMapping")
+			{
+				return 0;
+			}
+
 			const auto result = soap_hook.invoke<int>(device, action, adapted.c_str());
 
 			if (result <= 0 || device->request_size >= sizeof(device->request))
@@ -156,7 +190,11 @@ namespace upnp
 				return false;
 			}
 
-			if (!active || static_cast<void*>(socket) != active->client.device.socket)
+			const auto* value = find_mapping([socket](const mapping& entry)
+			{
+				return static_cast<const void*>(socket) == entry.client.device.socket;
+			});
+			if (!value)
 			{
 				return true;
 			}
@@ -165,7 +203,7 @@ namespace upnp
 			// keeps description, Add, ownership lookup and Delete on this NIC.
 			sockaddr_in local{};
 			local.sin_family = AF_INET;
-			local.sin_addr.s_addr = active->discovery_address;
+			local.sin_addr.s_addr = value->discovery_address;
 
 			if (!local.sin_addr.s_addr || bind(static_cast<SOCKET>(*socket),
 				reinterpret_cast<const sockaddr*>(&local), sizeof(local)) == SOCKET_ERROR)
@@ -182,7 +220,8 @@ namespace upnp
 		{
 			const std::lock_guard lock(mutex);
 
-			if (!active || client != &active->client)
+			const auto* value = find_mapping([client](const mapping& entry) { return client == &entry.client; });
+			if (!value)
 			{
 				return discovery_hook.invoke<bool>(client);
 			}
@@ -190,7 +229,7 @@ namespace upnp
 			// Probe one interface per native client. A98380 accepts the first
 			// reply, so broadcasting on every NIC lets a failed router win again.
 			in_addr interface_address{};
-			interface_address.s_addr = active->discovery_address;
+			interface_address.s_addr = value->discovery_address;
 			const auto socket = static_cast<SOCKET>(client->discovery_socket.handle);
 
 			if (!interface_address.s_addr || setsockopt(socket, IPPROTO_IP, IP_MULTICAST_IF,
@@ -413,7 +452,7 @@ namespace upnp
 			const std::lock_guard lock(mutex);
 			const auto pending = receive_hook.invoke<bool>(device);
 
-			if (pending || !active || device != &active->client.device)
+			if (pending || !mapping_for(device))
 			{
 				return pending;
 			}
@@ -458,7 +497,7 @@ namespace upnp
 		{
 			const std::lock_guard lock(mutex);
 
-			if (!active || device != &active->client.device)
+			if (!mapping_for(device))
 			{
 				return http_success_hook.invoke<bool>(device);
 			}
@@ -474,7 +513,7 @@ namespace upnp
 			return protocol::read_http_body({device->response, device->response_size}, body);
 		}
 
-		bool mapping_matches(upnp_device& device)
+		bool mapping_matches(upnp_device& device, const bool tcp)
 		{
 			if (device.response_size >= sizeof(device.response))
 			{
@@ -502,7 +541,7 @@ namespace upnp
 
 			const auto parsed = std::from_chars(port.data(), port.data() + port.size(), number);
 			return parsed.ec == std::errc{} && parsed.ptr == port.data() + port.size() && number == device.internal_port
-				&& fields[1] == internal && fields[2] == "S2x Custom Match";
+				&& fields[1] == internal && fields[2] == (tcp ? "S2x Downloads" : "S2x Custom Match");
 		}
 
 		bool refresh_router(mapping& value)
@@ -594,8 +633,7 @@ namespace upnp
 				// A remembered lease alone cannot establish ownership after a
 				// router restart, and 718 can mean a genuine foreign mapping.
 				close_http(device.socket);
-				const auto body = policy::mapping_key(device.external_port);
-				soap_stub(&device, "GetSpecificPortMappingEntry", body.c_str());
+				soap_stub(&device, "GetSpecificPortMappingEntry", "");
 
 				if (!connect_http(&device))
 				{
@@ -632,7 +670,8 @@ namespace upnp
 				return !refresh_router(value);
 			}
 
-			device.mapping_result = clock::now() < value.lease_expires_at && mapping_matches(device) ? 3 : 0;
+			const auto owned = clock::now() < value.lease_expires_at && mapping_matches(device, value.content_port != 0);
+			device.mapping_result = owned ? 3 : 0;
 			value.lookup = lookup_state::none;
 
 			if (!device.mapping_result)
@@ -644,43 +683,43 @@ namespace upnp
 			return true;
 		}
 
-		void destroy_mapping()
+		void destroy_mapping(std::unique_ptr<mapping>& entry)
 		{
-			if (!active)
+			if (!entry)
 			{
 				return;
 			}
 
-			stop(&active->client, 1);
-			destroy_hook.invoke<void>(&active->client);
-			active.reset();
+			stop(&entry->client, 1);
+			destroy_hook.invoke<void>(&entry->client);
+			entry.reset();
 		}
 
-		void begin_stop()
+		void begin_stop(std::unique_ptr<mapping>& entry)
 		{
-			if (!active || active->cleanup)
+			if (!entry || entry->cleanup)
 			{
 				return;
 			}
 
-			active->endpoint.clear();
+			entry->endpoint.clear();
 
-			if (active->lookup == lookup_state::none)
+			if (entry->lookup == lookup_state::none)
 			{
-				active->deadline = clock::now() + operation_timeout;
+				entry->deadline = clock::now() + operation_timeout;
 			}
 
-			active->cleanup.emplace(clock::now() + operation_timeout);
+			entry->cleanup.emplace(clock::now() + operation_timeout);
 		}
 
-		void pump_stop()
+		void pump_stop(std::unique_ptr<mapping>& entry)
 		{
-			if (!active)
+			if (!entry)
 			{
 				return;
 			}
 
-			auto& value = *active;
+			auto& value = *entry;
 			const auto action = value.cleanup->next(value.client.state, value.client.device.state, clock::now());
 
 			// Native shutdown resets the device even if Delete could not reach
@@ -697,7 +736,7 @@ namespace upnp
 					console::warn("[upnp] Mapping cleanup timed out; its lease will expire.\n");
 				}
 
-				destroy_mapping();
+				destroy_mapping(entry);
 				return;
 			}
 
@@ -717,33 +756,36 @@ namespace upnp
 
 		void drain()
 		{
-			begin_stop();
-
-			if (!active)
+			const auto deadline = clock::now() + 3s;
+			for (auto* slot : {&active, &content_mapping})
 			{
-				return;
+				begin_stop(*slot);
+				const auto& entry = *slot;
+				if (entry)
+				{
+					entry->cleanup->shorten_deadline(deadline);
+					entry->client.config.connection_timeout = entry->client.device.config.connection_timeout = 1.0f;
+				}
 			}
 
-			active->cleanup->shorten_deadline(clock::now() + 3s);
-
-			while (active)
+			while (active || content_mapping)
 			{
-				// Native HTTP timeouts exceed the quit budget. Leave time to
-				// rediscover a changed control URL, verify ownership and Delete.
-				active->client.config.connection_timeout = active->client.device.config.connection_timeout = 1.0f;
-
-				// An in-flight Add may already be installed. Keep waiting for its
-				// acknowledgement within the overall quit budget before cleanup.
-				const auto state = active->client.device.state;
-
-				if (state != 8 && state != 9)
+				for (auto* entry : {&active, &content_mapping})
 				{
-					active->client.config.response_timeout = active->client.device.config.response_timeout = 1.0f;
+					if (*entry)
+					{
+						// Give an in-flight Add time to acknowledge before verifying ownership and deleting it.
+						auto& client = (*entry)->client;
+						if (client.device.state != 8 && client.device.state != 9)
+						{
+							client.config.response_timeout = client.device.config.response_timeout = 1.0f;
+						}
+
+						pump_stop(*entry);
+					}
 				}
 
-				pump_stop();
-
-				if (active)
+				if (active || content_mapping)
 				{
 					Sleep(10);
 				}
@@ -776,21 +818,11 @@ namespace upnp
 				&& address.sin_family == AF_INET && address.sin_port != 0;
 		}
 
-		void start_mapping(const sockaddr_in& address)
+		void start_mapping(std::unique_ptr<mapping>& entry, const sockaddr_in& address, std::vector<bd_sockaddr> addresses,
+			const std::uint32_t interface_address, const mapping* parent = nullptr)
 		{
-			auto addresses = local_addresses();
-			const auto interface_address = next_interface(addresses, address.sin_addr.s_addr, preferred_address());
-
-			if (!interface_address)
-			{
-				tried_interfaces.clear();
-				retry_at = clock::now() + 60s;
-				return;
-			}
-
-			tried_interfaces.insert(interface_address);
-			active = std::make_unique<mapping>();
-			auto& value = *active;
+			entry = std::make_unique<mapping>();
+			auto& value = *entry;
 			value.storage = std::move(addresses);
 
 			const auto address_count = static_cast<std::uint32_t>(value.storage.size());
@@ -805,14 +837,36 @@ namespace upnp
 
 			upnp_config config{};
 			construct_config(&config);
+			if (parent)
+			{
+				value.content_port = parent->mapped_port;
+				config.gateway = parent->gateway;
+				config.only_gateway = true;
+				config.mapping_retries = 0;
+			}
 
 			// A98220 consumes/destroys this native by-value argument.
 			if (!start_hook.invoke<bool>(&value.client, value.port, &value.addresses, &config))
 			{
-				report_failure("Native UPnP initialization failed.");
-				destroy_mapping();
-				retry_at = {};
+				console::warn("[upnp] Native UPnP initialization failed.\n");
+				destroy_mapping(entry);
 			}
+		}
+
+		void start_game_mapping(const sockaddr_in& address)
+		{
+			auto addresses = local_addresses();
+			const auto interface_address = next_interface(addresses, address.sin_addr.s_addr, preferred_address());
+
+			if (!interface_address)
+			{
+				tried_interfaces.clear();
+				retry_at = clock::now() + 60s;
+				return;
+			}
+
+			tried_interfaces.insert(interface_address);
+			start_mapping(active, address, std::move(addresses), interface_address);
 		}
 
 		void renew_mapping(mapping& value)
@@ -849,7 +903,7 @@ namespace upnp
 				{
 					// Failed rediscovery has no usable control URL for a new Add.
 					value.replacing = false;
-					begin_stop();
+					begin_stop(active);
 					return;
 				}
 
@@ -913,6 +967,70 @@ namespace upnp
 			}
 		}
 
+		void tick_content_mapping(const sockaddr_in& address, const bool hosting)
+		{
+			const auto now = clock::now();
+			const auto wanted = hosting && active && !active->cleanup && !active->endpoint.empty()
+				&& active->lease_expires_at > now && content_server::is_hosting_downloads();
+
+			if (content_mapping && (!wanted || content_mapping->generation != network_generation
+				|| content_mapping->socket != active->socket || content_mapping->content_port != active->mapped_port
+				|| content_mapping->discovery_address != active->discovery_address))
+			{
+				begin_stop(content_mapping);
+			}
+
+			if (content_mapping && content_mapping->cleanup)
+			{
+				pump_stop(content_mapping);
+				return;
+			}
+
+			if (!wanted)
+			{
+				content_retry_at = {};
+				return;
+			}
+
+			if (!content_mapping)
+			{
+				if (now < content_retry_at)
+				{
+					return;
+				}
+
+				content_retry_at = now + 30s;
+				start_mapping(content_mapping, address, active->storage, active->discovery_address, active.get());
+				if (!content_mapping)
+				{
+					return;
+				}
+			}
+
+			auto& value = *content_mapping;
+			if (value.client.state == 6 && value.renew_at != clock::time_point{} && now >= value.renew_at)
+			{
+				renew_mapping(value);
+			}
+
+			pump_client(value);
+			if (value.client.state == 6 && value.client.device.mapping_result == 3)
+			{
+				if (now >= value.renew_at)
+				{
+					value.renew_at = now + renew_interval;
+					console::info("[upnp] TCP %s -> local port %u (server downloads).\n", active->endpoint.c_str(), value.port);
+				}
+			}
+			else if (!value.client.state || value.client.state == 7 || now >= value.deadline)
+			{
+				console::warn("[upnp] Could not map TCP port %u for downloads. Forward that TCP port to local port %u.\n",
+					value.content_port, value.port);
+				content_retry_at = now + 30s;
+				begin_stop(content_mapping);
+			}
+		}
+
 		bool is_hosting_party()
 		{
 			if (game::is_local_play())
@@ -957,12 +1075,14 @@ namespace upnp
 			{
 				tried_interfaces.clear();
 				retry_at = {};
-				begin_stop();
+				begin_stop(active);
 			}
+
+			tick_content_mapping(address, hosting);
 
 			if (active && active->cleanup)
 			{
-				pump_stop();
+				pump_stop(active);
 				return;
 			}
 
@@ -980,7 +1100,7 @@ namespace upnp
 					return;
 				}
 
-				start_mapping(address);
+				start_game_mapping(address);
 
 				if (!active)
 				{
@@ -1053,7 +1173,7 @@ namespace upnp
 			}
 
 			retry_at = {};
-			begin_stop();
+			begin_stop(active);
 		}
 	}
 

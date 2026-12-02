@@ -92,6 +92,18 @@ END
 //
 
 ID_ICON               ICON   "resources/icon.ico"
+
+DOWNLOAD_CONSENT DIALOGEX 0, 0, 300, 132
+STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOPMOST
+CAPTION "S2x - Session content"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", DOWNLOAD_DETAILS, 10, 9, 280, 92, SS_NOPREFIX
+    PUSHBUTTON      "Download && Join", IDOK, 135, 108, 88, 16
+    DEFPUSHBUTTON   "Cancel", IDCANCEL, 230, 108, 60, 16
+END
+
 IMAGE_SPLASH          BITMAP "resources/splash.bmp"
 IMAGE_LOGO            BITMAP "resources/logo.bmp"
 

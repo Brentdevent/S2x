@@ -2,6 +2,8 @@
 #include "loader/component_loader.hpp"
 
 #include "game/game.hpp"
+#include "game/content.hpp"
+#include "game/content_manifest.hpp"
 
 #include "arena.hpp"
 #include "console/console.hpp"
@@ -17,8 +19,6 @@ namespace arena
 {
 	namespace
 	{
-		constexpr auto arena_buffer_size = 0x18000u;
-
 		std::recursive_mutex arena_mutex;
 		std::vector<std::string> generated_maps;
 
@@ -34,32 +34,41 @@ namespace arena
 
 		std::vector<std::filesystem::path> get_arena_roots()
 		{
-			std::vector<std::filesystem::path> roots;
-			for (const auto& path : filesystem::get_search_paths())
-			{
-				roots.emplace_back(path);
-			}
-
+			auto roots = filesystem::get_search_paths();
 			roots.emplace_back(utils::nt::library{}.get_folder());
 			return roots;
 		}
 
 		void add_arena_file(const std::filesystem::path& path, std::vector<std::string>& map_names,
-			std::string& arenas)
+			std::string& arenas, const std::size_t capacity)
 		{
-			const auto map_name = utils::string::to_lower(path.stem().string());
-			if (std::ranges::find(map_names, map_name) != map_names.end())
+			const auto map_name = utils::string::to_lower(utils::io::path_to_utf8(path.stem()));
+
+			if (content::is_stock_map_zone(map_name) || std::ranges::find(map_names, map_name) != map_names.end())
 			{
 				return;
 			}
 
+			// Reserve the entry's leading newline and the native buffer's terminating NUL.
+			const auto available = capacity > arenas.size() + 2 ? capacity - arenas.size() - 2 : 0;
 			std::string data;
-			if (!utils::io::read_file(path.generic_string(), &data) || data.empty())
+			if (!utils::io::read_file(path, &data, std::min(available, content::max_arena_size)))
+			{
+				std::error_code error;
+				if (std::filesystem::file_size(path, error) > available && !error)
+				{
+					console::warn("[Arena] Not enough space in the arena buffer for '%s', skipping it\n", utils::io::path_to_utf8(path).data());
+				}
+
+				return;
+			}
+
+			if (data.empty())
 			{
 				return;
 			}
 
-			console::debug("[Arena] Adding '%s'\n", path.generic_string().data());
+			console::debug("[Arena] Adding '%s'\n", utils::io::path_to_utf8(path).data());
 
 			map_names.emplace_back(map_name);
 			arenas.append("\n");
@@ -67,75 +76,85 @@ namespace arena
 		}
 
 		void add_generated_arena(const std::string& map_name, std::vector<std::string>& map_names,
-			std::string& arenas)
+			std::string& arenas, const std::size_t capacity)
 		{
-			if (std::ranges::find(map_names, map_name) != map_names.end())
+			if (content::is_stock_map_zone(map_name) || std::ranges::find(map_names, map_name) != map_names.end())
 			{
 				return;
 			}
 
+			const std::string_view entry = utils::string::va("\n{\n\tmap \"%s\"\n\tlongname \"%s\"\n}\n",
+				map_name.data(), map_name.data());
+			if (arenas.size() + entry.size() >= capacity)
+			{
+				console::warn("[Arena] Not enough space in the arena buffer for '%s', skipping it\n", map_name.data());
+				return;
+			}
+
 			map_names.emplace_back(map_name);
-			arenas.append(utils::string::va("\n{\n\tmap \"%s\"\n\tlongname \"%s\"\n}\n",
-				map_name.data(), map_name.data()));
+			arenas.append(entry);
 		}
 
 		void for_each_file(const std::filesystem::path& directory,
 			const std::function<void(const std::filesystem::directory_entry&)>& callback)
 		{
 			std::error_code error;
-			if (!std::filesystem::is_directory(directory, error) || error)
+			for (std::filesystem::directory_iterator it(directory, error), end; !error && it != end; it.increment(error))
 			{
-				return;
-			}
-
-			for (const auto& entry : std::filesystem::directory_iterator(directory, error))
-			{
-				callback(entry);
+				callback(*it);
 			}
 		}
 
-		std::string get_custom_arenas()
+		std::string get_custom_arenas(const std::size_t capacity)
 		{
 			std::lock_guard _(arena_mutex);
 
 			std::vector<std::string> map_names;
 			std::string arenas;
+			const auto selected = fastfiles::get_session_usermap_arena();
+			if (!selected.empty())
+			{
+				add_arena_file(selected, map_names, arenas, capacity);
+				add_generated_arena(utils::io::path_to_utf8(selected.stem()), map_names, arenas, capacity);
+			}
 
 			for (const auto& root : get_arena_roots())
 			{
 				// zone/<map>.arena next to the map fastfile
 				for_each_file(root / "zone", [&](const std::filesystem::directory_entry& entry)
 				{
-					if (entry.is_regular_file() && entry.path().extension() == ".arena")
+					std::error_code error;
+					if (_wcsicmp(entry.path().extension().c_str(), L".arena") == 0 && entry.is_regular_file(error))
 					{
-						add_arena_file(entry.path(), map_names, arenas);
+						add_arena_file(entry.path(), map_names, arenas, capacity);
 					}
 				});
 
 				// usermaps/<map>/<map>.arena, generated when only the fastfile is there
 				for_each_file(root / "usermaps", [&](const std::filesystem::directory_entry& entry)
 				{
-					const auto map_name = utils::string::to_lower(entry.path().filename().string());
-					if (!entry.is_directory() || !is_valid_map_name(map_name))
+					const auto map_name = utils::string::to_lower(utils::io::path_to_utf8(entry.path().filename()));
+					std::error_code error;
+					if (!is_valid_map_name(map_name) || content::is_stock_map_zone(map_name) || !entry.is_directory(error))
 					{
 						return;
 					}
 
 					const auto arena_path = entry.path() / (map_name + ".arena");
-					if (utils::io::file_exists(arena_path.generic_string()))
+					if (utils::io::file_exists(arena_path.wstring()))
 					{
-						add_arena_file(arena_path, map_names, arenas);
+						add_arena_file(arena_path, map_names, arenas, capacity);
 					}
-					else if (utils::io::file_exists((entry.path() / (map_name + ".ff")).generic_string()))
+					else if (utils::io::file_exists((entry.path() / (map_name + ".ff")).wstring()))
 					{
-						add_generated_arena(map_name, map_names, arenas);
+						add_generated_arena(map_name, map_names, arenas, capacity);
 					}
 				});
 			}
 
 			for (const auto& map_name : generated_maps)
 			{
-				add_generated_arena(map_name, map_names, arenas);
+				add_generated_arena(map_name, map_names, arenas, capacity);
 			}
 
 			return arenas;
@@ -154,17 +173,11 @@ namespace arena
 				buffer[0] = '\0';
 			}
 
-			const auto custom_arenas = get_custom_arenas();
-			if (custom_arenas.empty())
-			{
-				return result;
-			}
-
 			const auto length = strnlen(buffer, static_cast<size_t>(size));
 			const auto remaining = static_cast<size_t>(size) - length;
-			if (custom_arenas.size() >= remaining)
+			const auto custom_arenas = get_custom_arenas(remaining);
+			if (custom_arenas.empty() || custom_arenas.size() >= remaining)
 			{
-				console::warn("[Arena] Custom arenas do not fit in the arena buffer, skipping them\n");
 				return result;
 			}
 
@@ -177,10 +190,15 @@ namespace arena
 	{
 		void reparse_arenas()
 		{
-			// GameInfo_UpdateArenas only reparses the arena file when this flag is set (0x650A74)
-			*game::mp::ui_arenas_dirty = 1;
+			mark_dirty();
 			game::GameInfo_UpdateArenas();
 		}
+	}
+
+	void mark_dirty()
+	{
+		// GameInfo_UpdateArenas only reparses the arena file when this flag is set (0x650A74).
+		*game::mp::ui_arenas_dirty = 1;
 	}
 
 	map_registration_scope::map_registration_scope()
@@ -230,7 +248,7 @@ namespace arena
 	{
 		const auto name = utils::string::to_lower(map_name);
 		if (!game::environment::uses_multiplayer_binary() || !is_valid_map_name(name) || name.ends_with("_load")
-			|| !fastfiles::exists(name))
+			|| content::is_stock_map_zone(name) || !fastfiles::map_exists(name))
 		{
 			return false;
 		}

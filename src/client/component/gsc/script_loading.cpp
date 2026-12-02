@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 #include "game/game.hpp"
+#include "game/content.hpp"
 #include "game/dvars.hpp"
 
 #include <utils/compression.hpp>
@@ -72,7 +73,7 @@ namespace gsc
 
 		bool read_raw_script_file(const std::string& name, std::string* data)
 		{
-			if (filesystem::read_file(name, data))
+			if (filesystem::read_file(name, data, nullptr, content::max_script_size))
 			{
 				return true;
 			}
@@ -246,12 +247,12 @@ namespace gsc
 
 		void load_scripts_from_folder(const std::filesystem::path& root_dir, const std::filesystem::path& script_dir)
 		{
-			console::info("Scanning directory '%s' for custom GSC scripts...\n", script_dir.generic_string().data());
+			console::info("Scanning directory '%s' for custom GSC scripts...\n", utils::io::path_to_utf8(script_dir).data());
 
-			const auto scripts = utils::io::list_files(script_dir.generic_string());
+			const auto scripts = utils::io::list_files(script_dir);
 			for (const auto& script : scripts)
 			{
-				if (!script.string().ends_with(".gsc"))
+				if (_wcsicmp(script.extension().c_str(), L".gsc") != 0)
 				{
 					continue;
 				}
@@ -269,7 +270,7 @@ namespace gsc
 			const auto load = [&root_dir](const std::filesystem::path& folder) -> void
 			{
 				const std::filesystem::path script_dir = root_dir / folder;
-				if (utils::io::directory_exists(script_dir.generic_string()))
+				if (utils::io::directory_exists(script_dir))
 				{
 					load_scripts_from_folder(root_dir, script_dir);
 				}

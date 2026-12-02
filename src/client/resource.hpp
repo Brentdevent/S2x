@@ -37,3 +37,6 @@
 #define LAUNCHER_ZOMBIES       407
 #define LAUNCHER_LICENSES      408
 #define LAUNCHER_WORDMARK      409
+
+#define DOWNLOAD_CONSENT       410
+#define DOWNLOAD_DETAILS       411

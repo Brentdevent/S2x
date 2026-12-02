@@ -171,6 +171,8 @@ namespace game
 
 	WEAK symbol<void(uint16_t ent, const char* menu)> CG_RegisterHubVendorTarget{ 0x2ED20 };
 
+	// Native getter used by the MP/Zombies Engine.InFrontend Lua binding.
+	WEAK symbol<bool()> UI_InFrontend{ 0x3189F0 };
 	WEAK symbol<void(int localClientNum, const char** args)> UI_RunMenuScript{ 0x746A50 };
 	WEAK symbol<void(int localClientNum)> UI_StartServer{ 0x74A440 };
 	WEAK symbol<void()> GameInfo_UpdateArenas{ 0x650A70 };
@@ -385,6 +387,7 @@ namespace game
 
 		WEAK symbol<HANDLE(int folder, const char* filename)> Sys_CreateFile{ 0x770450 };
 
+		WEAK symbol<XAssetEntry*(XAssetType type, const char* name)> DB_FindXAssetEntry{ 0xA0FC0 };
 		WEAK symbol<unsigned int> db_hashTable{ 0x27D1110 };
 		WEAK symbol<XAssetEntry> g_assetEntryPool{ 0x50F60E0 };
 		WEAK symbol<void*> g_assetPool{ 0xB2F780 };

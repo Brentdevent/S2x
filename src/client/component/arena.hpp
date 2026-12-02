@@ -24,5 +24,7 @@ namespace arena
 		bool keep_ = false;
 	};
 
+	// Refresh the catalog on the next native arena update. Call from the main thread.
+	void mark_dirty();
 	bool register_map(const std::string& map_name);
 }

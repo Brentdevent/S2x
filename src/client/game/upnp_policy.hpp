@@ -9,25 +9,42 @@ namespace upnp::policy
 {
 	constexpr unsigned lease_seconds = 300;
 
-	inline std::string mapping_key(const std::uint16_t external_port)
+	inline std::string mapping_key(const std::uint16_t external_port, const bool tcp = false)
 	{
 		return "<NewRemoteHost></NewRemoteHost>\r\n<NewExternalPort>"
 			+ std::to_string(external_port)
-			+ "</NewExternalPort>\r\n<NewProtocol>UDP</NewProtocol>\r\n";
+			+ "</NewExternalPort>\r\n<NewProtocol>" + (tcp ? "TCP" : "UDP") + "</NewProtocol>\r\n";
 	}
 
 	inline std::string soap_body(const std::string_view action, const std::string_view body,
-		const std::uint16_t external_port)
+		const std::uint16_t external_port, const bool tcp = false)
 	{
-		if (action == "DeletePortMapping")
+		if (action == "DeletePortMapping" || action == "GetSpecificPortMappingEntry")
 		{
-			return mapping_key(external_port);
+			return mapping_key(external_port, tcp);
 		}
 
 		std::string result{body};
 
 		if (action == "AddPortMapping")
 		{
+			if (tcp)
+			{
+				// Keep the native internal address/port and use the public port of the game invite.
+				constexpr std::string_view udp = "<NewProtocol>UDP</NewProtocol>";
+				constexpr std::string_view port = "<NewExternalPort>";
+				const auto protocol = result.find(udp);
+				const auto start = result.find(port);
+				const auto end = result.find("</NewExternalPort>", start);
+				if (protocol == std::string::npos || start == std::string::npos || end == std::string::npos)
+				{
+					return {};
+				}
+
+				result.replace(protocol, udp.size(), "<NewProtocol>TCP</NewProtocol>");
+				result.replace(start + port.size(), end - start - port.size(), std::to_string(external_port));
+			}
+
 			constexpr std::string_view old_lease = "<NewLeaseDuration>0</NewLeaseDuration>";
 
 			if (const auto offset = result.find(old_lease); offset != std::string::npos)
@@ -42,7 +59,7 @@ namespace upnp::policy
 			{
 				// Keep the body smaller than stock: A99650's SOAP envelope buffer
 				// is fixed at 682 bytes, even though the HTTP buffer is larger.
-				result.replace(offset, old_description.size(), "S2x Custom Match");
+				result.replace(offset, old_description.size(), tcp ? "S2x Downloads" : "S2x Custom Match");
 			}
 		}
 

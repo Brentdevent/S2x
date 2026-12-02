@@ -302,6 +302,11 @@ public:
 				return 1;
 			}
 
+			if (message == WM_ACTIVATE && LOWORD(w_param) != WA_INACTIVE)
+			{
+				this->activated_ = true;
+			}
+
 			if (message == WM_SIZE)
 			{
 				this->dimensions_ = {LOWORD(l_param), HIWORD(l_param)};
@@ -400,6 +405,11 @@ public:
 
 			DWORD delay = 250;
 
+			if (this->update_handler_)
+			{
+				this->update_handler_(std::exchange(this->activated_, false));
+			}
+
 			if (this->dimensions_.x > 0 && this->dimensions_.y > 0 && !IsIconic(*this->window_))
 			{
 				this->render();
@@ -432,11 +442,13 @@ public:
 	std::unique_ptr<render_interface> renderer_;
 	Rml::Context* context_{};
 	std::function<void(Rml::Event&)> event_handler_;
+	std::function<void(bool)> update_handler_;
 	std::exception_ptr error_;
 	Rml::Vector2i dimensions_{};
 	bool initialized_{};
 	bool resize_{true};
 	bool running_{true};
+	bool activated_{};
 	std::unique_ptr<window> window_;
 };
 
@@ -460,6 +472,16 @@ void rml_window::set_event_handler(std::function<void(Rml::Event&)> handler)
 void rml_window::run() const
 {
 	this->impl_->run();
+}
+
+void rml_window::set_update_handler(std::function<void(bool)> handler)
+{
+	this->impl_->update_handler_ = std::move(handler);
+}
+
+HWND rml_window::get_handle() const
+{
+	return *this->impl_->window_;
 }
 
 void rml_window::close()

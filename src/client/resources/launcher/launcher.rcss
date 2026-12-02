@@ -196,7 +196,7 @@ button:focus-visible
     bottom: 0;
 }
 
-#menu-options, #menu-profiles
+#menu-profiles
 {
     overflow: visible;
 }
@@ -216,6 +216,16 @@ button:focus-visible
 .option-row + .option-row
 {
     margin-top: 10dp;
+}
+
+#menu-options .option-row
+{
+    padding: 10dp 18dp;
+}
+
+#downloads-folder
+{
+    word-break: break-all;
 }
 
 button.option-row:hover, button.option-row:focus-visible
@@ -362,7 +372,7 @@ button.option-row:hover, button.option-row:focus-visible
     align-items: center;
 }
 
-#profile-name, #create-profile
+#profile-name, .option-button
 {
     padding: 7dp 10dp;
     border: 1dp #ffffff38;
@@ -378,13 +388,15 @@ button.option-row:hover, button.option-row:focus-visible
     cursor: text;
 }
 
-#create-profile
+.option-button
 {
     margin-left: 8dp;
     flex-shrink: 0;
+    font-family: launcher-body;
+    font-size: 1.4vw;
 }
 
-#profile-name:focus, #create-profile:focus-visible, #create-profile:hover
+#profile-name:focus, .option-button:focus-visible, .option-button:hover
 {
     border-color: #e0b458;
 }
