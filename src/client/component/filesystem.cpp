@@ -108,19 +108,10 @@ namespace filesystem
 			static std::once_flag initialized;
 			std::call_once(initialized, []()
 			{
-				const auto base = std::filesystem::path{
-					utils::nt::library{}.get_folder()
-				};
-
-				register_path(base / "main");
-				register_path(base / "raw");
-				register_path(base / "raw_shared");
-				register_path(base / "devraw_shared");
-				register_path(base / "devraw");
-
-				// Client custom folders
-				register_path(base / "s2x");
-				register_path(game::get_appdata_path() / "data");
+				for (const auto& path : get_base_search_paths())
+				{
+					register_path(path);
+				}
 			});
 		}
 
@@ -140,7 +131,7 @@ namespace filesystem
 		return data;
 	}
 
-	bool read_file(const std::string& path, std::string* data, std::string* real_path)
+	bool read_file(const std::string& path, std::string* data, std::string* real_path, const std::size_t max_size)
 	{
 		if (!data)
 		{
@@ -149,13 +140,13 @@ namespace filesystem
 
 		for (const auto& search_path : snapshot_search_paths())
 		{
-			const auto path_ = search_path / path;
+			const auto path_ = (search_path / path).lexically_normal();
 
-			if (utils::io::read_file(path_.generic_string(), data))
+			if (utils::io::read_file(path_, data, max_size))
 			{
 				if (real_path)
 				{
-					*real_path = path_.generic_string();
+					*real_path = utils::io::path_to_utf8(path_);
 				}
 
 				return true;
@@ -169,13 +160,13 @@ namespace filesystem
 	{
 		for (const auto& search_path : snapshot_search_paths())
 		{
-			const auto path_ = search_path / path;
+			const auto path_ = (search_path / path).lexically_normal();
 
-			if (utils::io::file_exists(path_.generic_string()))
+			if (utils::io::file_exists(path_.wstring()))
 			{
 				if (real_path)
 				{
-					*real_path = path_.generic_string();
+					*real_path = utils::io::path_to_utf8(path_);
 				}
 
 				return true;
@@ -208,7 +199,7 @@ namespace filesystem
 
 		if (inserted)
 		{
-			console::debug("[FS] Registering path '%s'\n", normalized.generic_string().data());
+			console::debug("[FS] Registering path '%s'\n", utils::io::path_to_utf8(normalized).data());
 		}
 	}
 
@@ -224,33 +215,31 @@ namespace filesystem
 
 		if (removed)
 		{
-			console::debug("[FS] Unregistering path '%s'\n", normalized.generic_string().data());
+			console::debug("[FS] Unregistering path '%s'\n", utils::io::path_to_utf8(normalized).data());
 		}
 	}
 
-	std::vector<std::string> get_search_paths()
+	const std::vector<std::filesystem::path>& get_base_search_paths()
 	{
-		std::vector<std::string> paths{};
-
-		for (const auto& path : snapshot_search_paths())
-		{
-			paths.push_back(path.generic_string());
-		}
+		static const auto base = utils::nt::library{}.get_folder();
+		static const std::vector<std::filesystem::path> paths{
+			base / "main", base / "raw", base / "raw_shared", base / "devraw_shared", base / "devraw",
+			base / "s2x", game::get_appdata_path() / "data"
+		};
 
 		return paths;
 	}
 
-	std::vector<std::string> get_search_paths_rev()
+	std::vector<std::filesystem::path> get_search_paths()
 	{
-		std::vector<std::string> paths{};
-		const auto search_paths = snapshot_search_paths();
+		const auto paths = snapshot_search_paths();
+		return {paths.begin(), paths.end()};
+	}
 
-		for (auto i = search_paths.rbegin(); i != search_paths.rend(); ++i)
-		{
-			paths.push_back(i->generic_string());
-		}
-
-		return paths;
+	std::vector<std::filesystem::path> get_search_paths_rev()
+	{
+		const auto paths = snapshot_search_paths();
+		return {paths.rbegin(), paths.rend()};
 	}
 
 	class component final : public generic_component

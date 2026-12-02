@@ -304,6 +304,7 @@ project "client"
 	files {"./src/client/**.rc", "./src/client/**.hpp", "./src/client/**.cpp", "./src/client/resources/**.*"}
 
 	includedirs {"./src/client", "./src/common", "%{prj.location}/src"}
+	externalincludedirs {"./deps/httplib"}
 
 	resincludedirs {"$(ProjectDir)src"}
 

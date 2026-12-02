@@ -4,6 +4,7 @@
 #include "console/console.hpp"
 #include "command.hpp"
 #include "dedicated_party.hpp"
+#include "fastfiles.hpp"
 #include "headquarters.hpp"
 #include "scheduler.hpp"
 
@@ -336,7 +337,7 @@ namespace dedicated
 					*reinterpret_cast<bool*>(0x1BD36FA_g) = true;
 				}
 
-				game::DB_LoadXAssets(zones.data(), zone_count, game::DB_LOAD_ASYNC);
+				fastfiles::load_zones_with_optional_mod(zones.data(), zone_count, game::DB_LOAD_ASYNC);
 
 				// Preserve the one-time portion of S2's native post-load order.
 				utils::hook::invoke<void>(0x86F080_g);

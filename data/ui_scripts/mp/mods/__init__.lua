@@ -116,7 +116,7 @@ local function build_options(controller)
         options[#options + 1] = {
             buttonType = "GenericButton",
             buttonText = "No Compatible Mods Found",
-            buttonDesc = "Add a mod folder under s2x/mods with scripts and/or ui_scripts. Optional meta.json supports mode: mp, zm, or mp, zm.",
+            buttonDesc = "Place each mod in its own folder under mods in the game directory. A mod can contain scripts, ui_scripts, or zone. Optional meta.json selects Multiplayer, Zombies, or both.",
             buttonActionFunc = function() end,
         }
         return options

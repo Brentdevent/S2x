@@ -10,8 +10,24 @@
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 
+#include <format>
+
 namespace
 {
+	std::string format_size(const std::uint64_t bytes)
+	{
+		constexpr std::array units{"B", "KiB", "MiB", "GiB", "TiB"};
+		auto size = static_cast<double>(bytes);
+		std::size_t unit{};
+		while (size >= 1024 && unit + 1 < units.size())
+		{
+			size /= 1024;
+			++unit;
+		}
+
+		return unit ? std::format("{:.1f} {}", size, units[unit]) : std::format("{} B", bytes);
+	}
+
 	std::filesystem::path get_launch_options_file()
 	{
 		return game::get_appdata_path() / "launcher-options.txt";
@@ -36,6 +52,7 @@ void launcher::create_main_menu()
 		});
 	this->document_->GetElementById("licenses-text")
 		->SetInnerRML(Rml::StringUtilities::EncodeRml(std::string(launcher_resources::load("licenses.txt"))));
+	this->main_window_.set_update_handler([this](const bool activated) { this->update_downloads(activated); });
 	this->update_options();
 	this->update_profiles();
 }
@@ -51,6 +68,8 @@ void launcher::show_menu(const std::string& name)
 			link->SetClass("active", name == menu || (name == "licenses" && menu == "about"s));
 		}
 	}
+
+	this->update_downloads(true);
 }
 
 void launcher::update_options()
@@ -84,6 +103,94 @@ void launcher::show_profile_error(const char* id, const std::string& message)
 	auto* error = this->document_->GetElementById(id);
 	error->SetInnerRML(Rml::StringUtilities::EncodeRml(message));
 	error->SetClass("visible", !message.empty());
+}
+
+void launcher::update_downloads(const bool refresh)
+{
+	if ((!refresh && !this->storage_scan_.valid())
+		|| !this->document_->GetElementById("menu-options")->IsClassSet("active"))
+	{
+		return;
+	}
+
+	auto* folder = this->document_->GetElementById("downloads-folder");
+	auto* usage = this->document_->GetElementById("downloads-usage");
+	auto* clear = this->document_->GetElementById("clear-downloads");
+	bool can_clear{};
+	try
+	{
+		if (refresh && !this->storage_scan_.valid())
+		{
+			usage->SetInnerRML("Checking space used...");
+			clear->SetClass("disabled", true);
+			this->storage_scan_ = std::async(std::launch::async, content_storage::inspect);
+		}
+
+		if (this->storage_scan_.wait_for(0ms) != std::future_status::ready)
+		{
+			return;
+		}
+
+		const auto downloads = this->storage_scan_.get();
+		auto text = downloads.bytes ? format_size(*downloads.bytes) + " used" : std::string{};
+		if (downloads.damaged)
+		{
+			text += "  |  Damaged downloads found.";
+		}
+
+		if (downloads.busy)
+		{
+			text += (text.empty() ? "" : "  |  ") + "Close the game or other launcher to clear downloads."s;
+		}
+
+		std::string paths;
+		for (const auto& root : downloads.roots)
+		{
+			if (!paths.empty())
+			{
+				paths += "<br/>";
+			}
+
+			paths += Rml::StringUtilities::EncodeRml(utils::io::path_to_utf8(root));
+		}
+
+		folder->SetInnerRML(paths);
+		usage->SetInnerRML(text);
+		can_clear = !downloads.busy && (downloads.bytes.value_or(0) > 0 || downloads.damaged);
+	}
+	catch (const std::exception& error)
+	{
+		folder->SetInnerRML("");
+		usage->SetInnerRML(Rml::StringUtilities::EncodeRml(error.what()));
+	}
+
+	clear->SetClass("disabled", !can_clear);
+}
+
+void launcher::clear_downloads()
+{
+	const auto owner = this->main_window_.get_handle();
+	try
+	{
+		content_storage::clear([owner](const std::vector<std::filesystem::path>& folders, const std::uint64_t bytes)
+		{
+			auto message = std::format(L"Clear {} of downloaded maps and mods?\n", utils::string::convert(format_size(bytes)));
+			for (const auto& folder : folders)
+			{
+				message += L"\n" + folder.generic_wstring();
+			}
+
+			message += L"\n\nYou can download them again the next time you join a server.";
+			return MessageBoxW(owner, message.c_str(), L"Clear downloaded user content?",
+				MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+		});
+	}
+	catch (const std::exception& error)
+	{
+		MessageBoxA(owner, error.what(), "S2x - Downloaded User Content", MB_OK | MB_ICONINFORMATION);
+	}
+
+	this->update_downloads(true);
 }
 
 void launcher::update_profiles()
@@ -292,6 +399,10 @@ void launcher::process_event(Rml::Event& event)
 	{
 		const auto* input = static_cast<Rml::ElementFormControlInput*>(this->document_->GetElementById("profile-name"));
 		this->change_profile(input->GetValue(), true);
+	}
+	else if (action == "clear-downloads")
+	{
+		this->clear_downloads();
 	}
 	else if (action.starts_with("console:") || action == "toggle-steam" || action == "toggle-update")
 	{

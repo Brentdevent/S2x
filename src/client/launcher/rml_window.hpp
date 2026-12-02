@@ -21,6 +21,8 @@ public:
 
 	Rml::ElementDocument* load_document(const std::string& name);
 	void set_event_handler(std::function<void(Rml::Event&)> handler);
+	void set_update_handler(std::function<void(bool)> handler);
+	HWND get_handle() const;
 	void run() const;
 	void close();
 

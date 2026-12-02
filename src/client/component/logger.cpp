@@ -5,6 +5,7 @@
 #include "game/dvars.hpp"
 
 #include "console/console.hpp"
+#include "fastfiles.hpp"
 #include "imagefiles.hpp"
 
 #include <utils/hook.hpp>
@@ -70,6 +71,10 @@ namespace logger
 			}
 					
 			db_unload_x_zones_hook.invoke<void>(zone_indices, zone_count, create_default);
+			if (game::environment::uses_multiplayer_binary() && !game::environment::is_dedicated())
+			{
+				fastfiles::forget_custom_zones(zone_names);
+			}
 
 			for (const auto& zone_name : zone_names)
 			{
