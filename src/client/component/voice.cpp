@@ -11,6 +11,8 @@
 #include <utils/cryptography.hpp>
 #include <utils/hook.hpp>
 
+#include <mutex>
+
 namespace voice
 {
 	namespace
@@ -22,19 +24,45 @@ namespace voice
 			std::chrono::steady_clock::time_point expires{};
 		};
 
+		enum class voice_origin
+		{
+			microphone,
+			relay
+		};
+
+		struct receiver_budget
+		{
+			std::chrono::steady_clock::time_point expires{};
+			std::uint32_t microphone_bytes{};
+			std::uint32_t relay_bytes{};
+			std::array<std::uint8_t, 48> packets{};
+		};
+
+		struct party_budget
+		{
+			const game::SessionData* session{};
+			std::uint64_t session_id{};
+			std::array<receiver_budget, 48> receivers{};
+		};
+
+		constexpr auto relay_packets_per_talker = 64;
+		constexpr auto relay_bytes_per_receiver = 128 * 1024;
+
 		const game::dvar_t* cl_voice{};
 		const game::dvar_t* sv_voice{};
-		
+
 		bool capture_enabled{true};
 
 		std::array<roster_query, 3> roster_queries{};
 		std::array<roster::permission, 3> roster_permissions{};
 		std::array<roster::reply_limiter, 3> roster_reply_limits{};
-		
+		std::mutex relay_budget_mutex;
+		std::array<party_budget, 3> relay_budgets{};
+		std::array<std::chrono::steady_clock::time_point, 2> dedicated_send_expires{};
+
 		utils::hook::detour update_secure_address_hook;
 		utils::hook::detour start_capture_hook;
 		utils::hook::detour send_local_voice_hook;
-		utils::hook::detour send_peer_voice_hook;
 		utils::hook::detour play_voice_hook;
 
 		bool same_raw_peer(const game::netadr_s& a, const game::netadr_s& b)
@@ -74,7 +102,7 @@ namespace voice
 			if (network::is_raw_address(a) && network::is_raw_address(b))
 			{
 				// Split-screen clients share one physical peer, but separate UDP ports do not.
-				return same_raw_peer(*a, *b);
+				return a->addr == b->addr && a->port == b->port;
 			}
 
 			return utils::hook::invoke<int>(0x66DBD0_g, a, b);
@@ -118,11 +146,33 @@ namespace voice
 			a.jmp(0x87DAF_g);
 		}
 
+		bool same_voice_peer(const game::netadr_s& member, const game::netadr_s& from)
+		{
+			// A secure handle and a raw endpoint are distinct identities even if
+			// the native comparison happens to return the same address.
+			if (network::is_raw_address(&from))
+			{
+				return same_raw_peer(member, from);
+			}
+
+			return !network::is_raw_address(&member) && game::NET_CompareAdr(&member, &from);
+		}
+
 		bool matches_member(const game::SessionData* session, const unsigned int index,
 			const game::netadr_s& from)
 		{
-			return is_raw_member(session, index)
-				&& same_raw_peer(session->members[index].address, from);
+			return session && index < 48 && session->members[index].active
+				&& same_voice_peer(session->members[index].address, from);
+		}
+
+		bool uses_raw_voice(const game::PartyData* party)
+		{
+			const auto& members = party->session->members;
+			return network::is_raw_address(&party->hostAddress)
+				|| std::any_of(std::begin(members), std::end(members), [](const game::SessionMember& member)
+				{
+					return member.active && network::is_raw_address(&member.address);
+				});
 		}
 
 		bool is_active_session(const game::SessionData* session)
@@ -174,6 +224,46 @@ namespace voice
 			return false;
 		}
 
+		char build_voice_routes(game::PartyData* party, const unsigned int local_client,
+			const unsigned char talker, std::uint64_t* routes)
+		{
+			const auto result = utils::hook::invoke<char>(0x4674D0_g, party, local_client, talker, routes);
+			const auto* session = party ? party->session : nullptr;
+			if (!session || !uses_raw_voice(party))
+			{
+				return result;
+			}
+
+			// A secure intermediary can also be assigned a raw listener. Keep native
+			// eligibility, but delegate only to the current host in a mixed session.
+			const auto host = party->hostIndex;
+			const auto can_relay = !game::Party_AreWeHost(party) && matches_member(session, host, party->hostAddress);
+			std::uint64_t forwarded{};
+			for (auto i = 0u; i < 48; ++i)
+			{
+				if (!can_relay || i != host)
+				{
+					const auto direct = 1ULL << i;
+					forwarded |= routes[i] & ~direct;
+					routes[i] &= direct;
+				}
+			}
+
+			if (can_relay)
+			{
+				routes[host] |= forwarded;
+			}
+			else
+			{
+				for (auto i = 0u; i < 48; ++i)
+				{
+					routes[i] |= forwarded & (1ULL << i);
+				}
+			}
+
+			return result;
+		}
+
 		std::uint64_t start_capture(void* capture)
 		{
 			// Use the native failed-start cleanup when capture is disabled. It frees
@@ -209,12 +299,141 @@ namespace voice
 				&& send_local_voice_hook.invoke<bool>(local_client);
 		}
 
-		bool send_peer_voice(game::PartyData* party, const int local_client, const game::netsrc_t source,
+		void replenish_dedicated_send_budget(const int local_client,
+			const std::chrono::steady_clock::time_point now)
+		{
+			if (!game::environment::is_dedicated() || local_client < 0
+				|| static_cast<std::size_t>(local_client) >= dedicated_send_expires.size())
+			{
+				return;
+			}
+
+			std::lock_guard lock(relay_budget_mutex);
+			auto& expires = dedicated_send_expires[local_client];
+			if (now >= expires)
+			{
+				// The client frame at 0x468C90 resets this native counter every second.
+				// Dedicated mode skips that audio frame but still uses 0x4686F0 to relay.
+				auto* count = reinterpret_cast<int*>(0x8BDAAA0_g) + local_client * (0xA38 / sizeof(int));
+				*count = 0;
+				expires = now + std::chrono::seconds{1};
+			}
+		}
+
+		bool allow_host_voice(const game::SessionData* session, const packets::header& header,
+			const unsigned int recipient, const unsigned int size, const voice_origin origin,
+			const std::chrono::steady_clock::time_point now)
+		{
+			std::lock_guard lock(relay_budget_mutex);
+			auto& budget = relay_budgets[header.party];
+			if (budget.session != session || budget.session_id != session->sessionId)
+			{
+				budget = {session, session->sessionId};
+			}
+
+			auto& receiver = budget.receivers[recipient];
+			if (now >= receiver.expires)
+			{
+				receiver = {now + std::chrono::seconds{1}};
+			}
+
+			auto& bytes = origin == voice_origin::microphone ? receiver.microphone_bytes : receiver.relay_bytes;
+			if (receiver.packets[header.talker] >= relay_packets_per_talker
+				|| size > relay_bytes_per_receiver - bytes)
+			{
+				return false;
+			}
+
+			++receiver.packets[header.talker];
+			bytes += size;
+			return true;
+		}
+
+		template <voice_origin origin>
+		bool send_voice_packet(game::PartyData* party, const int local_client, const game::netsrc_t source,
 			const unsigned char member, game::msg_t* message, const bool limited)
 		{
-			// Personal opt-out must not stop relaying another player's voice.
-			return is_voice_enabled(party)
-				&& send_peer_voice_hook.invoke<bool>(party, local_client, source, member, message, limited);
+			if (!is_voice_enabled(party) || member >= 48 || !message || message->overflowed
+				|| !message->data || message->cursize < 2 || message->cursize > message->maxsize)
+			{
+				return false;
+			}
+
+			// Both call sites supply a native-built "v\0" message. Frame lengths were
+			// checked on receipt or produced by the local encoder.
+			packets::header header{};
+			const std::string_view data{message->data + 2, static_cast<std::size_t>(message->cursize - 2)};
+			if (!packets::read_header(data, header) || game::Lobby_GetPartyData(header.party) != party
+				|| !party->session->members[header.talker].active)
+			{
+				return false;
+			}
+
+			const auto hosting = game::Party_AreWeHost(party);
+			const auto raw_party = uses_raw_voice(party);
+			if (origin == voice_origin::relay && !hosting && raw_party)
+			{
+				// Local/split-screen playback has already been handled by the receiver.
+				// Report a handled send so native does not retry or mark the peer unreachable.
+				return true;
+			}
+
+			if (hosting)
+			{
+				const auto now = std::chrono::steady_clock::now();
+				replenish_dedicated_send_budget(local_client, now);
+				if (raw_party && !allow_host_voice(party->session, header, member, message->cursize, origin, now))
+				{
+					return true;
+				}
+			}
+
+			return utils::hook::invoke<bool>(0x468560_g, party, local_client, source, member, message,
+				limited && !(hosting && raw_party));
+		}
+
+		bool forward_party_message(game::PartyData* party, const int local_client, const unsigned char member,
+			const char* data, const int size, const bool limited, const int allow_relay)
+		{
+			// This native dispatcher forwards from our endpoint and loses the sender identity.
+			// Only the party migration and user-group producers use this envelope.
+			if (!data || size <= 0 || size > 2048
+				|| !packets::is_party_relay_payload({data, static_cast<std::size_t>(size)}))
+			{
+				return false;
+			}
+
+			return utils::hook::invoke<bool>(0x191E00_g, party, local_client, member, data, size, limited, allow_relay);
+		}
+
+		void charge_native_send(utils::hook::assembler& a)
+		{
+			// At 0x46879C, SIL is the native limit flag and R15 is the outgoing msg_t.
+			// Only host-budgeted speech sends "v\0" with this flag clear. Charging it
+			// again can silence the same local client while it plays in a second party.
+			const auto charge = a.new_label();
+			const auto check_message = a.new_label();
+			const auto done = a.new_label();
+			a.test(sil, sil);
+			a.jnz(charge);
+			a.cmp(dword_ptr(r15, offsetof(game::msg_t, cursize)), 2);
+			a.jge(check_message);
+
+			a.bind(charge);
+			a.inc(eax);
+			a.mov(dword_ptr(r12, rdx), eax);
+			a.jmp(done);
+
+			a.bind(check_message);
+			a.mov(rcx, ptr(r15, offsetof(game::msg_t, data)));
+			a.test(rcx, rcx);
+			a.jz(charge);
+			a.cmp(word_ptr(rcx), 'v');
+			a.jne(charge);
+
+			a.bind(done);
+			a.mov(rcx, rbx);
+			a.jmp(0x4687A5_g);
 		}
 
 		int play_voice(game::SessionData* session, const unsigned char member, const void* data,
@@ -267,7 +486,7 @@ namespace voice
 			{
 				const auto& member = session->members[i];
 				const auto local = member.address.type == game::NA_LOOPBACK && is_local_user(member.xuid);
-				
+
 				if (!member.active || (!local && !network::is_raw_address(&member.address)))
 				{
 					continue;
@@ -315,7 +534,7 @@ namespace voice
 			roster_permissions[response.party] = {response.session, from.addr, from.port,
 				!members.empty(), std::chrono::steady_clock::now() + 6s};
 			query = {};
-			
+
 			for (const auto& entry : members)
 			{
 				const auto& member = session->members[entry.index];
@@ -345,7 +564,7 @@ namespace voice
 				query = {};
 				auto* party = game::Lobby_GetPartyData(static_cast<int>(i));
 				auto* session = party ? party->session : nullptr;
-				
+
 				if (!is_active_session(session) || game::Party_AreWeHost(party)
 					|| !network::is_raw_address(&party->hostAddress))
 				{
@@ -364,10 +583,10 @@ namespace voice
 				{
 					utils::cryptography::random::get_data(&query.request.challenge, sizeof(query.request.challenge));
 				} while (!query.request.challenge);
-				
+
 				query.host = party->hostAddress;
 				query.expires = std::chrono::steady_clock::now() + 2s;
-				
+
 				network::send(query.host, "s2x_voiceRoster", roster::write_request(query.request));
 			}
 		}
@@ -377,19 +596,22 @@ namespace voice
 	{
 		roster_queries = {};
 		roster_permissions = {};
+		std::lock_guard lock(relay_budget_mutex);
+		relay_budgets = {};
+		dedicated_send_expires = {};
 	}
 
 	bool is_valid_packet(const game::netadr_s& from, const std::string_view command, const game::msg_t& message)
 	{
-		if (!network::is_raw_address(&from))
+		const auto is_voice = command == "v" || command == "V";
+		const auto is_test = command == "vt" || command == "vT" || command == "Vt" || command == "VT";
+		if ((!is_voice && !is_test) || game::is_local_play())
 		{
 			return true;
 		}
 
-		const auto is_voice = command == "v" || command == "V";
-		const auto is_test = command == "vt" || command == "vT" || command == "Vt" || command == "VT";
-
-		if (!is_voice && !is_test)
+		const auto raw_source = network::is_raw_address(&from);
+		if (!raw_source && is_test)
 		{
 			return true;
 		}
@@ -413,6 +635,11 @@ namespace voice
 
 			auto* party = game::Lobby_GetPartyData(static_cast<int>(header.party));
 			const auto* session = party ? party->session : nullptr;
+			if (!raw_source && (!session || !uses_raw_voice(party)))
+			{
+				return true;
+			}
+
 			if (!is_active_session(session) || !is_voice_enabled(party)
 				|| !session->members[header.talker].active)
 			{
@@ -424,19 +651,11 @@ namespace voice
 				return true;
 			}
 
-			// Native relays clear the recipient mask and retain the original talker.
-			if (header.recipients == 0)
-			{
-				for (auto i = 0u; i < 48; ++i)
-				{
-					if (matches_member(session, i, from))
-					{
-						return true;
-					}
-				}
-			}
-
-			return false;
+			// Native relays retain the original talker. Trust only the current host
+			// to forward them; another member must not impersonate an unmuted peer.
+			return header.recipients == 0 && !game::Party_AreWeHost(party)
+				&& same_voice_peer(party->hostAddress, from)
+				&& matches_member(session, party->hostIndex, from);
 		}
 
 		// "vt" updates voice connectivity and the member's address in the stock handler.
@@ -471,15 +690,20 @@ namespace voice
 		void post_unpack() override
 		{
 			sv_voice = game::Dvar_RegisterBool("sv_voice", true, game::DVAR_FLAG_SAVED);
-			send_peer_voice_hook.create(0x4686F0_g, send_peer_voice);
-			
+			// Intercept only actual speech. Party control also uses the underlying sender.
+			utils::hook::call(0x469683_g, send_voice_packet<voice_origin::microphone>);
+			utils::hook::call(0x4691C7_g, send_voice_packet<voice_origin::relay>);
+			utils::hook::call(0x6FA9B_g, forward_party_message);
+			utils::hook::jump(0x46879C_g, utils::hook::assemble(charge_native_send));
+			utils::hook::call(0x4694CC_g, build_voice_routes);
+
 			if (!game::environment::is_dedicated())
 			{
-				cl_voice = game::Dvar_RegisterBool("cl_voice", true, game::DVAR_FLAG_SAVED);	
+				cl_voice = game::Dvar_RegisterBool("cl_voice", true, game::DVAR_FLAG_SAVED);
 				start_capture_hook.create(0x5DBB10_g, start_capture);
 				send_local_voice_hook.create(0x469300_g, send_local_voice);
 				play_voice_hook.create(0x7B2240_g, play_voice);
-				
+
 				// This call supplies the current session in RCX; the stock callee ignores it.
 				utils::hook::call(0x468D88_g, update_capture);
 				scheduler::loop([]
@@ -495,7 +719,7 @@ namespace voice
 			// The native roster advertises secure addresses, which cannot identify
 			// raw S2x peers. Learn their observed UDP endpoints from the current host.
 			update_secure_address_hook.create(0x6FBCA0_g, update_secure_address);
-			
+
 			network::on("s2x_voiceRoster", send_roster);
 			network::on("s2x_voiceRosterResponse", receive_roster);
 

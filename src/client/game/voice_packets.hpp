@@ -11,9 +11,10 @@ namespace voice::packets
 		std::uint64_t recipients;
 		unsigned int talker;
 		unsigned int party;
+		unsigned int frames;
 	};
 
-	inline bool read_voice(const std::string_view data, header& result)
+	inline bool read_header(const std::string_view data, header& result)
 	{
 		// Native "v" packets have a 16-byte header followed by byte-sized frames.
 		if (data.size() < 16)
@@ -34,9 +35,20 @@ namespace voice::packets
 			return false;
 		}
 
-		auto offset = std::size_t{16};
+		result = {recipients & 0xFFFFFFFFFFFFULL, talker, party, count};
+		return true;
+	}
 
-		for (auto i = 0u; i < count; ++i)
+	inline bool read_voice(const std::string_view data, header& result)
+	{
+		header parsed{};
+		if (!read_header(data, parsed))
+		{
+			return false;
+		}
+
+		auto offset = std::size_t{16};
+		for (auto i = 0u; i < parsed.frames; ++i)
 		{
 			if (offset >= data.size())
 			{
@@ -57,7 +69,32 @@ namespace voice::packets
 			return false;
 		}
 
-		result = {recipients & 0xFFFFFFFFFFFFULL, talker, party};
+		result = parsed;
 		return true;
+	}
+
+	inline bool is_party_relay_payload(const std::string_view data)
+	{
+		// Native party senders write a NUL-terminated command before any binary fields.
+		const auto end = data.find('\0');
+		if (end == std::string_view::npos)
+		{
+			return false;
+		}
+
+		auto command = data.substr(0, end);
+		if (command == "ug_my_groups" || command == "ug_groups_confirmed")
+		{
+			return true;
+		}
+
+		if (command.empty() || command.front() < '0' || command.front() > '2')
+		{
+			return false;
+		}
+
+		command.remove_prefix(1);
+		return command == "makehosttest" || command == "migrateto"
+			|| command == "nominee" || command.starts_with("nomigrate ");
 	}
 }
