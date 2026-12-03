@@ -26,13 +26,10 @@ namespace utils
 		}
 	}
 
-	void progress_ui::show(const bool marquee, HWND parent) const
+	bool progress_ui::show(const bool marquee, HWND parent) const
 	{
-		if (this->dialog_)
-		{
-			this->dialog_->StartProgressDialog(parent, nullptr,
-			                                   PROGDLG_AUTOTIME | (marquee ? PROGDLG_MARQUEEPROGRESS : 0), nullptr);
-		}
+		return this->dialog_ && SUCCEEDED(this->dialog_->StartProgressDialog(parent, nullptr,
+			PROGDLG_AUTOTIME | (marquee ? PROGDLG_MARQUEEPROGRESS : 0), nullptr));
 	}
 
 	void progress_ui::set_progress(const size_t current, const size_t max) const

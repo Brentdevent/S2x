@@ -15,6 +15,7 @@ namespace utils
 		info_string(const std::basic_string_view<uint8_t>& buffer);
 
 		void set(const std::string& key, const std::string& value);
+		void remove(const std::string& key);
 		std::string get(const std::string& key) const;
 		std::string build() const;
 

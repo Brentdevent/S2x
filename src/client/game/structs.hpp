@@ -3,7 +3,9 @@
 #define PROTOCOL 1
 
 #ifdef __cplusplus
+#include "types/collision.hpp"
 #include "types/materials.hpp"
+#include "types/rendering.hpp"
 
 namespace game
 {
@@ -457,7 +459,9 @@ namespace game
 		std::uint8_t state;
 		char __pad0[0x10 - sizeof(std::uint8_t)];
 		char name[36];
-		char __pad1[0x5048 - 0x10 - 36];
+		char __pad1[0x88 - 0x10 - 36];
+		std::int16_t unrankedTeamSkill;
+		char __padSkill[0x5048 - 0x88 - sizeof(std::int16_t)];
 		std::uint64_t xuid;
 		char __pad2[0x81C0 - 0x5048 - sizeof(std::uint64_t)];
 	};
@@ -465,6 +469,25 @@ namespace game
 	static_assert(offsetof(PartyMember, name) == 0x10);
 	static_assert(offsetof(PartyMember, xuid) == 0x5048);
 	static_assert(sizeof(PartyMember) == 0x81C0);
+	static_assert(offsetof(PartyMember, unrankedTeamSkill) == 0x88);
+
+	struct PartyTeamGroup
+	{
+		std::uint8_t members[48];
+		int memberCount;
+		int skill;
+		int team;
+	};
+	static_assert(offsetof(PartyTeamGroup, memberCount) == 48);
+	static_assert(offsetof(PartyTeamGroup, skill) == 52);
+	static_assert(offsetof(PartyTeamGroup, team) == 56);
+	static_assert(sizeof(PartyTeamGroup) == 60);
+
+	struct PartyTeamGroups
+	{
+		PartyTeamGroup groups[48];
+		std::uint32_t count;
+	};
 
 	struct PartyActiveClient
 	{
@@ -481,7 +504,7 @@ namespace game
 		PartySettings settings;
 		char __pad1[0x3F8 - 0x250 - sizeof(PartySettings)];
 		PartyMember members[48];
-		char __pad2[0x18633C - 0x3F8 - sizeof(PartyMember) * 48];
+		PartyTeamGroups teamGroups;
 		netadr_s hostAddress;
 		char __padHostAddress[0x1863BC - 0x18633C - sizeof(netadr_s)];
 		std::uint8_t hostIndex;
@@ -497,6 +520,8 @@ namespace game
 	static_assert(offsetof(PartyData, session) == 0x0);
 	static_assert(offsetof(PartyData, settings) == 0x250);
 	static_assert(offsetof(PartyData, members) == 0x3F8);
+	static_assert(offsetof(PartyData, teamGroups) == 0x1857F8);
+	static_assert(offsetof(PartyData, teamGroups) + offsetof(PartyTeamGroups, count) == 0x186338);
 	static_assert(offsetof(PartyData, hostAddress) == 0x18633C);
 	static_assert(offsetof(PartyData, hostIndex) == 0x1863BC);
 	static_assert(offsetof(PartyData, activeClient) == 0x186400);
@@ -560,17 +585,19 @@ namespace game
 	{
 		int state;
 		int joinType;
-		char __pad0[0x158 - 2 * sizeof(int)];
+		char __pad0[0x14 - 2 * sizeof(int)];
+		PartySessionInfo sessionInfo;
+		char __pad1[0x158 - 0x14 - sizeof(PartySessionInfo)];
 		std::uint8_t addressValid;
-		char __pad1[0x15C - 0x158 - sizeof(std::uint8_t)];
+		char __pad2[0x15C - 0x158 - sizeof(std::uint8_t)];
 		netadr_s address;
-		char __pad2[0x794 - 0x15C - sizeof(netadr_s)];
+		char __pad3[0x794 - 0x15C - sizeof(netadr_s)];
 		std::uint8_t memberCount;
 		std::uint8_t subPartyCount;
 		std::uint8_t subPartySizes[48];
-		char __pad3[0x7D8 - 0x796 - 48];
+		char __pad4[0x7D8 - 0x796 - 48];
 		int hasSecondaryLocalClient;
-		char __pad4[0xA8A0 - 0x7D8 - sizeof(int)];
+		char __pad5[0xA8A0 - 0x7D8 - sizeof(int)];
 		int connectAttempts;
 	};
 	static_assert(offsetof(PartyAtomicJoinInfo, connectAttempts) == 0xA8A0);
@@ -579,6 +606,7 @@ namespace game
 	static_assert(offsetof(PartyAtomicJoinInfo, subPartySizes) == 0x796);
 	static_assert(offsetof(PartyAtomicJoinInfo, hasSecondaryLocalClient) == 0x7D8);
 	static_assert(offsetof(PartyAtomicJoinInfo, joinType) == 0x4);
+	static_assert(offsetof(PartyAtomicJoinInfo, sessionInfo) == 0x14);
 	static_assert(offsetof(PartyAtomicJoinInfo, addressValid) == 0x158);
 	static_assert(offsetof(PartyAtomicJoinInfo, address) == 0x15C);
 
@@ -749,6 +777,94 @@ namespace game
 		const char* value;
 		const char* name;
 	}; static_assert(offsetof(LocalizeEntry, name) == 0x8);
+
+	struct FxEffectDef
+	{
+		const char* name;
+		// ...
+	};
+
+	// MP 0x8B5040 strides primary lights by 0xA8 and passes the origin at +0x34.
+	struct ComPrimaryLight
+	{
+		char __pad0[0xC];
+		// MP 0x16C3E5 copies this into the per-light shader color.
+		vec3_t color;
+		char __pad1[0x1C];
+		vec3_t origin;
+		char __pad2[0x68];
+	};
+	static_assert(sizeof(ComPrimaryLight) == 0xA8);
+	static_assert(offsetof(ComPrimaryLight, color) == 0xC);
+	static_assert(offsetof(ComPrimaryLight, origin) == 0x34);
+
+	struct ComWorld
+	{
+		const char* name;
+		char __pad0[0x8];
+		unsigned int primaryLightCount;
+		ComPrimaryLight* primaryLights;
+		char __pad1[0x10];
+	};
+	static_assert(sizeof(ComWorld) == 0x30);
+	static_assert(offsetof(ComWorld, primaryLightCount) == 0x10);
+	static_assert(offsetof(ComWorld, primaryLights) == 0x18);
+
+	// Filled by MP 0xE63A0 (model at +0x8, placement origin at +0x28).
+	struct GfxSceneModel
+	{
+		char __pad0[0x8];
+		XModel* model;
+		char __pad1[0x18];
+		vec3_t origin;
+		char __pad2[0x84];
+	};
+	static_assert(sizeof(GfxSceneModel) == 0xB8);
+	static_assert(offsetof(GfxSceneModel, model) == 0x8);
+	static_assert(offsetof(GfxSceneModel, origin) == 0x28);
+
+	struct FxSpatialFrame
+	{
+		float quat[4];
+		vec3_t origin;
+	};
+	static_assert(sizeof(FxSpatialFrame) == 0x1C);
+
+	// FX effect updates copy frameNow (+0x94) to framePrev (+0xB0), e.g. MP 0x51B8A2.
+	struct FxEffect
+	{
+		const FxEffectDef* def;
+		char __pad0[0x8C];
+		FxSpatialFrame frameNow;
+		FxSpatialFrame framePrev;
+		char __pad1[0x74];
+	};
+	static_assert(sizeof(FxEffect) == 0x140);
+	static_assert(offsetof(FxEffect, frameNow) == 0x94);
+	static_assert(offsetof(FxEffect, framePrev) == 0xB0);
+
+	struct FxSystemLock;
+
+	// MP FX_GetSystem (0x517710) strides by 0x900. MP 0x516970 walks
+	// allEffectHandles from +0xA0 to +0xA8 under the lock at +0x100.
+	struct FxSystem
+	{
+		FxEffect* effects;
+		char __pad0[0x98];
+		int firstActiveEffect;
+		char __pad1[0x4];
+		int firstFreeEffect;
+		char __pad2[0x4];
+		unsigned int* allEffectHandles;
+		char __pad3[0x48];
+		FxSystemLock* lock;
+		char __pad4[0x7F8];
+	};
+	static_assert(sizeof(FxSystem) == 0x900);
+	static_assert(offsetof(FxSystem, firstActiveEffect) == 0xA0);
+	static_assert(offsetof(FxSystem, firstFreeEffect) == 0xA8);
+	static_assert(offsetof(FxSystem, allEffectHandles) == 0xB0);
+	static_assert(offsetof(FxSystem, lock) == 0x100);
 
 	union XAssetHeader
 	{
@@ -1069,9 +1185,15 @@ namespace game
 			char clientNum;
 			bool cursorHintDualWield;
 			uint8_t pm_type;
+			char __pad3[0x84 - 0x3];
+			vec3_t origin;
+			char __pad90[0x240 - 0x90];
+			vec3_t viewangles;
 
 			// ... incomplete
 		};
+		static_assert(offsetof(playerState_s, origin) == 0x84);
+		static_assert(offsetof(playerState_s, viewangles) == 0x240);
 
 		struct gclient_s
 		{
@@ -1089,18 +1211,26 @@ namespace game
 		static_assert(offsetof(gclient_s, score) == 0x5BFC);
 		static_assert(offsetof(gclient_s, flags) == 0x5DFC);
 
+		struct gagent_s;
+
 		struct gentity_s
 		{
-			char __pad0[0x258];
+			char __pad0[0x234];
+			vec3_t currentOrigin;
+			char __pad240[0x258 - 0x240];
 			gclient_s* client;
-			char __pad260[0x2B8 - 0x260];
+			char __pad260[0x268 - 0x260];
+			gagent_s* agent;
+			char __pad270[0x2B8 - 0x270];
 			int flags;
 			char __pad2BC[0x2DC - 0x2BC];
 			int health;
 			char __pad2E0[0x418 - 0x2E0];
 		};
 		static_assert(sizeof(gentity_s) == 0x418);
+		static_assert(offsetof(gentity_s, currentOrigin) == 0x234);
 		static_assert(offsetof(gentity_s, client) == 0x258);
+		static_assert(offsetof(gentity_s, agent) == 0x268);
 		static_assert(offsetof(gentity_s, flags) == 0x2B8);
 		static_assert(offsetof(gentity_s, health) == 0x2DC);
 

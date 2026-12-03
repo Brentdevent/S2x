@@ -1,7 +1,9 @@
 #pragma once
 #include "rml_window.hpp"
 #include "game/game.hpp"
+#include "game/content_storage.hpp"
 
+#include <future>
 #include <optional>
 
 class launcher final
@@ -31,12 +33,15 @@ private:
 	std::optional<game::environment::mode> mode_{};
 	rml_window main_window_;
 	Rml::ElementDocument* document_{};
+	std::future<content_storage::usage> storage_scan_;
 
 	void select_mode(game::environment::mode mode);
 	void create_main_menu();
 	void process_event(Rml::Event& event);
 	void show_menu(const std::string& name);
 	void update_options();
+	void update_downloads(bool refresh);
+	void clear_downloads();
 	void update_profiles();
 	void change_profile(const std::string& name, bool create);
 	void show_profile_error(const char* id, const std::string& message);

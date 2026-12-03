@@ -182,3 +182,56 @@ if menuBuilder and menuBuilders and
 		end
 	end
 end
+
+if menuBuilders and menuBuilders["aar_menu"] and not Lobby.S2xDedicatedReportBuilderInstalled then
+	local stockReportBuilder = menuBuilders["aar_menu"]
+	Lobby.S2xDedicatedReportBuilderInstalled = true
+	menuBuilders["aar_menu"] = function ( menu, properties )
+		local report = stockReportBuilder( menu, properties )
+		if not report.postMatch or AAR.IsPrivateMatchData or Engine.IsZombiesMode() then
+			return report
+		end
+
+		local controller = properties and properties.controllerIndex or Engine.GetFirstActiveController()
+		local wasDedicated = GetDedicatedPartyMaxPlayers()
+		local function RestoreReportPage()
+			if report._current_page or not report.postMatch or not (wasDedicated or GetDedicatedPartyMaxPlayers()) then
+				return
+			end
+
+			if Engine.IsHubMode() and not Engine.HasActiveLocalClient( controller ) then
+				return
+			end
+
+			if AAR.HasMatchData == false then
+				-- The stock join dialog cleared the results. The report can return before its buttons are ready.
+				report.postMatch = false
+				report:dispatchEventToRoot( { name = "lobby_slide_enable", dispatchChildren = true } )
+				LUI.FlowManager.RequestLeaveMenu( report, report.isPostMatch, false, controller, false )
+				PersistentForeground.ShowSupplyDropWidget()
+				if Engine.IsHubMode() then
+					LUI.UIRoot.ProcessEvent( Engine.GetLuiRoot(), { name = "init_hud" } )
+				end
+				return
+			end
+
+			-- A rotation can return focus before the report's first tab has been selected.
+			local tab = DataSources.inFrontend.MP.AAR.navbar:GetDataSourceAtIndex( 0, controller )
+			if tab and tab.index:GetValue( controller ) == 0 then
+				local reportMenu = require( "s2.aar_menu_uc" )
+				reportMenu.ACTION_PageChanged( report, controller, tab.index:GetModel( controller ) )
+			end
+		end
+
+		report:addEventHandler( "gain_focus", RestoreReportPage )
+		report:addEventHandler( "popup_inactive", RestoreReportPage )
+		report.ButtonHelperBar:addEventHandler( "AARIntroFinished", function ()
+			if not report._current_page and (wasDedicated or GetDedicatedPartyMaxPlayers()) then
+				-- With no summary to acknowledge Skip, let the stock Continue button take over.
+				report:processEvent( { name = "AARStateUpdate", type = AAR.State.IntroFinished } )
+			end
+		end )
+
+		return report
+	end
+end

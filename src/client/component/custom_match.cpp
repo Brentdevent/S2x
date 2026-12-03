@@ -2,6 +2,8 @@
 #include "loader/component_loader.hpp"
 
 #include "custom_match.hpp"
+#include "content_server.hpp"
+#include "party.hpp"
 #include "game/game.hpp"
 #include "game/ui_scripting/execution.hpp"
 #include "console/console.hpp"
@@ -416,18 +418,27 @@ namespace custom_match
 			const int slots, const int private_match, const int flags, const char* map,
 			const char* gametype, const unsigned int value)
 		{
-			const auto* original = utils::string::va(format, party_id, playlist, slots,
-				private_match, flags, map, gametype, value);
-			auto* party = game::Lobby_GetPartyData(0);
-
-			if (party_id != 0 || !is_custom_match(party) || !game::Party_AreWeHost(party))
+			std::string suffix;
+			if (party_id == 0)
 			{
-				return original;
+				const auto dedicated = game::environment::is_dedicated();
+				if (!dedicated && game::environment::is_multiplayer() && is_custom_match_host())
+				{
+					// Older clients read the progression setting at argv[8].
+					suffix = has_progression(game::Lobby_GetPartyData(0)) ? " s2x_progression=1" : " s2x_progression=0";
+				}
+
+				if (dedicated || party::get_hosted_custom_lobby())
+				{
+					utils::info_string info;
+					content_server::append_info(info, map ? map : "");
+					suffix += " " + content_server::get_launch_revision(info);
+				}
 			}
 
-			// Go can arrive before the last acknowledged PartyState update. Carry the
-			// same selection here, before clients choose their in-game stats packets.
-			return utils::string::va("%s s2x_progression=%i", original, has_progression(party) ? 1 : 0);
+			const auto* command = utils::hook::invoke<const char*>(0x76A3D0_g, format, party_id, playlist, slots,
+				private_match, flags, map, gametype, value);
+			return suffix.empty() ? command : utils::string::va("%s%s", command, suffix.data());
 		}
 
 		int validate_go_host_stub(game::PartyData* party, game::netadr_s* from)
@@ -594,6 +605,9 @@ namespace custom_match
 	public:
 		void post_unpack() override
 		{
+			// PartyHost formats the reliable game launch here in both Multiplayer and Zombies.
+			utils::hook::call(0x48F92E_g, format_go_stub);
+
 			if (!game::environment::is_multiplayer() || game::environment::is_dedicated())
 			{
 				return;
@@ -626,11 +640,9 @@ namespace custom_match
 			// Keep stock online, entity, spectator, training and rank-data checks.
 			utils::hook::call(0x3D2D3_g, progression_private_settings_stub);
 
-			// Extend only the game lobby's existing host-authenticated state/launch
-			// messages. Public matchmaking and dedicated-server protocols are unchanged.
+			// Multiplayer Custom Matches carry progression in the authenticated party state and launch messages.
 			utils::hook::call(0x49043C_g, write_party_state_stub);
 			utils::hook::call(0x477AAA_g, finish_party_state_stub);
-			utils::hook::call(0x48F92E_g, format_go_stub);
 			utils::hook::call(0x472AE5_g, validate_go_host_stub);
 			utils::hook::call(0x6DCDE4_g, sv_register_max_clients_stub);
 

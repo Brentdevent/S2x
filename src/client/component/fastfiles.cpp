@@ -2,7 +2,10 @@
 #include "loader/component_loader.hpp"
 
 #include "game/game.hpp"
+#include "game/content.hpp"
+#include "game/content_manifest.hpp"
 
+#include "arena.hpp"
 #include "command.hpp"
 #include "console/console.hpp"
 #include "fastfiles.hpp"
@@ -10,9 +13,13 @@
 #include "mods.hpp"
 #include "scheduler.hpp"
 
+#include <utils/concurrency.hpp>
 #include <utils/hook.hpp>
+#include <utils/io.hpp>
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
+
+#include <span>
 
 namespace fastfiles
 {
@@ -29,7 +36,10 @@ namespace fastfiles
 		constexpr auto mod_zone_alloc_flags = 0x10000000;
 		constexpr auto mod_zone_name = "mod";
 
+		constexpr auto physpreset_size = 0x88u;
 		constexpr auto techset_size = 0x3A0u;
+
+		std::vector<std::string> user_zones;
 
 		template <game::XAssetType Type, size_t ElementSize, size_t Size>
 		void reallocate_asset_pool()
@@ -42,6 +52,7 @@ namespace fastfiles
 
 		void reallocate_asset_pools()
 		{
+			reallocate_asset_pool<game::ASSET_TYPE_PHYSPRESET, physpreset_size, 128 * 4>();
 			reallocate_asset_pool<game::ASSET_TYPE_TECHSET, techset_size, 3584 * 2>();
 		}
 
@@ -68,6 +79,7 @@ namespace fastfiles
 		};
 
 		utils::hook::detour sys_create_file_hook;
+		utils::hook::detour db_fastfile_exists_hook;
 
 		HANDLE open_zone_file(const std::filesystem::path& path)
 		{
@@ -75,18 +87,19 @@ namespace fastfiles
 				FILE_FLAG_OVERLAPPED, nullptr);
 		}
 
-		std::string get_usermap_name(const std::string& filename)
+		struct session_usermap
 		{
-			auto name = std::filesystem::path(filename).stem().string();
-			if (name.ends_with("_load"))
-			{
-				name.resize(name.size() - 5);
-			}
+			std::string name;
+			std::filesystem::path directory;
 
-			return name;
-		}
+			bool operator==(const session_usermap&) const = default;
+		};
 
-		HANDLE try_open_zone_file(const std::filesystem::path& path)
+		utils::concurrency::container<session_usermap> session_map;
+		utils::concurrency::container<std::string> loading_map;
+		utils::concurrency::container<std::unordered_set<std::string>> custom_zones;
+
+		HANDLE try_open_zone_file(const std::filesystem::path& path, const bool log_open)
 		{
 			std::error_code error;
 			if (!std::filesystem::is_regular_file(path, error) || error)
@@ -95,9 +108,9 @@ namespace fastfiles
 			}
 
 			const auto handle = open_zone_file(path);
-			if (handle != INVALID_HANDLE_VALUE)
+			if (handle != INVALID_HANDLE_VALUE && log_open)
 			{
-				console::debug("[Fastfiles] Opening '%s'\n", path.generic_string().data());
+				console::debug("[Fastfiles] Opening '%s'\n", utils::io::path_to_utf8(path).data());
 			}
 
 			return handle;
@@ -112,11 +125,21 @@ namespace fastfiles
 		constexpr auto localized_zone_folder = 1;
 		constexpr auto folder_name_size = 0x100u;
 
+		int get_zone_folder(const std::string& zone)
+		{
+			// DB_LoadZone uses DB_IsLocalizedZone to choose the folder for the fastfile.
+			return utils::hook::invoke<int>(0xA3BE0_g, zone.data()) ? localized_zone_folder : zone_folder;
+		}
+
+		std::string get_zone_folder_name(const int folder)
+		{
+			const auto* name = reinterpret_cast<const char*>(0xD8896C0_g + folder_name_size * folder);
+			return {name, strnlen(name, folder_name_size)};
+		}
+
 		std::string get_language_folder()
 		{
-			const auto* name = reinterpret_cast<const char*>(0xD8896C0_g + folder_name_size * localized_zone_folder);
-			std::string language(name, strnlen(name, folder_name_size));
-
+			auto language = get_zone_folder_name(localized_zone_folder);
 			if (language.starts_with("zone\\") || language.starts_with("zone/"))
 			{
 				language.erase(0, 5);
@@ -135,17 +158,80 @@ namespace fastfiles
 			return language;
 		}
 
-		HANDLE find_custom_file(const int folder, const char* filename)
+		std::vector<std::filesystem::path> get_custom_directories(const std::vector<std::filesystem::path>& roots,
+			const std::filesystem::path& zone, const std::span<const std::string_view> names)
+		{
+			std::vector<std::filesystem::path> maps;
+			for (auto name = names.begin(); name != names.end(); ++name)
+			{
+				if (!name->empty() && std::find(names.begin(), name, *name) == name)
+				{
+					maps.emplace_back(std::filesystem::path{"usermaps"} / *name);
+				}
+			}
+
+			std::vector<std::filesystem::path> directories;
+			for (const auto& root : roots)
+			{
+				if (!zone.empty())
+				{
+					directories.push_back(root / zone);
+				}
+
+				for (const auto& map : maps)
+				{
+					directories.push_back(root / map);
+				}
+			}
+
+			const auto game_directory = utils::nt::library{}.get_folder();
+			for (const auto& map : maps)
+			{
+				directories.push_back(game_directory / map);
+			}
+
+			return directories;
+		}
+
+		// An empty optional delegates to the stock loader.
+		std::optional<HANDLE> find_custom_file(const int folder, const char* filename, const bool exact_map = false)
 		{
 			if (!filename || !*filename || std::strpbrk(filename, "/\\:"))
 			{
-				return INVALID_HANDLE_VALUE;
+				return std::nullopt;
+			}
+
+			const auto name = utils::string::to_lower(filename);
+			const auto stem = std::string_view{name}.substr(0, name.rfind('.'));
+			const auto names = content::map_zone_names(stem);
+			auto candidates = std::span{names}.first(exact_map ? 1 : names.size());
+			if (name.ends_with(".ff") || name.ends_with(".pak") || name.ends_with(".arena"))
+			{
+				// Retail maps and their optional zones always use the engine's own files.
+				if (content::is_stock_map_zone(stem))
+				{
+					return std::nullopt;
+				}
+
+				const auto selected = session_map.copy();
+				if (!selected.name.empty() && std::ranges::find(candidates, selected.name) != candidates.end())
+				{
+					return try_open_zone_file(content::map_file_path(selected.directory, name), !exact_map);
+				}
+
+				// A loose map and another map's companion can have the same filename.
+				if (!exact_map && names.front() != names.back())
+				{
+					const auto owner = loading_map.copy();
+					const auto match = std::ranges::find(candidates, owner);
+					if (!owner.empty() && match != candidates.end())
+					{
+						candidates = {match, 1};
+					}
+				}
 			}
 
 			std::filesystem::path zone_directory = "zone";
-
-			// Localized usermap zones are named "<language>_<map>" and live next to the map's own zone
-			auto usermap = get_usermap_name(filename);
 			if (folder == localized_zone_folder)
 			{
 				const auto language = get_language_folder();
@@ -157,74 +243,89 @@ namespace fastfiles
 				{
 					zone_directory /= language;
 				}
-
-				const auto separator = usermap.find('_');
-				if (separator == std::string::npos)
-				{
-					usermap.clear();
-				}
-				else
-				{
-					usermap.erase(0, separator + 1);
-				}
 			}
 
-			std::vector<std::filesystem::path> relative_paths;
-			if (!zone_directory.empty())
+			for (const auto& path : get_custom_directories(filesystem::get_search_paths(), zone_directory, candidates))
 			{
-				relative_paths.emplace_back(zone_directory / filename);
-			}
-
-			if (!usermap.empty())
-			{
-				relative_paths.emplace_back(std::filesystem::path("usermaps") / usermap / filename);
-			}
-
-			for (const auto& search_path : filesystem::get_search_paths())
-			{
-				const std::filesystem::path root{ search_path };
-				for (const auto& relative_path : relative_paths)
+				const auto handle = try_open_zone_file(path / filename, !exact_map);
+				if (handle != INVALID_HANDLE_VALUE)
 				{
-					const auto handle = try_open_zone_file(root / relative_path);
-					if (handle != INVALID_HANDLE_VALUE)
-					{
-						return handle;
-					}
+					return handle;
 				}
 			}
 
-			if (usermap.empty())
-			{
-				return INVALID_HANDLE_VALUE;
-			}
-
-			return try_open_zone_file(utils::nt::library{}.get_folder() / "usermaps" / usermap / filename);
+			return std::nullopt;
 		}
 
 		HANDLE sys_create_file_stub(const int folder, const char* filename)
 		{
-			const auto handle = folder == zone_folder || folder == localized_zone_folder
-				? find_custom_file(folder, filename)
-				: INVALID_HANDLE_VALUE;
-			if (handle != INVALID_HANDLE_VALUE)
+			const auto file = folder == zone_folder || folder == localized_zone_folder
+				? find_custom_file(folder, filename) : std::nullopt;
+			if (!file)
 			{
-				return handle;
+				return sys_create_file_hook.invoke<HANDLE>(folder, filename);
 			}
 
-			return sys_create_file_hook.invoke<HANDLE>(folder, filename);
+			if (*file != INVALID_HANDLE_VALUE && !game::environment::is_dedicated())
+			{
+				const auto name = utils::string::to_lower(filename);
+				if (name.ends_with(".ff"))
+				{
+					custom_zones.access([&](auto& zones) { zones.insert(name.substr(0, name.size() - 3)); });
+				}
+			}
+
+			return *file;
+		}
+
+		bool zone_exists(const std::string& zone, const bool exact_map)
+		{
+			if (!game::environment::uses_multiplayer_binary())
+			{
+				return false;
+			}
+
+			const auto folder = get_zone_folder(zone);
+			const auto filename = zone + ".ff";
+			const auto custom = find_custom_file(folder, filename.c_str(), exact_map);
+			const auto handle = custom ? *custom : sys_create_file_hook.invoke<HANDLE>(folder, filename.c_str());
+			if (handle == INVALID_HANDLE_VALUE)
+			{
+				return false;
+			}
+
+			CloseHandle(handle);
+			return true;
+		}
+
+		bool db_fastfile_exists_stub(const char* name, const int file_type)
+		{
+			// SV_StartMap checks the stock .ff path separately from the zone loader.
+			if (file_type == 0 && name && *name)
+			{
+				if (const auto file = find_custom_file(get_zone_folder(name), utils::string::va("%s.ff", name)))
+				{
+					if (*file == INVALID_HANDLE_VALUE)
+					{
+						return false;
+					}
+
+					CloseHandle(*file);
+					return true;
+				}
+			}
+
+			return db_fastfile_exists_hook.invoke<bool>(name, file_type);
 		}
 
 		bool is_ui_zone(const char* name)
 		{
-			return name && (!std::strcmp(name, "ui_mp") || !std::strcmp(name, "ui_zm_mp"));
+			return name && (!_stricmp(name, "ui_mp") || !_stricmp(name, "ui_zm_mp"));
 		}
 
 		bool is_mod_zone_loaded()
 		{
-			return std::ranges::any_of(get_loaded_zones(), [](const zone_info& info)
-			{
-				return (info.flags & mod_zone_alloc_flags) != 0;
-			});
+			return std::ranges::any_of(get_loaded_zones(), is_mod_zone);
 		}
 
 		// DB_LoadXAssets (0xA4F60) unloads the assets of every zone matching the free flags, but only
@@ -244,24 +345,62 @@ namespace fastfiles
 			utils::hook::invoke<void>(0xADCE0_g, mod_zone_alloc_flags, mod_zone_alloc_flags);
 		}
 
-		bool should_add_mod_zone(const std::vector<game::XZoneInfo>& zones)
+		void append_mod_zones(std::vector<game::XZoneInfo>& zones)
 		{
-			if (mods::get_loaded_mod().empty())
+			const auto has_mod = !mods::get_loaded_mod().empty();
+			if (!has_mod && user_zones.empty())
 			{
-				return false;
+				return;
 			}
 
+			// The engine owns zones it queues itself and resident zones this batch won't free.
+			std::unordered_set<std::string> names;
+			int free_flags = 0;
+			for (const auto& zone : zones)
+			{
+				free_flags |= zone.freeFlags;
+				if (zone.name)
+				{
+					names.emplace(utils::string::to_lower(zone.name));
+				}
+			}
+
+			for (const auto& zone : get_loaded_zones())
+			{
+				if (!(zone.flags & free_flags))
+				{
+					names.emplace(utils::string::to_lower(zone.name));
+				}
+			}
+
+			const auto append = [&](const char* name)
+			{
+				if (names.emplace(name).second && exists(name))
+				{
+					zones.push_back({name, mod_zone_alloc_flags, 0});
+					console::info("[Fastfiles] Loading zone '%s'\n", name);
+				}
+			};
+
+			if (has_mod)
+			{
+				append(mod_zone_name);
+			}
+
+			for (const auto& name : user_zones)
+			{
+				append(name.data());
+			}
+		}
+
+		bool should_add_mod_zones(const std::vector<game::XZoneInfo>& zones)
+		{
 			const auto has_ui_zone = std::ranges::any_of(zones, [](const game::XZoneInfo& zone)
 			{
 				return is_ui_zone(zone.name);
 			});
 
-			if (!has_ui_zone || is_mod_zone_loaded())
-			{
-				return false;
-			}
-
-			return exists(mod_zone_name);
+			return has_ui_zone && !is_mod_zone_loaded();
 		}
 
 		bool skip_localized_zone = false;
@@ -284,35 +423,6 @@ namespace fastfiles
 			console::debug("[Fastfiles] Zone '%s' has no '%s', not loading localized zones for it\n", name,
 				localized_name.data());
 			skip_localized_zone = true;
-		}
-
-		void db_load_xassets_stub(game::XZoneInfo* zones, const unsigned int count, const game::DBSyncMode sync_mode)
-		{
-			std::vector<game::XZoneInfo> data(zones, zones + count);
-
-			// The mod zone shares the lifetime of the ui zones
-			const auto frees_ui_zones = std::ranges::any_of(data, [](const game::XZoneInfo& zone)
-			{
-				return (zone.freeFlags & ui_zone_alloc_flags) != 0;
-			});
-
-			if (frees_ui_zones)
-			{
-				free_mod_zone();
-			}
-
-			if (should_add_mod_zone(data))
-			{
-				console::info("[Fastfiles] Loading zone '%s' for mod '%s'\n", mod_zone_name, mods::get_loaded_mod().data());
-
-				game::XZoneInfo info{};
-				info.name = mod_zone_name;
-				info.allocFlags = mod_zone_alloc_flags;
-				info.freeFlags = 0;
-				data.emplace_back(info);
-			}
-
-			game::DB_LoadXAssets(data.data(), static_cast<unsigned int>(data.size()), sync_mode);
 		}
 
 		game::mp::XZone* get_zone(const unsigned int index)
@@ -353,23 +463,108 @@ namespace fastfiles
 		return game::environment::uses_multiplayer_binary() && !game::environment::is_dedicated();
 	}
 
+	void load_zones_with_optional_mod(game::XZoneInfo* zones, const unsigned int count, const game::DBSyncMode sync_mode)
+	{
+		std::vector<game::XZoneInfo> data(zones, zones + count);
+
+		// The mod zone shares the lifetime of the ui zones
+		const auto frees_ui_zones = std::ranges::any_of(data, [](const game::XZoneInfo& zone)
+		{
+			return (zone.freeFlags & ui_zone_alloc_flags) != 0;
+		});
+
+		if (frees_ui_zones)
+		{
+			free_mod_zone();
+		}
+
+		if (should_add_mod_zones(data))
+		{
+			append_mod_zones(data);
+		}
+
+		game::DB_LoadXAssets(data.data(), static_cast<unsigned int>(data.size()), sync_mode);
+	}
+
 	bool exists(const std::string& zone)
 	{
-		if (!game::environment::uses_multiplayer_binary())
+		return zone_exists(zone, false);
+	}
+
+	bool map_exists(const std::string& map)
+	{
+		return zone_exists(map, true);
+	}
+
+	void set_loading_map(const std::string_view map)
+	{
+		// The DB thread can open companion files after the main thread starts the map.
+		loading_map.access([&](std::string& name) { name = utils::string::to_lower(std::string{map}); });
+	}
+
+	void set_session_usermap(const std::string& map, const std::filesystem::path& map_root,
+		const std::filesystem::path& mod_root)
+	{
+		session_usermap next;
+		if (content::valid_name(map) && !content::is_stock_map_zone(map))
 		{
-			return false;
+			if (!map_root.empty())
+			{
+				next = {map, map_root / "usermaps" / map};
+			}
+			else if (!mod_root.empty())
+			{
+				std::error_code error;
+				const auto zone = mod_root / "zone";
+				if (std::filesystem::is_regular_file(zone / (map + ".ff"), error))
+				{
+					next = {map, zone};
+				}
+			}
 		}
 
-		// Same folder as DB_LoadZone (0xACE30) uses, DB_IsLocalizedZone (0xA3BE0) zones open from folder 1
-		const auto folder = utils::hook::invoke<int>(0xA3BE0_g, zone.data()) ? 1 : 0;
-		const auto handle = sys_create_file_stub(folder, utils::string::va("%s.ff", zone.data()));
-		if (handle == INVALID_HANDLE_VALUE)
+		session_map.access([&](session_usermap& selection)
 		{
-			return false;
+			if (selection != next)
+			{
+				selection = std::move(next);
+				arena::mark_dirty();
+			}
+		});
+	}
+
+	std::filesystem::path get_session_usermap_arena()
+	{
+		const auto map = session_map.copy();
+		return map.name.empty() ? std::filesystem::path{} : map.directory / (map.name + ".arena");
+	}
+
+	std::vector<std::filesystem::path> get_usermap_directories(const std::string& map)
+	{
+		const auto name = utils::string::to_lower(map);
+		if (!content::valid_name(name) || content::is_stock_map_zone(name) || !map_exists(name))
+		{
+			return {};
 		}
 
-		CloseHandle(handle);
-		return true;
+		const auto selected = session_map.copy();
+		if (!selected.directory.empty() && selected.name == name)
+		{
+			return {selected.directory};
+		}
+
+		return get_usermap_directories(name, filesystem::get_search_paths());
+	}
+
+	std::vector<std::filesystem::path> get_usermap_directories(const std::string& map,
+		const std::vector<std::filesystem::path>& roots)
+	{
+		auto directories = get_custom_directories(roots, "zone", std::array{std::string_view{map}});
+
+		// Sys_CreateFile falls back to the install's zone folder after the custom search paths.
+		const auto install = game::environment::get_binary_path(game::environment::get_mode()).parent_path();
+		directories.push_back(install / get_zone_folder_name(zone_folder));
+		return directories;
 	}
 
 	bool is_zone_loaded(const std::string& zone)
@@ -391,8 +586,14 @@ namespace fastfiles
 		info.name = zone.data();
 		info.allocFlags = alloc_flags;
 		info.freeFlags = 0;
-		game::DB_LoadXAssets(&info, 1, game::DB_LOAD_ASYNC);
+
+		game::DB_LoadXAssets(&info, 1, game::DB_LOAD_ASYNC_WAIT_ALLOC);
 		return true;
+	}
+
+	bool is_mod_zone(const zone_info& info)
+	{
+		return (info.flags & mod_zone_alloc_flags) != 0;
 	}
 
 	std::string get_zone_name(const unsigned int index)
@@ -404,6 +605,45 @@ namespace fastfiles
 		}
 
 		return std::string(zone->name, strnlen(zone->name, sizeof(zone->name)));
+	}
+
+	bool is_stock_lua_file(const game::LuaFile& file)
+	{
+		if (!file.name)
+		{
+			return false;
+		}
+
+		db_read_lock lock;
+		const auto* entry = game::mp::DB_FindXAssetEntry(game::ASSET_TYPE_LUAFILE, file.name);
+		if (!entry || entry->asset.header.luaFile != &file)
+		{
+			return false;
+		}
+
+		const auto zone = utils::string::to_lower(get_zone_name(entry->zoneIndex));
+		// A mod can also supply a fastfile with the name of a shared UI zone.
+		if (zone.empty() || zone == mod_zone_name ||
+			custom_zones.access<bool>([&](const auto& zones) { return zones.contains(zone); }))
+		{
+			return false;
+		}
+
+		// Downloadable map zones are named for their mp_ map, including localized and cache variants.
+		const auto names = content::map_zone_names(zone);
+		return std::ranges::none_of(names, [](const auto name) { return name.starts_with("mp_"); })
+			|| content::is_stock_map_zone(zone);
+	}
+
+	void forget_custom_zones(const std::vector<std::string>& names)
+	{
+		custom_zones.access([&](auto& zones)
+		{
+			for (const auto& name : names)
+			{
+				zones.erase(utils::string::to_lower(name));
+			}
+		});
 	}
 
 	std::vector<zone_info> get_loaded_zones()
@@ -499,7 +739,7 @@ namespace fastfiles
 
 	void reload_mod_zone(const std::function<void()>& on_loaded)
 	{
-		if (!is_supported())
+		if (!game::environment::uses_multiplayer_binary())
 		{
 			on_loaded();
 			return;
@@ -509,18 +749,13 @@ namespace fastfiles
 		{
 			free_mod_zone();
 
-			if (!mods::get_loaded_mod().empty() && exists(mod_zone_name))
+			std::vector<game::XZoneInfo> zones;
+			append_mod_zones(zones);
+			if (!zones.empty())
 			{
-				console::info("[Fastfiles] Loading zone '%s' for mod '%s'\n", mod_zone_name, mods::get_loaded_mod().data());
-
-				game::XZoneInfo info{};
-				info.name = mod_zone_name;
-				info.allocFlags = mod_zone_alloc_flags;
-				info.freeFlags = 0;
-
 				// DB_LOAD_SYNC waits in DB_LoadXAssets until the zone is loaded, so the mod's assets
 				// are available before the caller continues (e.g. restarting LUI)
-				game::DB_LoadXAssets(&info, 1, game::DB_LOAD_SYNC);
+				game::DB_LoadXAssets(zones.data(), static_cast<unsigned int>(zones.size()), game::DB_LOAD_SYNC);
 			}
 
 			on_loaded();
@@ -540,14 +775,15 @@ namespace fastfiles
 			reallocate_asset_pools();
 
 			sys_create_file_hook.create(game::mp::Sys_CreateFile, sys_create_file_stub);
+			db_fastfile_exists_hook.create(game::DB_FastfileExists, db_fastfile_exists_stub);
 
 			// allow unsigned ff
 			utils::hook::set<std::uint8_t>(0x4A6BC3_g, 0xEB);
 
 			// ui group free and reload, and the post gfx group load, all call DB_LoadXAssets
-			utils::hook::call(0x8DF12_g, db_load_xassets_stub);
-			utils::hook::call(0x8DFCD_g, db_load_xassets_stub);
-			utils::hook::call(0x89B38B_g, db_load_xassets_stub);
+			utils::hook::call(0x8DF12_g, load_zones_with_optional_mod);
+			utils::hook::call(0x8DFCD_g, load_zones_with_optional_mod);
+			utils::hook::call(0x89B38B_g, load_zones_with_optional_mod);
 
 			// skip localized zones if map is zone is custom
 			const auto skip_localized_stub = utils::hook::assemble([](utils::hook::assembler& a)
@@ -585,15 +821,29 @@ namespace fastfiles
 					return;
 				}
 
-				const std::string name = params.get(1);
-				const auto alloc_flags = params.size() > 2
-					? static_cast<int>(std::strtol(params.get(2), nullptr, 0))
-					: ui_zone_alloc_flags;
+				const auto name = utils::string::to_lower(params.get(1));
+				const auto keeps_zone = params.size() < 3;
+				const auto alloc_flags = keeps_zone
+					? mod_zone_alloc_flags
+					: static_cast<int>(std::strtol(params.get(2), nullptr, 0));
+
+				// A pending load can register a localized companion before the requested zone.
+				game::DB_SyncXAsset();
+				if (is_zone_loaded(name))
+				{
+					console::info("loadzone: zone '%s' is already loaded\n", name.data());
+					return;
+				}
 
 				if (!try_load_zone(name, alloc_flags))
 				{
 					console::warn("loadzone: zone '%s' could not be found\n", name.data());
 					return;
+				}
+
+				if (keeps_zone && std::ranges::find(user_zones, name) == user_zones.end())
+				{
+					user_zones.emplace_back(name);
 				}
 
 				console::info("Loading zone '%s' (flags 0x%X)\n", name.data(), alloc_flags);
