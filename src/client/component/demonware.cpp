@@ -497,9 +497,6 @@ namespace demonware
 			return true;
 		}
 
-		// xor eax, eax / inc eax / ret. Kept to 5 bytes on purpose: the game's obfuscated code is packed
-		// into the gaps right after short functions, so a patch must not write past the function's end.
-		// (utils::hook::set(address, 0xC300000001B8) writes a full 8-byte value.)
 		void return_true(const size_t address)
 		{
 			static constexpr std::uint8_t code[] = {0x33, 0xC0, 0xFF, 0xC0, 0xC3};
