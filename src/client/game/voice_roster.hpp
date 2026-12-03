@@ -4,10 +4,9 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
-#include <vector>
 
 namespace voice::roster
 {
@@ -19,47 +18,38 @@ namespace voice::roster
 		std::uint64_t requester{};
 	};
 
-	struct member
+	struct host_member
 	{
 		unsigned int index{};
 		unsigned int local_net_id{};
-		bool host_peer{};
-		std::uint32_t ip{};
-		std::uint16_t port{};
 		std::uint64_t xuid{};
 	};
 
+	struct policy
+	{
+		bool enabled{};
+		std::optional<host_member> guest;
+	};
+
+	inline constexpr char protocol_version = 1;
 	inline constexpr std::size_t request_size = 26;
-	inline constexpr std::size_t member_size = 17;
-
-	inline bool is_unicast_ip(const std::uint32_t ip)
-	{
-		std::array<unsigned char, 4> bytes{};
-		std::memcpy(bytes.data(), &ip, sizeof(ip));
-		return bytes[0] != 0 && bytes[0] < 224;
-	}
-
-	inline bool is_allowed_peer_ip(const std::uint32_t ip, const std::uint32_t host_ip)
-	{
-		unsigned char peer_prefix{}, host_prefix{};
-		std::memcpy(&peer_prefix, &ip, 1);
-		std::memcpy(&host_prefix, &host_ip, 1);
-		return is_unicast_ip(ip) && (peer_prefix != 127 || host_prefix == 127);
-	}
+	inline constexpr std::size_t member_size = 10;
 
 	struct permission
 	{
 		std::uint64_t session{};
+		std::uint64_t host_xuid{};
 		std::uint32_t host_ip{};
 		std::uint16_t host_port{};
 		bool enabled{};
 		std::chrono::steady_clock::time_point expires{};
 
-		bool allows(const std::uint64_t current_session, const std::uint32_t current_ip,
-			const std::uint16_t current_port, const std::chrono::steady_clock::time_point now) const
+		bool allows(const std::uint64_t current_session, const std::uint64_t current_host,
+			const std::uint32_t current_ip, const std::uint16_t current_port,
+			const std::chrono::steady_clock::time_point now) const
 		{
-			return enabled && session == current_session && host_ip == current_ip
-				&& host_port == current_port && now < expires;
+			return enabled && session == current_session && host_xuid == current_host
+				&& host_ip == current_ip && host_port == current_port && now < expires;
 		}
 	};
 
@@ -86,6 +76,7 @@ namespace voice::roster
 					return true;
 				}
 			}
+
 			return false;
 		}
 
@@ -103,7 +94,7 @@ namespace voice::roster
 	inline std::string write_request(const request& value)
 	{
 		std::string data(request_size, '\0');
-		data[0] = 2; // Version 2 adds a disabled response (zero members). Native voice is unchanged.
+		data[0] = protocol_version;
 		data[1] = static_cast<char>(value.party);
 		std::memcpy(data.data() + 2, &value.session, 8);
 		std::memcpy(data.data() + 10, &value.challenge, 8);
@@ -113,7 +104,7 @@ namespace voice::roster
 
 	inline bool read_request(const std::string_view data, request& result)
 	{
-		if (data.size() != request_size || data[0] != 2
+		if (data.size() != request_size || data[0] != protocol_version
 			|| static_cast<unsigned char>(data[1]) >= 3)
 		{
 			return false;
@@ -126,66 +117,55 @@ namespace voice::roster
 		return result.challenge && result.requester;
 	}
 
-	inline std::string write_response(const request& value, const std::vector<member>& members)
+	inline std::string write_response(const request& value, const policy& response)
 	{
 		auto data = write_request(value);
-		data.push_back(static_cast<char>(members.size()));
-		for (const auto& entry : members)
+		data.push_back(response.enabled);
+
+		if (response.guest)
 		{
-			const auto offset = data.size();
-			data.resize(offset + member_size);
-			auto* output = data.data() + offset;
-			output[0] = static_cast<char>(entry.index);
-			output[1] = static_cast<char>(entry.local_net_id);
-			output[2] = entry.host_peer;
-			std::memcpy(output + 3, &entry.ip, 4);
-			std::memcpy(output + 7, &entry.port, 2);
-			std::memcpy(output + 9, &entry.xuid, 8);
+			const auto& guest = *response.guest;
+			data.push_back(static_cast<char>(guest.index));
+			data.push_back(static_cast<char>(guest.local_net_id));
+			data.append(reinterpret_cast<const char*>(&guest.xuid), sizeof(guest.xuid));
 		}
+
 		return data;
 	}
 
-	inline bool read_response(const std::string_view data, request& result, std::vector<member>& members)
+	inline bool read_response(const std::string_view data, request& result, policy& response)
 	{
-		if (data.size() <= request_size || !read_request(data.substr(0, request_size), result))
+		constexpr auto policy_size = request_size + 1;
+		const auto has_guest = data.size() == policy_size + member_size;
+		if ((data.size() != policy_size && !has_guest)
+			|| !read_request(data.substr(0, request_size), result))
 		{
 			return false;
 		}
 
-		const auto count = static_cast<unsigned char>(data[request_size]);
-		if (count > 48 || data.size() != request_size + 1 + count * member_size)
+		const auto enabled = static_cast<unsigned char>(data[request_size]);
+		if (enabled > 1 || (enabled == 0 && has_guest))
 		{
 			return false;
 		}
 
-		std::array<bool, 48> seen{};
-		std::vector<member> parsed;
-		for (auto i = 0u; i < count; ++i)
+		policy parsed{enabled != 0, std::nullopt};
+		if (has_guest)
 		{
-			const auto* input = data.data() + request_size + 1 + i * member_size;
-			member entry{};
-			entry.index = static_cast<unsigned char>(input[0]);
-			entry.local_net_id = static_cast<unsigned char>(input[1]);
-			const auto host_peer = static_cast<unsigned char>(input[2]);
-			if (entry.index >= 48 || seen[entry.index] || entry.local_net_id > 2 || host_peer > 1)
+			host_member guest{};
+			guest.index = static_cast<unsigned char>(data[policy_size]);
+			guest.local_net_id = static_cast<unsigned char>(data[policy_size + 1]);
+			std::memcpy(&guest.xuid, data.data() + policy_size + 2, sizeof(guest.xuid));
+
+			if (guest.index >= 48 || guest.local_net_id > 2 || !guest.xuid)
 			{
 				return false;
 			}
 
-			seen[entry.index] = true;
-			entry.host_peer = host_peer != 0;
-			std::memcpy(&entry.ip, input + 3, 4);
-			std::memcpy(&entry.port, input + 7, 2);
-			std::memcpy(&entry.xuid, input + 9, 8);
-			if (!entry.xuid || (entry.host_peer ? entry.ip || entry.port
-				: !is_unicast_ip(entry.ip) || !entry.port))
-			{
-				return false;
-			}
-
-			parsed.push_back(entry);
+			parsed.guest = guest;
 		}
-		members = std::move(parsed);
+
+		response = parsed;
 		return true;
 	}
 }

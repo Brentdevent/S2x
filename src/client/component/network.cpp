@@ -224,7 +224,7 @@ namespace network
 			);
 
 			const std::string_view command_view = command ? command : "";
-			if (from && message && !voice::is_valid_packet(*from, command_view, *message))
+			if (from && message && !voice::prepare_packet(*from, command_view, *message))
 			{
 				return true;
 			}
