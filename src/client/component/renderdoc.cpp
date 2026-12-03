@@ -24,8 +24,50 @@ namespace renderdoc
 		static_assert(offsetof(ags_gpu_info, driver_version) == 0x10);
 		static_assert(offsetof(ags_gpu_info, devices) == 0x28);
 
+		struct image_range
+		{
+			std::uintptr_t base;
+			std::size_t size;
+
+			bool contains(const void* address) const
+			{
+				return reinterpret_cast<std::uintptr_t>(address) - base < size;
+			}
+		};
+
+		image_range get_image_range(const utils::nt::library& module)
+		{
+			return {reinterpret_cast<std::uintptr_t>(module.get_ptr()), module.get_optional_header()->SizeOfImage};
+		}
+
+		image_range game_image{};
+		image_range renderdoc_image{};
+		utils::hook::detour virtual_protect_hook;
 		utils::hook::detour ags_init_hook;
 		utils::hook::detour d3d11_create_device_hook;
+
+		BOOL WINAPI virtual_protect_stub(LPVOID address, SIZE_T size, DWORD new_protect, PDWORD old_protect)
+		{
+			// The game marks RenderDoc's code read-only. MinHook can call here with other
+			// threads suspended, so the module ranges must be resolved before installing the hook.
+			if (renderdoc_image.contains(address) && game_image.contains(_ReturnAddress()))
+			{
+				MEMORY_BASIC_INFORMATION info{};
+				if (!VirtualQuery(address, &info, sizeof(info)))
+				{
+					return FALSE;
+				}
+
+				if (old_protect)
+				{
+					*old_protect = info.Protect;
+				}
+
+				return TRUE;
+			}
+
+			return virtual_protect_hook.invoke<BOOL>(address, size, new_protect, old_protect);
+		}
 
 		int __cdecl ags_init_stub(void** context, const void* config, ags_gpu_info* info)
 		{
@@ -69,11 +111,17 @@ namespace renderdoc
 	public:
 		void post_load() override
 		{
-			if (!utils::nt::library("renderdoc.dll"))
+			HMODULE renderdoc{};
+			if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_PIN, "renderdoc.dll", &renderdoc))
 			{
 				return;
 			}
 
+			game_image = get_image_range(utils::nt::library{});
+			renderdoc_image = get_image_range(utils::nt::library{renderdoc});
+
+			auto* virtual_protect = utils::nt::library("kernelbase.dll").get_proc<void*>("VirtualProtect");
+			virtual_protect_hook.create(virtual_protect, virtual_protect_stub);
 			hook_import(ags_init_hook, "amd_ags_x64.dll", "agsInit", ags_init_stub);
 			hook_import(d3d11_create_device_hook, "d3d11.dll", "D3D11CreateDevice", d3d11_create_device_stub);
 		}
