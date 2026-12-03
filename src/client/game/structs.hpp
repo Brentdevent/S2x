@@ -1205,6 +1205,8 @@ namespace game
 		static_assert(offsetof(gclient_s, score) == 0x5BFC);
 		static_assert(offsetof(gclient_s, flags) == 0x5DFC);
 
+		struct gagent_s;
+
 		struct gentity_s
 		{
 			char __pad0[0x234];
@@ -1212,7 +1214,7 @@ namespace game
 			char __pad240[0x258 - 0x240];
 			gclient_s* client;
 			char __pad260[0x268 - 0x260];
-			playerState_s* playerState;
+			gagent_s* agent;
 			char __pad270[0x2B8 - 0x270];
 			int flags;
 			char __pad2BC[0x2DC - 0x2BC];
@@ -1222,7 +1224,7 @@ namespace game
 		static_assert(sizeof(gentity_s) == 0x418);
 		static_assert(offsetof(gentity_s, currentOrigin) == 0x234);
 		static_assert(offsetof(gentity_s, client) == 0x258);
-		static_assert(offsetof(gentity_s, playerState) == 0x268);
+		static_assert(offsetof(gentity_s, agent) == 0x268);
 		static_assert(offsetof(gentity_s, flags) == 0x2B8);
 		static_assert(offsetof(gentity_s, health) == 0x2DC);
 

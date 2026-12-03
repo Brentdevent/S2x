@@ -358,16 +358,14 @@ namespace command
 		void getviewpos_mp(const int client_num)
 		{
 			const auto player = get_mp_player(client_num);
-			if (!player || !player.entity->playerState)
+			if (!player)
 			{
 				return;
 			}
 
-			const auto* origin = player.entity->currentOrigin;
-			const auto* angles = player.entity->client->ps.viewangles;
-
+			const auto& ps = player.entity->client->ps;
 			const auto* message = utils::string::va("(%.0f %.0f %.0f) : %.0f %.0f",
-				origin[0], origin[1], origin[2], angles[1], angles[0]);
+				ps.origin[0], ps.origin[1], ps.origin[2], ps.viewangles[1], ps.viewangles[0]);
 
 			console::info("%s\n", message);
 			send_mp_game_message(player, message);
@@ -376,7 +374,7 @@ namespace command
 		void setviewpos_mp(const int client_num, const params_sv& params)
 		{
 			const auto player = get_mp_player(client_num);
-			if (!player || !cheats_ok(player) || !player.entity->playerState)
+			if (!player || !cheats_ok(player))
 			{
 				return;
 			}
@@ -411,14 +409,14 @@ namespace command
 				return;
 			}
 
-			game::mp::TeleportPlayer(entity, origin, 1);
+			game::mp::G_ClientMP_SetClientOrigin(entity, origin, 1);
 			utils::hook::invoke<void>(0x6F97E0_g, entity);
 			if (utils::hook::invoke<int>(0x6C4160_g, entity))
 			{
 				utils::hook::invoke<void>(0x6C1E00_g, entity);
 			}
 
-			game::mp::SetClientViewAngle(entity, angles);
+			game::mp::G_ClientMP_SetClientViewAngles(entity, angles);
 		}
 
 		struct asset_list_context
