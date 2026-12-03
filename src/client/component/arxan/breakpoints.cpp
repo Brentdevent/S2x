@@ -12,13 +12,19 @@ namespace arxan::breakpoints
 {
 	namespace
 	{
+		struct handler_entry
+		{
+			PVOID handle;
+			std::atomic<PVECTORED_EXCEPTION_HANDLER> callback;
+		};
+
 		std::mutex handler_mutex;
-		std::vector<std::pair<PVOID, void*>> handlers;
+		std::vector<std::shared_ptr<handler_entry>> handlers;
 
 		void fake_exception(void* address, _CONTEXT* fake_context, DWORD exception)
 		{
-			// Guards run on multiple threads while others register/remove handlers, so iterate a snapshot
-			std::vector<std::pair<PVOID, void*>> handlers_copy;
+			// Keep the dispatch order, but let removal disable a handler before its turn.
+			decltype(handlers) handlers_copy;
 			{
 				std::lock_guard _(handler_mutex);
 				handlers_copy = handlers;
@@ -34,8 +40,8 @@ namespace arxan::breakpoints
 
 			for (const auto& handler : handlers_copy)
 			{
-				auto result = utils::hook::invoke<LONG>(handler.second, &fake_info);
-				if (result)
+				const auto callback = handler->callback.load();
+				if (callback && callback(&fake_info))
 				{
 					memset(fake_context, 0, sizeof(_CONTEXT));
 					break;
@@ -116,21 +122,28 @@ namespace arxan::breakpoints
 		{
 			patch_breakpoints();
 
-			auto handle = AddVectoredExceptionHandler(first, handler);
-			if (handle)
+			const auto entry = std::make_shared<handler_entry>(nullptr, handler);
+			std::lock_guard _(handler_mutex);
+			const auto position = handlers.emplace(first ? handlers.begin() : handlers.end(), entry);
+			entry->handle = AddVectoredExceptionHandler(first, handler);
+			if (!entry->handle)
 			{
-				std::lock_guard _(handler_mutex);
-				handlers.emplace_back(handle, handler);
+				handlers.erase(position);
 			}
 
-			return handle;
+			return entry->handle;
 		}
 
 		ULONG WINAPI remove_vectored_exception_handler_stub(PVOID handle)
 		{
 			{
 				std::lock_guard _(handler_mutex);
-				std::erase_if(handlers, [handle](const auto& entry) { return entry.first == handle; });
+				const auto entry = std::ranges::find(handlers, handle, &handler_entry::handle);
+				if (entry != handlers.end())
+				{
+					(*entry)->callback = nullptr;
+					handlers.erase(entry);
+				}
 			}
 
 			return RemoveVectoredExceptionHandler(handle);
