@@ -12,10 +12,24 @@ namespace arxan::breakpoints
 {
 	namespace
 	{
-		std::unordered_map<PVOID, void*> handle_handler;
+		struct handler_entry
+		{
+			PVOID handle;
+			std::atomic<PVECTORED_EXCEPTION_HANDLER> callback;
+		};
+
+		std::mutex handler_mutex;
+		std::vector<std::shared_ptr<handler_entry>> handlers;
 
 		void fake_exception(void* address, _CONTEXT* fake_context, DWORD exception)
 		{
+			// Keep the dispatch order, but let removal disable a handler before its turn.
+			decltype(handlers) handlers_copy;
+			{
+				std::lock_guard _(handler_mutex);
+				handlers_copy = handlers;
+			}
+
 			_EXCEPTION_POINTERS fake_info{};
 			_EXCEPTION_RECORD fake_record{};
 			fake_info.ExceptionRecord = &fake_record;
@@ -24,16 +38,13 @@ namespace arxan::breakpoints
 			fake_record.ExceptionAddress = reinterpret_cast<void*>(reinterpret_cast<std::uint64_t>(address) + 3);
 			fake_record.ExceptionCode = exception;
 
-			for (auto& handler : handle_handler)
+			for (const auto& handler : handlers_copy)
 			{
-				if (handler.second)
+				const auto callback = handler->callback.load();
+				if (callback && callback(&fake_info))
 				{
-					auto result = utils::hook::invoke<LONG>(handler.second, &fake_info);
-					if (result)
-					{
-						memset(fake_context, 0, sizeof(_CONTEXT));
-						break;
-					}
+					memset(fake_context, 0, sizeof(_CONTEXT));
+					break;
 				}
 			}
 		}
@@ -93,10 +104,11 @@ namespace arxan::breakpoints
 			}
 		}
 
+		std::once_flag patch_once;
+
 		void patch_breakpoints()
 		{
-			static std::once_flag once;
-			std::call_once(once, []
+			std::call_once(patch_once, []
 			{
 #ifdef PRECOMPUTED
 				patch_breakpoints_precomputed();
@@ -110,15 +122,30 @@ namespace arxan::breakpoints
 		{
 			patch_breakpoints();
 
-			auto handle = AddVectoredExceptionHandler(first, handler);
-			handle_handler[handle] = handler;
+			const auto entry = std::make_shared<handler_entry>(nullptr, handler);
+			std::lock_guard _(handler_mutex);
+			const auto position = handlers.emplace(first ? handlers.begin() : handlers.end(), entry);
+			entry->handle = AddVectoredExceptionHandler(first, handler);
+			if (!entry->handle)
+			{
+				handlers.erase(position);
+			}
 
-			return handle;
+			return entry->handle;
 		}
 
 		ULONG WINAPI remove_vectored_exception_handler_stub(PVOID handle)
 		{
-			handle_handler[handle] = nullptr;
+			{
+				std::lock_guard _(handler_mutex);
+				const auto entry = std::ranges::find(handlers, handle, &handler_entry::handle);
+				if (entry != handlers.end())
+				{
+					(*entry)->callback = nullptr;
+					handlers.erase(entry);
+				}
+			}
+
 			return RemoveVectoredExceptionHandler(handle);
 		}
 	}
