@@ -320,7 +320,7 @@ namespace fastfiles
 
 		bool is_ui_zone(const char* name)
 		{
-			return name && (!std::strcmp(name, "ui_mp") || !std::strcmp(name, "ui_zm_mp"));
+			return name && (!_stricmp(name, "ui_mp") || !_stricmp(name, "ui_zm_mp"));
 		}
 
 		bool is_mod_zone_loaded()
@@ -345,40 +345,52 @@ namespace fastfiles
 			utils::hook::invoke<void>(0xADCE0_g, mod_zone_alloc_flags, mod_zone_alloc_flags);
 		}
 
-		std::vector<const char*> get_mod_zone_names()
+		void append_mod_zones(std::vector<game::XZoneInfo>& zones)
 		{
-			std::vector<const char*> names;
-			if (!mods::get_loaded_mod().empty() && exists(mod_zone_name))
+			const auto has_mod = !mods::get_loaded_mod().empty();
+			if (!has_mod && user_zones.empty())
 			{
-				names.emplace_back(mod_zone_name);
+				return;
 			}
 
-			for (const auto& zone : user_zones)
+			// The engine owns zones it queues itself and resident zones this batch won't free.
+			std::unordered_set<std::string> names;
+			int free_flags = 0;
+			for (const auto& zone : zones)
 			{
-				if (exists(zone))
+				free_flags |= zone.freeFlags;
+				if (zone.name)
 				{
-					names.emplace_back(zone.data());
+					names.emplace(utils::string::to_lower(zone.name));
 				}
 			}
 
-			return names;
-		}
-
-		std::vector<game::XZoneInfo> get_mod_zones()
-		{
-			std::vector<game::XZoneInfo> zones;
-			for (const auto* name : get_mod_zone_names())
+			for (const auto& zone : get_loaded_zones())
 			{
-				console::info("[Fastfiles] Loading zone '%s'\n", name);
-
-				game::XZoneInfo info{};
-				info.name = name;
-				info.allocFlags = mod_zone_alloc_flags;
-				info.freeFlags = 0;
-				zones.emplace_back(info);
+				if (!(zone.flags & free_flags))
+				{
+					names.emplace(utils::string::to_lower(zone.name));
+				}
 			}
 
-			return zones;
+			const auto append = [&](const char* name)
+			{
+				if (names.emplace(name).second && exists(name))
+				{
+					zones.push_back({name, mod_zone_alloc_flags, 0});
+					console::info("[Fastfiles] Loading zone '%s'\n", name);
+				}
+			};
+
+			if (has_mod)
+			{
+				append(mod_zone_name);
+			}
+
+			for (const auto& name : user_zones)
+			{
+				append(name.data());
+			}
 		}
 
 		bool should_add_mod_zones(const std::vector<game::XZoneInfo>& zones)
@@ -468,7 +480,7 @@ namespace fastfiles
 
 		if (should_add_mod_zones(data))
 		{
-			std::ranges::copy(get_mod_zones(), std::back_inserter(data));
+			append_mod_zones(data);
 		}
 
 		game::DB_LoadXAssets(data.data(), static_cast<unsigned int>(data.size()), sync_mode);
@@ -574,7 +586,8 @@ namespace fastfiles
 		info.name = zone.data();
 		info.allocFlags = alloc_flags;
 		info.freeFlags = 0;
-		game::DB_LoadXAssets(&info, 1, game::DB_LOAD_ASYNC);
+
+		game::DB_LoadXAssets(&info, 1, game::DB_LOAD_ASYNC_WAIT_ALLOC);
 		return true;
 	}
 
@@ -736,7 +749,9 @@ namespace fastfiles
 		{
 			free_mod_zone();
 
-			if (auto zones = get_mod_zones(); !zones.empty())
+			std::vector<game::XZoneInfo> zones;
+			append_mod_zones(zones);
+			if (!zones.empty())
 			{
 				// DB_LOAD_SYNC waits in DB_LoadXAssets until the zone is loaded, so the mod's assets
 				// are available before the caller continues (e.g. restarting LUI)
@@ -806,13 +821,15 @@ namespace fastfiles
 					return;
 				}
 
-				const std::string name = params.get(1);
+				const auto name = utils::string::to_lower(params.get(1));
 				const auto keeps_zone = params.size() < 3;
 				const auto alloc_flags = keeps_zone
 					? mod_zone_alloc_flags
 					: static_cast<int>(std::strtol(params.get(2), nullptr, 0));
 
-				if (keeps_zone && std::ranges::find(user_zones, name) != user_zones.end() && is_zone_loaded(name))
+				// A pending load can register a localized companion before the requested zone.
+				game::DB_SyncXAsset();
+				if (is_zone_loaded(name))
 				{
 					console::info("loadzone: zone '%s' is already loaded\n", name.data());
 					return;
