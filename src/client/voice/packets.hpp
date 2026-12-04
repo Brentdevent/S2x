@@ -6,6 +6,8 @@
 
 namespace voice::packets
 {
+	inline constexpr unsigned int max_frames = 40;
+
 	struct header
 	{
 		std::uint64_t recipients;
@@ -30,7 +32,7 @@ namespace voice::packets
 		const auto count = (flags >> 6) & 0x3F;
 		const auto party = (flags >> 12) & 3;
 
-		if (talker >= 48 || party >= 3 || count == 0 || count > 40)
+		if (talker >= 48 || party >= 3 || count == 0 || count > max_frames)
 		{
 			return false;
 		}
@@ -39,16 +41,10 @@ namespace voice::packets
 		return true;
 	}
 
-	inline bool read_voice(const std::string_view data, header& result)
+	inline bool valid_frames(const std::string_view data, const unsigned int frames)
 	{
-		header parsed{};
-		if (!read_header(data, parsed))
-		{
-			return false;
-		}
-
 		auto offset = std::size_t{16};
-		for (auto i = 0u; i < parsed.frames; ++i)
+		for (auto i = 0u; i < frames; ++i)
 		{
 			if (offset >= data.size())
 			{
@@ -64,7 +60,13 @@ namespace voice::packets
 			offset += size;
 		}
 
-		if (offset != data.size())
+		return offset == data.size();
+	}
+
+	inline bool read_voice(const std::string_view data, header& result)
+	{
+		header parsed{};
+		if (!read_header(data, parsed) || !valid_frames(data, parsed.frames))
 		{
 			return false;
 		}

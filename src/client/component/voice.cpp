@@ -5,6 +5,7 @@
 #include "network.hpp"
 #include "scheduler.hpp"
 
+#include "voice/ingress.hpp"
 #include "voice/match.hpp"
 #include "voice/packets.hpp"
 #include "voice/peers.hpp"
@@ -378,6 +379,7 @@ namespace voice
 
 	void reset_session_state()
 	{
+		ingress::reset();
 		roster::reset_client_state();
 
 		std::lock_guard lock(relay_budget_mutex);
@@ -409,7 +411,7 @@ namespace voice
 			static_cast<std::size_t>(message.cursize - message.readcount)};
 
 		packets::header header{};
-		if (!packets::read_voice(data, header))
+		if (!packets::read_header(data, header))
 		{
 			return false;
 		}
@@ -418,7 +420,7 @@ namespace voice
 		const auto* session = party ? party->session : nullptr;
 		if (!network::is_raw_address(&from) && (!session || !peers::uses_raw_voice(session)))
 		{
-			return true;
+			return packets::valid_frames(data, header.frames);
 		}
 
 		if (!peers::is_active_session(session) || !roster::allows_voice(party)
@@ -427,30 +429,32 @@ namespace voice
 			return false;
 		}
 
-		if (game::Party_AreWeHost(party))
+		if (!game::Party_AreWeHost(party))
 		{
-			if (!header.recipients || !peers::matches_member(session, header.talker, from))
+			if (!peers::same_peer(party->hostAddress, from) || !peers::matches_member(session, party->hostIndex, from))
 			{
 				return false;
 			}
 
-			// The native relay sends once per set bit. Preserve the upper header
-			// bits and remove duplicate split-screen destinations before dispatch.
-			const auto speaker_slots = peers::members_on_peer(session, static_cast<unsigned char>(header.talker));
-			const auto allowed = match::allowed_recipients(party, header.talker, header.recipients & ~speaker_slots);
-			const auto recipients = peers::physical_recipients(party, allowed);
-			std::memcpy(message.data + message.readcount, &recipients, 6);
-			return recipients != 0;
+			// The host clears the recipient mask when forwarding another member's speech.
+			const bool addressed_to_us = !header.recipients || (peers::matches_member(session, header.talker, from)
+				&& (header.recipients & peers::local_members(session)));
+			return addressed_to_us && packets::valid_frames(data, header.frames);
 		}
 
-		if (!peers::same_peer(party->hostAddress, from) || !peers::matches_member(session, party->hostIndex, from))
+		if (!header.recipients || !peers::matches_member(session, header.talker, from)
+			|| !packets::valid_frames(data, header.frames))
 		{
 			return false;
 		}
 
-		// The host clears the recipient mask when forwarding another member's speech.
-		return !header.recipients || (peers::matches_member(session, header.talker, from)
-			&& (header.recipients & peers::local_members(session)));
+		// The native relay sends once per set bit. Preserve the upper header
+		// bits and remove duplicate split-screen destinations before dispatch.
+		const auto speaker_slots = peers::members_on_peer(session, static_cast<unsigned char>(header.talker));
+		const auto allowed = match::allowed_recipients(party, header.talker, header.recipients & ~speaker_slots);
+		const auto recipients = peers::physical_recipients(party, allowed);
+		std::memcpy(message.data + message.readcount, &recipients, 6);
+		return recipients != 0;
 	}
 
 	class component final : public multiplayer_component
@@ -460,6 +464,7 @@ namespace voice
 		{
 			roster::initialize();
 			match::initialize();
+			ingress::initialize();
 
 			// Intercept only actual speech. Party control also uses the underlying sender.
 			utils::hook::call(0x469683_g, send_voice_packet<voice_origin::microphone>);
