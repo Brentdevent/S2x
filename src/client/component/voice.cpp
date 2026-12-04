@@ -861,7 +861,9 @@ namespace voice
 
 			// The native relay sends once per set bit. Preserve the upper header
 			// bits and remove duplicate split-screen destinations before dispatch.
-			const auto recipients = physical_recipients(party, header.recipients);
+			const auto requested = header.recipients & ~voice_peer_members(session, static_cast<unsigned char>(header.talker));
+			const auto allowed = match::allowed_recipients(party, header.talker, requested);
+			const auto recipients = physical_recipients(party, allowed);
 			std::memcpy(message.data + message.readcount, &recipients, 6);
 			return recipients != 0;
 		}
@@ -882,6 +884,7 @@ namespace voice
 		void post_unpack() override
 		{
 			sv_voice = game::Dvar_RegisterBool("sv_voice", true, game::DVAR_FLAG_SAVED);
+			match::initialize();
 
 			// Intercept only actual speech. Party control also uses the underlying sender.
 			utils::hook::call(0x469683_g, send_voice_packet<voice_origin::microphone>);
