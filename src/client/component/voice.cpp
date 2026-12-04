@@ -32,9 +32,19 @@ namespace voice
 			relay
 		};
 
+		struct receiver_key
+		{
+			std::uint32_t handle;
+			std::uint32_t ip{};
+			std::uint16_t port{};
+
+			bool operator==(const receiver_key&) const = default;
+		};
+
 		struct receiver_budget
 		{
 			std::chrono::steady_clock::time_point expires{};
+			receiver_key peer{};
 			std::uint32_t microphone_bytes{};
 			std::uint32_t relay_bytes{};
 			std::array<std::uint8_t, 48> packets{};
@@ -447,6 +457,15 @@ namespace voice
 			const unsigned int recipient, const unsigned int size, const voice_origin origin,
 			const std::chrono::steady_clock::time_point now)
 		{
+			// Raw peers share a budget by IP and port. Secure peers share one by handle.
+			const auto& address = session->members[recipient].address;
+			receiver_key peer{address.addrHandleIndex};
+			if (network::is_raw_address(&address))
+			{
+				peer.ip = address.addr;
+				peer.port = address.port;
+			}
+
 			std::lock_guard lock(relay_budget_mutex);
 			auto& budget = relay_budgets[header.party];
 			if (budget.session != session || budget.session_id != session->sessionId)
@@ -454,20 +473,34 @@ namespace voice
 				budget = {session, session->sessionId};
 			}
 
-			auto& receiver = budget.receivers[recipient];
-			if (now >= receiver.expires)
+			auto receiver = std::ranges::find_if(budget.receivers, [&](const receiver_budget& entry)
 			{
-				receiver = {now + std::chrono::seconds{1}};
+				return entry.expires > now && entry.peer == peer;
+			});
+
+			if (receiver == budget.receivers.end())
+			{
+				receiver = std::ranges::find_if(budget.receivers, [&](const receiver_budget& entry)
+				{
+					return entry.expires <= now;
+				});
+
+				if (receiver == budget.receivers.end())
+				{
+					return false;
+				}
+
+				*receiver = {now + std::chrono::seconds{1}, peer};
 			}
 
-			auto& bytes = origin == voice_origin::microphone ? receiver.microphone_bytes : receiver.relay_bytes;
-			if (receiver.packets[header.talker] >= relay_packets_per_talker
+			auto& bytes = origin == voice_origin::microphone ? receiver->microphone_bytes : receiver->relay_bytes;
+			if (receiver->packets[header.talker] >= relay_packets_per_talker
 				|| size > relay_bytes_per_receiver - bytes)
 			{
 				return false;
 			}
 
-			++receiver.packets[header.talker];
+			++receiver->packets[header.talker];
 			bytes += size;
 			return true;
 		}
