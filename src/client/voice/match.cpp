@@ -1,11 +1,12 @@
 #include <std_include.hpp>
 
-#include "voice.hpp"
-#include "dedicated_party.hpp"
-#include "headquarters.hpp"
-#include "party.hpp"
-#include "scheduler.hpp"
-#include "scripting.hpp"
+#include "match.hpp"
+
+#include "component/dedicated_party.hpp"
+#include "component/headquarters.hpp"
+#include "component/party.hpp"
+#include "component/scheduler.hpp"
+#include "component/scripting.hpp"
 
 #include <utils/hook.hpp>
 
@@ -71,6 +72,7 @@ namespace voice::match
 
 			const auto& client = *slot.gentity->client;
 			const auto& ps = client.ps;
+
 			// CL_ShouldSendPeerVoiceData (0x87D5B) tests both health and movement flags.
 			const bool alive = ps.health != 0 && (ps.flags & 0xC000) == 0x8000;
 			return {xuid, client.team, alive, ps.pm_type, std::to_array(ps.origin), visible_to(*slot.gentity)};
@@ -162,8 +164,36 @@ namespace voice::match
 
 			// In team games native voice checks whether the listener's entity is
 			// present in the speaker's snapshot. Only grant known visibility.
-			return speaker.alive == listener.alive && listener.visible_to
-				&& speaker.alive == static_cast<bool>(*listener.visible_to & (1ULL << talker));
+			if (speaker.alive != listener.alive || !listener.visible_to)
+			{
+				return false;
+			}
+
+			const bool visible_to_speaker = (*listener.visible_to & (1ULL << talker)) != 0;
+			return speaker.alive == visible_to_speaker;
+		}
+
+		std::uint64_t channel_recipients(const game::SessionData* session, std::uint64_t requested)
+		{
+			if (!utils::hook::invoke<bool>(0x827210_g, session, 2))
+			{
+				return requested;
+			}
+
+			// The native channel check groups split-screen listeners by physical endpoint.
+			std::uint64_t allowed{};
+			while (requested)
+			{
+				const auto index = std::countr_zero(requested);
+				requested &= requested - 1;
+
+				if (utils::hook::invoke<int>(0x468930_g, session, index))
+				{
+					allowed |= 1ULL << index;
+				}
+			}
+
+			return allowed;
 		}
 
 		std::uint64_t match_recipients(const match_state& snapshot, const unsigned int server_id,
@@ -214,23 +244,10 @@ namespace voice::match
 	{
 		const auto* session = party->session;
 
-		// Native channel membership is maintained by the host and groups
-		// split-screen listeners by physical endpoint (0x468930).
-		if (utils::hook::invoke<bool>(0x827210_g, session, 2))
-		{
-			auto listeners = requested;
-			while (listeners)
-			{
-				const auto index = std::countr_zero(listeners);
-				listeners &= listeners - 1;
-				if (!utils::hook::invoke<int>(0x468930_g, session, index))
-				{
-					requested &= ~(1ULL << index);
-				}
-			}
-		}
+		requested = channel_recipients(session, requested);
 
 		const bool frontend = game::virtual_lobby_loaded();
+
 		// A dedicated game lobby can use the full HQ map as its waiting room.
 		const bool headquarters_map = frontend && !dedicated_party::is_active()
 			&& party::loaded_map_name() == headquarters::map_name;

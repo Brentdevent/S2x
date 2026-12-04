@@ -174,7 +174,7 @@ namespace party
 
 		std::uint64_t invalidate_connection_attempt()
 		{
-			voice::reset_roster_queries();
+			voice::reset_session_state();
 			++connect_state.attempt_id;
 			queued_connection.reset();
 			download::cancel();

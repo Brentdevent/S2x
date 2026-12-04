@@ -16,6 +16,8 @@ namespace voice::roster
 		std::uint64_t session{};
 		std::uint64_t challenge{};
 		std::uint64_t requester{};
+
+		bool operator==(const request&) const = default;
 	};
 
 	struct host_member
