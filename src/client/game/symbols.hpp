@@ -201,6 +201,7 @@ namespace game
 
 	WEAK symbol<PartyData*(int unk)> Lobby_GetPartyData{ 0x47D050 };
 	WEAK symbol<void*(int localClientNum)> Lobby_GetLocalClientData{ 0x470D30 };
+	WEAK symbol<unsigned int(void* localClientData)> Lobby_GetGameSettingsIndex{ 0x470D50 };
 	WEAK symbol<PartyData*(void* localClientData)> Lobby_GetPartyDataFromLocalClient{ 0x470F20 };
 	WEAK symbol<PartyData*()> Party_GetPrivatePartyData{ 0x47E350 };
 	WEAK symbol<PartyData*()> Live_GetGameParty{ 0x789620 };
@@ -378,6 +379,7 @@ namespace game
 	namespace mp
 	{
 		WEAK symbol<void(mp::client_t* client, const char* reason, std::uint8_t notify)> SV_DropClient{ 0xF4030 };
+		WEAK symbol<unsigned int(unsigned int settingsIndex)> SV_AgentGetMaxAgents{ 0x69E6C0 };
 		WEAK symbol<void(int migrate, int loadScripts)> SV_MapRestart{ 0x6D6F60 };
 		WEAK symbol<mp::playerState_s*(int clientNum)> SV_GetPlayerstateForClientNum{ 0x6D9AF0 };
 		// Human-player calls in the MP setorigin (0x10854B) and setplayerangles (0x1087DD) methods.
