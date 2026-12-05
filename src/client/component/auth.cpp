@@ -9,9 +9,9 @@
 
 #include <utils/nt.hpp>
 #include <utils/hook.hpp>
+#include <utils/io.hpp>
 #include <utils/string.hpp>
 #include <utils/smbios.hpp>
-#include <utils/byte_buffer.hpp>
 #include <utils/info_string.hpp>
 #include <utils/cryptography.hpp>
 
@@ -113,14 +113,6 @@ namespace auth
 			utils::hook::jump(0x486E8C_g, 0x486FA8_g);
 			utils::hook::nop(0x486E91_g, 1);
 		}
-
-		std::string serialize_connect_data(const std::vector<char>& data)
-		{
-			utils::byte_buffer buffer{};
-			buffer.write_vector(data);
-
-			return buffer.move_buffer();
-		}
 	}
 
 	uint64_t get_guid()
@@ -148,7 +140,7 @@ namespace auth
 			{
 				player_profile::reserve();
 				console::info("[Profile] %s uses %s\n", player_profile::name().c_str(),
-					player_profile::user_directory().generic_string().c_str());
+					utils::io::path_to_utf8(player_profile::user_directory()).c_str());
 			}
 		}
 

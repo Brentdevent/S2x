@@ -224,7 +224,17 @@ namespace demonware
 			return;
 		}
 
-		content_store::delete_file(slot);
+		try
+		{
+			content_store::delete_file(slot);
+		}
+		catch (const std::filesystem::filesystem_error& error)
+		{
+			console::warn("[DW]: Unable to delete content slot %hu: %s\n", slot, error.what());
+			server->create_reply(this->task_id(), game::demonware::BD_EXTERNAL_STORAGE_SERVICE_ERROR).send();
+			return;
+		}
+
 		server->create_reply(this->task_id()).send();
 	}
 
