@@ -38,6 +38,7 @@ namespace fastfiles
 
 		constexpr auto physpreset_size = 0x88u;
 		constexpr auto techset_size = 0x3A0u;
+		constexpr auto weapon_complete_def_size = 0x1090u;
 
 		std::vector<std::string> user_zones;
 
@@ -54,6 +55,15 @@ namespace fastfiles
 		{
 			reallocate_asset_pool<game::ASSET_TYPE_PHYSPRESET, physpreset_size, 128 * 4>();
 			reallocate_asset_pool<game::ASSET_TYPE_TECHSET, techset_size, 3584 * 2>();
+
+			if (game::environment::is_microsoft_store() || !game::is_valid_binary())
+			{
+				return;
+			}
+
+			reallocate_asset_pool<game::ASSET_TYPE_WEAPON, weapon_complete_def_size, 826 * 2>();
+			reallocate_asset_pool<game::ASSET_TYPE_RAWFILE, sizeof(game::RawFile), 1536 * 2>();
+			reallocate_asset_pool<game::ASSET_TYPE_STRINGTABLE, sizeof(game::StringTable), 400 * 2>();
 		}
 
 		// makeshift database read (0xA0B00)
