@@ -113,6 +113,8 @@ namespace demonware::marketplace_store
 		std::uint32_t get_currency(std::uint8_t currency_id) const;
 		std::optional<inventory_record> get_inventory(std::uint32_t item_id) const;
 		std::vector<inventory_record> get_inventory() const;
+		// Matches a local profile receipt with no other request arguments, including legacy owner IDs.
+		bool has_profile_receipt(const std::string& client_tx) const;
 
 		edit_result add_currency(std::uint8_t currency_id, std::uint32_t amount);
 		edit_result consume_currency(std::uint8_t currency_id, std::uint32_t amount);
