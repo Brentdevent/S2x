@@ -16,34 +16,55 @@ namespace demonware::promotional_vouchers
 		{
 			std::uint32_t id;
 			std::vector<std::uint32_t> rewards;
-			std::string rule;
+			bool keep_owned_rewards{};
+			// Native Inventory_RedeemVoucherItem hashes the uppercase voucher_<GUID> name.
+			std::string rule{collection_catalog::rule_id(utils::string::va("voucher_%X", id))};
+			std::string claim_receipt{"promotions:claim:" + std::to_string(id)};
 		};
 
-		const auto& vouchers()
+		struct voucher_batch
 		{
-			// Shipped StatsTable voucher/cosmetic identities. Original entitlement
-			// eligibility and backend conversions are gone: S2x delivers these five
-			// vouchers once to every local profile. Do not repurpose their IDs or
-			// change these reward sets; the permanent receipts identify this policy.
-			static const std::array definitions{
-				voucher{0x80006E, {0x2000003, 0x2400222, 0x6632101}, {}}, // Beta Pack
-				voucher{0x80009E, {0x2400267}, {}}, // Ambassador Hero
-				voucher{0x8000A0, {0x2400268}, {}}, // Ambassador Champion
-				voucher{0x8000A2, {0x2400269}, {}}, // Ambassador Legend
-				voucher{0x8000AD, {0x2000005}, {}} // Ambassador emblem
-			};
-			static const auto result = []
-			{
-				auto rows = definitions;
-				for (auto& row : rows)
-				{
-					// Native Inventory_RedeemVoucherItem -> 0x2768B0 -> 0x278180.
-					row.rule = collection_catalog::rule_id(utils::string::va("voucher_%X", row.id));
-				}
+			std::string delivery_receipt;
+			std::vector<voucher> vouchers;
+		};
 
-				return rows;
-			}();
-			return result;
+		const auto& voucher_batches()
+		{
+			// Each delivery receipt permanently identifies its original set of vouchers.
+			static const std::array batches
+			{
+				voucher_batch{"promotions:beta-ambassador:delivery", {
+					{0x80006E, {0x2000003, 0x2400222, 0x6632101}}, // Beta Pack
+					{0x80009E, {0x2400267}}, // Ambassador Hero
+					{0x8000A0, {0x2400268}}, // Ambassador Champion
+					{0x8000A2, {0x2400269}}, // Ambassador Legend
+					{0x8000AD, {0x2000005}}, // Ambassador emblem
+				}},
+				// StatsTable identifies the vouchers and cosmetics. UnlockTable column 9
+				// identifies the pack item required by each cosmetic.
+				voucher_batch{"promotions:divisions-endowment:delivery", {
+					{0x80006C, {0x800091, 0x6003001, 0x6003003, 0x6003009, 0x600300D, 0x6003010}, true}, // Divisions
+					{0x800074, {0x800093, 0x6600100, 0x2400225, 0x2000004}, true}, // Bravery
+					{0x80013B, {0x80013A, 0x600002F, 0x7000096, // Fear Not pack, Monty uniform and charm
+						0x24003F8, 0x24003F9, 0x2000107, 0x2000108, // Calling cards and emblems
+						0x7010017, 0x7018017, 0x7019017, 0x701A017, 0x701B017,
+						0x701C017, 0x701D017, 0x701E017, 0x701F017}, true}, // Viper camo and its eight class variants
+				}},
+			};
+			return batches;
+		}
+
+		const voucher* find_voucher_by_rule(const std::string& rule)
+		{
+			for (const auto& batch : voucher_batches())
+			{
+				const auto found = std::ranges::find(batch.vouchers, rule, &voucher::rule);
+				if (found != batch.vouchers.end())
+				{
+					return &*found;
+				}
+			}
+			return nullptr;
 		}
 
 		bool permanent(const marketplace_store::inventory_record& row, const std::uint64_t user)
@@ -53,19 +74,22 @@ namespace demonware::promotional_vouchers
 		}
 
 		bool grant(marketplace_store::transaction& state, const std::uint32_t id,
-			const std::uint64_t user, const std::uint32_t now, const bool delivery)
+			const std::uint64_t user, const std::uint32_t now, const bool only_if_missing)
 		{
 			auto row = state.get_inventory(id).value_or(marketplace_store::inventory_record{});
-			if (!permanent(row, user) || row.quantity >= INT32_MAX)
+			if (!permanent(row, user))
 			{
 				return false;
 			}
 
-			// A manually supplied voucher already represents the pending delivery.
-			// Cosmetic ownership/unlock-all never serves as the one-time receipt.
-			if (delivery && row.quantity)
+			if (only_if_missing && row.quantity)
 			{
 				return true;
+			}
+
+			if (row.quantity >= INT32_MAX)
+			{
+				return false;
 			}
 
 			row.item_id = id;
@@ -93,45 +117,80 @@ namespace demonware::promotional_vouchers
 
 			return status == marketplace_store::transaction_status::rejected ? rejected_error : BD_MARKETPLACE_STORAGE_ERROR;
 		}
+
+		marketplace_store::transaction_status deliver_batch(const voucher_batch& batch, const std::uint64_t user)
+		{
+			const auto saved = marketplace_store::transact_profile(batch.delivery_receipt, user, {}, {},
+				[&](marketplace_store::transaction& state, std::string& receipt)
+				{
+					const auto now = std::time(nullptr);
+					if (now <= 0 || static_cast<std::uint64_t>(now) >= UINT32_MAX)
+					{
+						return false;
+					}
+
+					for (const auto& row : batch.vouchers)
+					{
+						if (state.has_profile_receipt(row.claim_receipt))
+						{
+							continue;
+						}
+
+						if (!grant(state, row.id, user, static_cast<std::uint32_t>(now), true))
+						{
+							return false;
+						}
+					}
+
+					receipt = "{}";
+					return true;
+				});
+
+			return saved.status;
+		}
 	}
 
-	bool deliver(const std::uint64_t user)
+	void remove_claimed_vouchers(std::map<std::uint32_t, marketplace_store::inventory_record>& inventory,
+		const std::function<bool(const std::string&)>& has_claim_receipt)
 	{
+		for (const auto& batch : voucher_batches())
+		{
+			for (const auto& row : batch.vouchers)
+			{
+				if (has_claim_receipt(row.claim_receipt))
+				{
+					inventory.erase(row.id);
+				}
+			}
+		}
+	}
+
+	bool prepare_inbox(const std::uint64_t user)
+	{
+		using enum marketplace_store::transaction_status;
 		if (!user)
 		{
 			return false;
 		}
 
-		const auto saved = marketplace_store::transact_profile("promotions:beta-ambassador:delivery", user, {}, {},
-			[&](marketplace_store::transaction& state, std::string& receipt)
+		for (const auto& batch : voucher_batches())
+		{
+			const auto status = deliver_batch(batch, user);
+			if (status != committed && status != replayed)
 			{
-				const auto now = std::time(nullptr);
-				if (now <= 0 || static_cast<std::uint64_t>(now) >= UINT32_MAX)
-				{
-					return false;
-				}
+				// The batch is still pending. Serve the saved inventory and retry on the next first-page request.
+				return status == rejected || status == capacity_exceeded || status == save_failed;
+			}
+		}
 
-				for (const auto& row : vouchers())
-				{
-					if (!grant(state, row.id, user, static_cast<std::uint32_t>(now), true))
-					{
-						return false;
-					}
-				}
-
-				receipt = "{}";
-				return true;
-			});
-
-		return !error(saved.status, BD_MARKETPLACE_STORAGE_ERROR);
+		return true;
 	}
 
 	std::optional<marketplace_collection::result> redeem(const marketplace_collection::request& input,
 		const std::uint64_t user)
 	{
-		const auto& definitions = vouchers();
-		const auto found = std::ranges::find(definitions, input.rule, &voucher::rule);
-		if (found == definitions.end())
+		const auto* found = find_voucher_by_rule(input.rule);
+		if (!found)
 		{
 			return {};
 		}
@@ -152,7 +211,7 @@ namespace demonware::promotional_vouchers
 		std::uint32_t rejected = BD_MARKETPLACE_STORAGE_ERROR;
 		// Claim identity is the promotion, not the native UI's newly generated
 		// ClientTx. Reopening/restarting/retrying cannot redeem it a second time.
-		const auto saved = marketplace_store::transact_profile("promotions:claim:" + std::to_string(found->id),
+		const auto saved = marketplace_store::transact_profile(found->claim_receipt,
 			user, {}, {},
 			[&](marketplace_store::transaction& state, std::string& receipt)
 			{
@@ -186,7 +245,7 @@ namespace demonware::promotional_vouchers
 				auto wire = marketplace_collection::inventory_update(*item, user);
 				for (const auto id : found->rewards)
 				{
-					if (!grant(state, id, user, static_cast<std::uint32_t>(now), false))
+					if (!grant(state, id, user, static_cast<std::uint32_t>(now), found->keep_owned_rewards))
 					{
 						return false;
 					}

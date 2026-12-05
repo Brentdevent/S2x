@@ -63,10 +63,7 @@ namespace demonware::marketplace_queries
 			return {BD_SERVICE_NOT_AVAILABLE};
 		}
 
-		// Seed the stock voucher inbox before its initial Task 165 snapshot. The
-		// delivery receipt makes later pages/reconnects read-only; failure remains
-		// in the existing native fetch/retry path, with no partially delivered mail.
-		if (!dedicated && !promotional_vouchers::deliver(fallback_user_id))
+		if (!dedicated && pagination->page_number == 1 && !promotional_vouchers::prepare_inbox(fallback_user_id))
 		{
 			return {BD_MARKETPLACE_STORAGE_ERROR};
 		}

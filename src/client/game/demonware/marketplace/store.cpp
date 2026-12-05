@@ -2,6 +2,7 @@
 
 #include "store.hpp"
 #include "store_persistence.hpp"
+#include "promotional_vouchers.hpp"
 #include "game/game.hpp"
 
 #include <algorithm>
@@ -23,6 +24,26 @@ namespace demonware::marketplace_store
 		store_status current_status{store_status::ready};
 		bool store_loaded{};
 
+		std::optional<std::uint64_t> parse_saved_user(const std::string_view text)
+		{
+			std::uint64_t user{};
+			const auto parsed = std::from_chars(text.data(), text.data() + text.size(), user);
+			if (parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size() && user &&
+				std::to_string(user) == text)
+			{
+				return user;
+			}
+
+			return {};
+		}
+
+		bool has_local_profile_receipt(const store_state& state, const std::string& key)
+		{
+			const auto entry = state.processed_transactions.find(key);
+			return entry != state.processed_transactions.end() &&
+				(entry->second.request_fingerprint == "profile" || parse_saved_user(entry->second.request_fingerprint));
+		}
+
 		void load_store()
 		{
 			if (store_loaded)
@@ -35,21 +56,16 @@ namespace demonware::marketplace_store
 			store_loaded = current_status != store_status::io_error;
 			if (current_status == store_status::ready)
 			{
+				if (!game::environment::is_dedicated())
+				{
+					// Older deliveries could restore a claimed voucher. Honor its receipt even on a read-only save.
+					promotional_vouchers::remove_claimed_vouchers(loaded.inventory, [&](const std::string& receipt)
+					{
+						return has_local_profile_receipt(loaded, receipt);
+					});
+				}
 				current_state = std::move(loaded);
 			}
-		}
-
-		std::optional<std::uint64_t> parse_saved_user(const std::string_view text)
-		{
-			std::uint64_t user{};
-			const auto parsed = std::from_chars(text.data(), text.data() + text.size(), user);
-			if (parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size() && user &&
-				std::to_string(user) == text)
-			{
-				return user;
-			}
-
-			return {};
 		}
 
 		std::set<std::uint64_t> saved_profile_users()
@@ -265,6 +281,11 @@ namespace demonware::marketplace_store
 		}
 
 		return result;
+	}
+
+	bool transaction::has_profile_receipt(const std::string& client_tx) const
+	{
+		return has_local_profile_receipt(*this->state_->state, client_tx);
 	}
 
 	edit_result transaction::add_currency(const std::uint8_t currency_id, const std::uint32_t amount)
