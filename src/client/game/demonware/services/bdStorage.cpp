@@ -4,7 +4,6 @@
 #include "component/console/console.hpp"
 
 #include <utils/nt.hpp>
-#include <utils/io.hpp>
 #include <utils/cryptography.hpp>
 
 #include "resource.hpp"
@@ -176,11 +175,6 @@ namespace demonware
 		reply.send();
 	}
 
-	std::string bdStorage::get_user_file_path(const std::string& name)
-	{
-		return player_profile::user_directory().generic_string() + "/" + name;
-	}
-
 	void bdStorage::uploadAndValidateFiles(service_server* server, byte_buffer* buffer) const
 	{
 		uint64_t owner;
@@ -205,8 +199,11 @@ namespace demonware
 			buffer->read_uint32(&unk);
 			buffer->read_bool(&priv);
 
-			const auto path = get_user_file_path(filename);
-			utils::io::write_file(path, data);
+			if (!player_profile::write_user_file(filename, data))
+			{
+				server->create_reply(this->task_id(), game::demonware::BD_EXTERNAL_STORAGE_SERVICE_ERROR).send();
+				return;
+			}
 
 			auto info = std::make_unique<bdFile2>();
 
@@ -251,8 +248,11 @@ namespace demonware
 			buffer->read_uint32(&version);
 			buffer->read_bool(&priv);
 
-			const auto path = get_user_file_path(filename);
-			utils::io::write_file(path, data);
+			if (!player_profile::write_user_file(filename, data))
+			{
+				server->create_reply(this->task_id(), game::demonware::BD_EXTERNAL_STORAGE_SERVICE_ERROR).send();
+				return;
+			}
 
 			auto info = std::make_unique<bdContextUserStorageFileInfo>();
 			info->modifed_time = static_cast<uint32_t>(time(nullptr));
@@ -310,17 +310,14 @@ namespace demonware
 			entry->filename = filenames.at(i);
 			entry->errorcode = 0;
 
-			auto& name = filenames.at(i);
-			std::string filedata;
-			if (utils::io::read_file(get_user_file_path(name), &filedata))
+			if (player_profile::read_user_file(entry->filename, &entry->filedata))
 			{
-				entry->filedata = filedata;
-				console::demonware("[DW]: [bdStorage]: get user file: %s\n", name.data());
+				console::demonware("[DW]: [bdStorage]: get user file: %s\n", entry->filename.data());
 			}
 			else
 			{
 				entry->errorcode = game::demonware::BD_NO_FILE;
-				console::demonware("[DW]: [bdStorage]: missing user file: %s\n", name.data());
+				console::demonware("[DW]: [bdStorage]: missing user file: %s\n", entry->filename.data());
 			}
 
 			reply.add(entry);

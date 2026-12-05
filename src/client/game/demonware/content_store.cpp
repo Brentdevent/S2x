@@ -5,6 +5,7 @@
 #include "game/player_profile.hpp"
 
 #include <utils/cryptography.hpp>
+#include <utils/io.hpp>
 
 namespace demonware::content_store
 {
@@ -47,7 +48,7 @@ namespace demonware::content_store
 		std::mutex store_mutex;
 		std::unordered_map<std::string, pending_upload> uploads;
 
-		std::filesystem::path file_path(const std::uint64_t owner, const unsigned short slot)
+		std::filesystem::path relative_file_path(const std::uint64_t owner, const unsigned short slot)
 		{
 			const auto* format = format_for_slot(slot);
 
@@ -56,8 +57,12 @@ namespace demonware::content_store
 				throw std::runtime_error("Invalid content slot");
 			}
 
-			return player_profile::user_directory() / format->directory / std::to_string(owner)
-				/ (std::to_string(slot) + ".ugc");
+			return std::filesystem::path{format->directory} / std::to_string(owner) / (std::to_string(slot) + ".ugc");
+		}
+
+		std::filesystem::path file_path(const std::uint64_t owner, const unsigned short slot)
+		{
+			return utils::io::extended_path(player_profile::user_directory() / relative_file_path(owner, slot));
 		}
 
 		std::uint64_t random_id()
@@ -98,7 +103,7 @@ namespace demonware::content_store
 
 				if (MoveFileExW(path.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH))
 				{
-					console::warn("[DW]: Invalid content file moved to %s\n", backup.string().c_str());
+					console::warn("[DW]: Invalid content file moved to %s\n", utils::io::path_to_utf8(backup).c_str());
 					return;
 				}
 
@@ -340,6 +345,11 @@ namespace demonware::content_store
 			return {};
 		}
 
+		if (!player_profile::can_upload_design(relative_file_path(record.owner, record.slot)))
+		{
+			return {};
+		}
+
 		const auto existing = load_file(record.owner, record.slot);
 		record.id = existing ? existing->id : random_id();
 		record.created = existing ? existing->created : static_cast<unsigned int>(std::time(nullptr));
@@ -424,7 +434,7 @@ namespace demonware::content_store
 			throw std::runtime_error("Invalid content slot");
 		}
 
-		std::filesystem::remove(file_path(owner, slot));
+		player_profile::delete_design_file(relative_file_path(owner, slot));
 
 		std::erase_if(uploads, [&](const auto& entry)
 		{

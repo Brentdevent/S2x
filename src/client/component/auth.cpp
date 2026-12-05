@@ -9,6 +9,7 @@
 
 #include <utils/nt.hpp>
 #include <utils/hook.hpp>
+#include <utils/io.hpp>
 #include <utils/string.hpp>
 #include <utils/smbios.hpp>
 #include <utils/byte_buffer.hpp>
@@ -148,7 +149,7 @@ namespace auth
 			{
 				player_profile::reserve();
 				console::info("[Profile] %s uses %s\n", player_profile::name().c_str(),
-					player_profile::user_directory().generic_string().c_str());
+					utils::io::path_to_utf8(player_profile::user_directory()).c_str());
 			}
 		}
 
