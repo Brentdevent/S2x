@@ -26,7 +26,7 @@ if Lobby.S2xStockGameTypeNameAbbreviated then
 	Lobby.GameTypeNameAbbreviated = function( ... )
 		local displayName = GetDedicatedPartyGameTypeName()
 		if displayName and displayName ~= "" then
-			return displayName
+			return Engine.Localize( displayName )
 		end
 
 		return stockGameTypeNameAbbreviated( ... )
