@@ -113,7 +113,7 @@ namespace player_profile
 			});
 		}
 
-		std::string load_selection()
+		std::optional<std::string> load_selection()
 		{
 			if (game::environment::is_dedicated())
 			{
@@ -131,28 +131,36 @@ namespace player_profile
 				return normalize_name(*value);
 			}
 
-			const auto file = profiles_directory() / "profile.txt";
-			if (!fs::exists(file))
+			try
 			{
-				const fs::path legacy{"players2/profile.txt"};
-				if (!fs::exists(legacy))
+				const auto file = profiles_directory() / "profile.txt";
+				if (!fs::exists(file))
 				{
-					return "default";
+					const fs::path legacy{"players2/profile.txt"};
+					if (!fs::exists(legacy))
+					{
+						return "default";
+					}
+
+					if (!write_file(file, read_selection(legacy), false))
+					{
+						return std::nullopt;
+					}
 				}
 
-				if (!write_file(file, read_selection(legacy), false))
-				{
-					throw std::runtime_error("Unable to import the selected player profile.");
-				}
+				return read_selection(file);
 			}
-
-			return read_selection(file);
+			catch (const std::runtime_error&)
+			{
+				// An unreadable or invalid saved preference needs an explicit choice.
+				return std::nullopt;
+			}
 		}
 
 		struct profile
 		{
-			std::string name{load_selection()};
-			std::filesystem::path directory{directory_for(name)};
+			std::optional<std::string> name{load_selection()};
+			fs::path directory{name ? directory_for(*name) : fs::path{}};
 			utils::nt::handle<> reservation;
 		};
 
@@ -409,9 +417,21 @@ namespace player_profile
 		}
 	}
 
-	const std::string& name()
+	const std::optional<std::string>& selected_name()
 	{
 		return selected().name;
+	}
+
+	const std::string& name()
+	{
+		const auto& current = selected_name();
+		if (!current)
+		{
+			throw std::runtime_error("Couldn't load the saved profile choice. "
+				"Choose a profile in the launcher or use -profile <name>.");
+		}
+
+		return *current;
 	}
 
 	const std::filesystem::path& user_directory()
@@ -477,7 +497,8 @@ namespace player_profile
 			return;
 		}
 
-		const auto mutex_name = value.name == "default" ? "s2x_mutex" : "s2x_profile_" + value.name;
+		const auto& profile_name = name();
+		const auto mutex_name = profile_name == "default" ? "s2x_mutex" : "s2x_profile_" + profile_name;
 		utils::nt::handle<> reservation{CreateMutexA(nullptr, FALSE, mutex_name.c_str())};
 		const auto error = GetLastError();
 		if (!reservation)
@@ -487,11 +508,11 @@ namespace player_profile
 
 		if (error == ERROR_ALREADY_EXISTS)
 		{
-			throw std::runtime_error("Profile '" + value.name
+			throw std::runtime_error("Profile '" + profile_name
 				+ "' is already in use. Choose another profile in the launcher or use -profile <name>.");
 		}
 
-		const auto legacy = utils::io::extended_path(legacy_directory_for(value.name));
+		const auto legacy = utils::io::extended_path(legacy_directory_for(profile_name));
 		prepare_directory(legacy, value.directory);
 		import_legacy_designs(legacy, value.directory);
 		value.reservation = std::move(reservation);
@@ -502,21 +523,19 @@ namespace player_profile
 		std::vector<std::string> result{"default"};
 		for (const auto& root : {profiles_directory(), fs::path{"players2/profiles"}})
 		{
-			if (!fs::is_directory(root))
+			// Keep the profiles already found if another folder is unreadable.
+			std::error_code scan_error;
+			for (fs::directory_iterator it(root, scan_error), end; !scan_error && it != end; it.increment(scan_error))
 			{
-				continue;
-			}
-
-			for (const auto& entry : fs::directory_iterator(root))
-			{
-				if (!entry.is_directory())
+				std::error_code entry_error;
+				if (!it->is_directory(entry_error))
 				{
 					continue;
 				}
 
 				try
 				{
-					result.push_back(normalize_name(utils::io::path_to_utf8(entry.path().filename())));
+					result.push_back(normalize_name(utils::io::path_to_utf8(it->path().filename())));
 				}
 				catch (const std::runtime_error&)
 				{
@@ -525,14 +544,18 @@ namespace player_profile
 			}
 		}
 
-		result.push_back(name());
+		if (const auto& current = selected_name())
+		{
+			result.push_back(*current);
+		}
+
 		std::sort(result.begin() + 1, result.end());
 		result.erase(std::remove(result.begin() + 1, result.end(), "default"), result.end());
 		result.erase(std::unique(result.begin(), result.end()), result.end());
 		return result;
 	}
 
-	void select(const std::string& name)
+	bool select(const std::string& name)
 	{
 		check_selection_allowed();
 		const auto normalized = normalize_name(name);
@@ -542,32 +565,27 @@ namespace player_profile
 			throw std::runtime_error("That profile does not exist. Create it first.");
 		}
 
-		if (!write_file(profiles_directory() / "profile.txt", normalized, true))
-		{
-			throw std::runtime_error("Unable to save the selected player profile.");
-		}
-
 		selected().name = normalized;
 		selected().directory = directory;
+		return write_file(profiles_directory() / "profile.txt", normalized, true);
 	}
 
-	void create(const std::string& name)
+	bool create(const std::string& name)
 	{
 		check_selection_allowed();
 		const auto normalized = normalize_name(name);
 		const auto directory = directory_for(normalized);
-		if (normalized == "default" || fs::exists(legacy_directory_for(normalized).parent_path()))
+		if (normalized != "default" && !fs::exists(legacy_directory_for(normalized).parent_path()))
 		{
-			throw std::runtime_error("That profile already exists. Select it from the list.");
+			// Report a parent-folder failure against its own path in the launcher.
+			fs::create_directories(directory.parent_path());
+			if (fs::create_directory(directory))
+			{
+				return select(normalized);
+			}
 		}
 
-		fs::create_directories(directory.parent_path());
-		if (!fs::create_directory(directory))
-		{
-			throw std::runtime_error("That profile already exists. Select it from the list.");
-		}
-
-		select(normalized);
+		throw std::runtime_error("That profile already exists. Select it from the list.");
 	}
 
 	std::string relaunch_arguments()
