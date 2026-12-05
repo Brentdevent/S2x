@@ -12,7 +12,6 @@
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 #include <utils/smbios.hpp>
-#include <utils/byte_buffer.hpp>
 #include <utils/info_string.hpp>
 #include <utils/cryptography.hpp>
 
@@ -113,14 +112,6 @@ namespace auth
 
 			utils::hook::jump(0x486E8C_g, 0x486FA8_g);
 			utils::hook::nop(0x486E91_g, 1);
-		}
-
-		std::string serialize_connect_data(const std::vector<char>& data)
-		{
-			utils::byte_buffer buffer{};
-			buffer.write_vector(data);
-
-			return buffer.move_buffer();
 		}
 	}
 

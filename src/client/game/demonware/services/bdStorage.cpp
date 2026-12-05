@@ -33,35 +33,16 @@ namespace demonware
 
 	void bdStorage::map_publisher_resource(const std::string& expression, const INT id)
 	{
-		auto data = utils::nt::load_resource(id);
-		this->map_publisher_resource_variant(expression, std::move(data));
-	}
-
-	void bdStorage::map_publisher_resource_variant(const std::string& expression, resource_variant resource)
-	{
-		if (resource.valueless_by_exception())
-		{
-			throw std::runtime_error("Publisher resource variant is empty!");
-		}
-
-		this->publisher_resources_.emplace_back(std::regex{expression}, std::move(resource));
+		this->publisher_resources_.emplace_back(std::regex{expression}, utils::nt::load_resource(id));
 	}
 
 	bool bdStorage::load_publisher_resource(const std::string& name, std::string& buffer)
 	{
-		for (const auto& resource : this->publisher_resources_)
+		for (const auto& [pattern, data] : this->publisher_resources_)
 		{
-			if (std::regex_match(name, resource.first))
+			if (std::regex_match(name, pattern))
 			{
-				if (std::holds_alternative<std::string>(resource.second))
-				{
-					buffer = std::get<std::string>(resource.second);
-				}
-				else
-				{
-					buffer = std::get<callback>(resource.second)();
-				}
-
+				buffer = data;
 				return true;
 			}
 		}
