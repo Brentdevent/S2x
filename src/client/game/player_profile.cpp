@@ -170,6 +170,39 @@ namespace player_profile
 			return value;
 		}
 
+		utils::nt::handle<> acquire_profile_reservation(const std::string& profile_name)
+		{
+			const auto mutex_name = profile_name == "default" ? "s2x_mutex" : "s2x_profile_" + profile_name;
+			const auto deadline = std::chrono::steady_clock::now() + 5s;
+
+			for (;;)
+			{
+				const auto mutex = CreateMutexA(nullptr, FALSE, mutex_name.c_str());
+				const auto error = GetLastError();
+				if (!mutex)
+				{
+					throw std::runtime_error("Unable to reserve the S2x player profile.");
+				}
+
+				if (error != ERROR_ALREADY_EXISTS)
+				{
+					return {mutex};
+				}
+
+				// Our handle would keep the previous game's reservation alive while we wait.
+				CloseHandle(mutex);
+
+				const auto now = std::chrono::steady_clock::now();
+				if (now >= deadline)
+				{
+					throw std::runtime_error("Profile '" + profile_name
+						+ "' is still in use. Close the other S2x instance and try again, or choose another profile.");
+				}
+
+				std::this_thread::sleep_until(std::min(deadline, now + 100ms));
+			}
+		}
+
 		void copy_writable_file(const fs::path& source, const fs::path& destination)
 		{
 			fs::copy_file(source, destination, fs::copy_options::overwrite_existing);
@@ -498,19 +531,7 @@ namespace player_profile
 		}
 
 		const auto& profile_name = name();
-		const auto mutex_name = profile_name == "default" ? "s2x_mutex" : "s2x_profile_" + profile_name;
-		utils::nt::handle<> reservation{CreateMutexA(nullptr, FALSE, mutex_name.c_str())};
-		const auto error = GetLastError();
-		if (!reservation)
-		{
-			throw std::runtime_error("Unable to reserve the S2x player profile.");
-		}
-
-		if (error == ERROR_ALREADY_EXISTS)
-		{
-			throw std::runtime_error("Profile '" + profile_name
-				+ "' is already in use. Choose another profile in the launcher or use -profile <name>.");
-		}
+		auto reservation = acquire_profile_reservation(profile_name);
 
 		const auto legacy = utils::io::extended_path(legacy_directory_for(profile_name));
 		prepare_directory(legacy, value.directory);
