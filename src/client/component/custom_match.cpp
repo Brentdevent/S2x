@@ -8,6 +8,7 @@
 #include "game/ui_scripting/execution.hpp"
 #include "console/console.hpp"
 #include "scheduler.hpp"
+#include "scripting.hpp"
 #include "ui_scripting.hpp"
 
 #include <utils/finally.hpp>
@@ -342,6 +343,34 @@ namespace custom_match
 			return game::PartySettings_GetPrivateMatch(settings);
 		}
 
+		int win_loss_private_match_stub(game::PartySettings* settings)
+		{
+			const auto private_match = game::PartySettings_GetPrivateMatch(settings);
+			const auto* frame = game::scr_VmPub->function_frame;
+			if (private_match != 1 || frame <= game::scr_VmPub->function_frame_start + 1)
+			{
+				return private_match;
+			}
+
+			// _utility::privatematch calls this builtin. Its parent frame holds
+			// the return position in the script that requested the private flag.
+			static const std::string gamelogic{"maps/mp/gametypes/_gamelogic"};
+			const auto& scripts = scripting::script_function_table_sort;
+			if (const auto script = scripts.find(gamelogic); script != scripts.end())
+			{
+				const auto& functions = script->second;
+				const auto next = std::ranges::upper_bound(functions, frame[-1].fs.pos, {},
+					&std::pair<std::string, const char*>::second);
+				if (next != functions.begin() && next != functions.end()
+					&& std::prev(next)->first == "updatewinlossstats")
+				{
+					return progression_private_settings_stub(settings);
+				}
+			}
+
+			return private_match;
+		}
+
 		bool set_progression(const bool enabled)
 		{
 			auto* party = game::Lobby_GetPartyData(0);
@@ -627,6 +656,9 @@ namespace custom_match
 			utils::hook::call(0x652E60_g, progression_private_settings_stub);
 			utils::hook::call(0x652FA6_g, progression_private_settings_stub);
 			utils::hook::call(0x6530CE_g, progression_private_settings_stub);
+
+			// Let updatewinlossstats settle the provisional combat loss when progression is enabled.
+			utils::hook::call(0x58B69C_g, win_loss_private_match_stub);
 
 			// CharacterScene's overhead nameplate renderer (0x16E9A0) gates both
 			// the rank number and prestige icon on this private-party query. It
