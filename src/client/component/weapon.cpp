@@ -5,27 +5,30 @@
 
 #include "console/console.hpp"
 #include "fastfiles.hpp"
+#include "scheduler.hpp"
 
 #include <charconv>
 #include <set>
-#include <unordered_map>
 
+#include <utils/cryptography.hpp>
 #include <utils/hook.hpp>
 #include <utils/nt.hpp>
+#include <utils/string.hpp>
 
 namespace weapon
 {
 	namespace
 	{
 		utils::hook::detour g_set_weapon_configstrings_hook;
+		utils::hook::detour client_connect_hook;
 
 		constexpr unsigned int stock_slots = 826;
 		constexpr unsigned int weapon_configstring_base = 0x13C9;
 		constexpr unsigned int weapon_count_configstring = 0x1B1F;
-		unsigned int slot_count = stock_slots;
+		unsigned int local_weapon_capacity = stock_slots;
 
 		// Keep bg_weaponCompleteDefs at its original address. Moving the globals
-		// immediately after it frees 134 slots before the next engine flag.
+		// immediately after it frees 134 slots.
 		constexpr std::uint32_t reset_bytes_operand = 0x3B54B3;
 
 		struct alignas(16) weapon_globals
@@ -35,10 +38,12 @@ namespace weapon
 			std::byte padding[12];
 			alignas(16) float penetration_depths[4][62];
 		};
+
 		static_assert(offsetof(weapon_globals, last_lookup) == 0x40);
 		static_assert(offsetof(weapon_globals, penetration_depths) == 0x50);
 		static_assert(sizeof(weapon_globals) == 0x430); // Next byte is the engine's penetration-ready flag.
 		static_assert(sizeof(game::XAssetHeader) == 8);
+
 		constexpr std::uint32_t expanded_slots = stock_slots + sizeof(weapon_globals) / sizeof(game::XAssetHeader);
 		static_assert(expanded_slots == 960);
 
@@ -49,15 +54,14 @@ namespace weapon
 			std::array<const char*, expanded_slots> display_names;
 		};
 
-		// The HUD indexes both caches by weapon ID.
 		constexpr std::uint32_t stock_icons = 0x8AFCBC8;
 		constexpr std::uint32_t stock_names = 0x8AFE6D8;
 		constexpr std::uint32_t icon_indices[] = {0x038616, 0x04E574};
 		constexpr std::uint32_t name_indices[] = {0x047F28, 0x048B9A, 0x048BB1, 0x04E58A, 0x04E59B, 0x3582D8};
 		constexpr std::uint32_t icons_relative = 0x32EF64;
 
-		// G_SetWeaponConfigstrings gets its count twice. Configstrings 0x13C9
-		// through 0x1702 are reserved for weapons, including the unused ID zero.
+		// Configstrings 0x13C9 through 0x1702 are reserved for weapons,
+		// including the unused ID zero.
 		constexpr std::uint32_t configstring_count_calls[] = {0x55C7E1, 0x55C845};
 
 		unsigned int configstring_weapon_count()
@@ -113,62 +117,150 @@ namespace weapon
 			return globals_rva + ref.member_offset - (ref.operand_rva + 4u + ref.trailing_bytes);
 		}
 
-		bool is_call_to(const size_t site, const void* target)
+		bool check_call(const std::uint32_t site, const void* target)
 		{
-			auto* code = reinterpret_cast<std::uint8_t*>(site);
-			return *code == 0xE8 && utils::hook::follow_branch(code) == target;
+			auto* const code = reinterpret_cast<std::uint8_t*>(game::relocate(site));
+			if (*code == 0xE8 && utils::hook::follow_branch(code) == target)
+			{
+				return true;
+			}
+
+			console::warn("Unexpected weapon call at 0x%X. Keeping stock slots.\n", site);
+			return false;
+		}
+
+		bool check_operand(const std::uint32_t operand, const std::uint32_t expected)
+		{
+			const auto value = read_operand(operand);
+			if (value == expected)
+			{
+				return true;
+			}
+
+			console::warn("Weapon operand at 0x%X is 0x%X, expected 0x%X. Keeping stock slots.\n",
+				operand, value, expected);
+			return false;
+		}
+
+		constexpr std::uint32_t obituary_server_limits[] = {0x5A0E62, 0x5A0EEC};
+		constexpr std::uint32_t obituary_client_limit = 0x3F5E71;
+		constexpr std::uint32_t obituary_melee_offset = 0x3F5E8A;
+		constexpr unsigned int mod_melee = 8;
+		unsigned int obituary_weapon_limit = stock_slots;
+
+		bool check_obituary_operands(const bool dedicated)
+		{
+			for (const auto operand : obituary_server_limits)
+			{
+				if (!check_operand(operand, stock_slots))
+				{
+					return false;
+				}
+			}
+
+			return dedicated || (check_operand(obituary_client_limit, stock_slots) &&
+				check_operand(obituary_melee_offset, 0u - stock_slots - mod_melee));
+		}
+
+		void set_obituary_weapon_count(const unsigned int count)
+		{
+			const auto limit = count > stock_slots ? local_weapon_capacity : stock_slots;
+			if (limit == obituary_weapon_limit)
+			{
+				return;
+			}
+
+			for (const auto operand : obituary_server_limits)
+			{
+				utils::hook::set(game::relocate(operand), limit);
+			}
+
+			if (!game::environment::is_dedicated())
+			{
+				utils::hook::set(game::relocate(obituary_client_limit), limit);
+				utils::hook::set(game::relocate(obituary_melee_offset), 0u - limit - mod_melee);
+			}
+
+			obituary_weapon_limit = limit;
 		}
 
 		bool matches_layout(const std::uint32_t globals_rva)
 		{
-			return std::ranges::all_of(configstring_count_calls, [](const auto site)
+			for (const auto site : configstring_count_calls)
+			{
+				if (!check_call(site, game::mp::BG_GetNumWeapons.get()))
 				{
-					return is_call_to(game::relocate(site), game::mp::BG_GetNumWeapons.get());
-				})
-				&& std::ranges::all_of(icon_indices, [](auto ref) { return read_operand(ref) == stock_icons; })
-				&& std::ranges::all_of(name_indices, [](auto ref) { return read_operand(ref) == stock_names; })
-				&& read_operand(icons_relative) == stock_icons - (icons_relative + 4)
-				&& read_operand(reset_bytes_operand) == stock_slots * sizeof(game::XAssetHeader)
-				&& read_operand(indexed_depth_operand) == globals_rva + depth_offset
-				&& std::ranges::all_of(relative_members, [globals_rva](const auto& ref)
+					return false;
+				}
+			}
+
+			for (const auto operand : icon_indices)
+			{
+				if (!check_operand(operand, stock_icons))
 				{
-					return read_operand(ref.operand_rva) == displacement(ref, globals_rva);
-				});
+					return false;
+				}
+			}
+
+			for (const auto operand : name_indices)
+			{
+				if (!check_operand(operand, stock_names))
+				{
+					return false;
+				}
+			}
+
+			if (!check_operand(icons_relative, stock_icons - (icons_relative + 4)) ||
+				!check_operand(reset_bytes_operand, stock_slots * sizeof(game::XAssetHeader)) ||
+				!check_operand(indexed_depth_operand, globals_rva + depth_offset))
+			{
+				return false;
+			}
+
+			for (const auto& ref : relative_members)
+			{
+				if (!check_operand(ref.operand_rva, displacement(ref, globals_rva)))
+				{
+					return false;
+				}
+			}
+
+			return true;
 		}
 
 		expanded_storage* allocate_storage()
 		{
 			// The indexed penetration lookup needs an address within signed 32-bit reach
-			// of the image base. The native instructions also use RIP-relative addresses.
+			// of the image base.
 			const auto allocate = reinterpret_cast<decltype(&VirtualAlloc2)>(
 				GetProcAddress(GetModuleHandleW(L"KernelBase.dll"), "VirtualAlloc2"));
-			if (!allocate) return nullptr;
+			if (!allocate)
+			{
+				return nullptr;
+			}
 
 			const auto base = game::get_base();
 			const utils::nt::library host(reinterpret_cast<HMODULE>(base));
 			SYSTEM_INFO system{};
 			GetSystemInfo(&system);
+
 			const auto alignment = static_cast<std::uintptr_t>(system.dwAllocationGranularity);
 			const auto end_of_image = base + host.get_optional_header()->SizeOfImage;
+
 			MEM_ADDRESS_REQUIREMENTS range{};
 			range.LowestStartingAddress = reinterpret_cast<void*>((end_of_image + alignment - 1) & ~(alignment - 1));
 			range.HighestEndingAddress = reinterpret_cast<void*>(base + INT32_MAX);
+
 			MEM_EXTENDED_PARAMETER parameter{};
 			parameter.Type = MemExtendedParameterAddressRequirements;
 			parameter.Pointer = &range;
+
 			return static_cast<expanded_storage*>(allocate(GetCurrentProcess(), nullptr, sizeof(expanded_storage),
 				MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, &parameter, 1));
 		}
 
-		void expand_weapon_slots()
+		void expand_weapon_slots(const std::uint32_t globals_rva)
 		{
-			const auto defs_rva = static_cast<std::uint32_t>(game::derelocate(game::mp::bg_weaponCompleteDefs.get()));
-			const auto globals_rva = static_cast<std::uint32_t>(defs_rva + stock_slots * sizeof(game::XAssetHeader));
-			if (!matches_layout(globals_rva))
-			{
-				console::warn("Steam weapon layout differs. Keeping %u slots.\n", stock_slots);
-				return;
-			}
 			auto* const storage = allocate_storage();
 			if (!storage)
 			{
@@ -178,24 +270,41 @@ namespace weapon
 
 			auto* const previous_globals = reinterpret_cast<void*>(game::relocate(globals_rva));
 			std::memcpy(&storage->globals, previous_globals, sizeof(storage->globals));
-			std::memcpy(storage->hud_icons.data(), reinterpret_cast<const void*>(game::relocate(stock_icons)), stock_slots * sizeof(void*));
-			std::memcpy(storage->display_names.data(), reinterpret_cast<const void*>(game::relocate(stock_names)), stock_slots * sizeof(void*));
+			std::memcpy(storage->hud_icons.data(), reinterpret_cast<const void*>(game::relocate(stock_icons)),
+				stock_slots * sizeof(void*));
+			std::memcpy(storage->display_names.data(), reinterpret_cast<const void*>(game::relocate(stock_names)),
+				stock_slots * sizeof(void*));
+
 			const auto icons_rva = static_cast<std::uint32_t>(game::derelocate(storage->hud_icons.data()));
 			const auto names_rva = static_cast<std::uint32_t>(game::derelocate(storage->display_names.data()));
-			for (const auto ref : icon_indices) utils::hook::set(game::relocate(ref), icons_rva);
-			for (const auto ref : name_indices) utils::hook::set(game::relocate(ref), names_rva);
+			for (const auto ref : icon_indices)
+			{
+				utils::hook::set(game::relocate(ref), icons_rva);
+			}
+
+			for (const auto ref : name_indices)
+			{
+				utils::hook::set(game::relocate(ref), names_rva);
+			}
+
 			utils::hook::set(game::relocate(icons_relative), icons_rva - (icons_relative + 4));
-			for (const auto site : configstring_count_calls) utils::hook::call(game::relocate(site), configstring_weapon_count);
+
+			for (const auto site : configstring_count_calls)
+			{
+				utils::hook::call(game::relocate(site), configstring_weapon_count);
+			}
 
 			const auto new_rva = static_cast<std::uint32_t>(game::derelocate(&storage->globals));
 			for (const auto& ref : relative_members)
 			{
 				utils::hook::set(game::relocate(ref.operand_rva), displacement(ref, new_rva));
 			}
+
 			utils::hook::set(game::relocate(indexed_depth_operand), new_rva + depth_offset);
 			utils::hook::set<std::uint32_t>(game::relocate(reset_bytes_operand), expanded_slots * sizeof(game::XAssetHeader));
+
 			std::memset(previous_globals, 0, sizeof(storage->globals));
-			slot_count = expanded_slots;
+			local_weapon_capacity = expanded_slots;
 		}
 
 		std::unordered_set<unsigned short> get_mod_zone_indices()
@@ -240,36 +349,22 @@ namespace weapon
 			return weapons;
 		}
 
-		std::vector<std::string> registered_weapon_names()
+		const char* registered_weapon_name(const unsigned int id)
 		{
-			const auto* slots = game::mp::bg_weaponCompleteDefs.get();
-			const auto last = *game::mp::bg_lastParsedWeaponIndex;
-			if (last >= slot_count)
+			if (id >= local_weapon_capacity || id > *game::mp::bg_lastParsedWeaponIndex)
 			{
-				console::warn("Invalid last ID %u for %u slots.\n", last, slot_count);
-				return {};
+				return "";
 			}
 
-			std::vector<std::string> result(last + 1);
-			std::unordered_map<const void*, unsigned int> ids;
-			ids.reserve(last);
-			for (auto id = 1u; id <= last; ++id)
+			const auto def = game::mp::bg_weaponCompleteDefs.get()[id];
+			if (!def.data)
 			{
-				if (slots[id].data) ids.emplace(slots[id].data, id);
+				return "";
 			}
 
-			// Include overrides so stock names retain their IDs.
-			fastfiles::enum_asset_entries(game::ASSET_TYPE_WEAPON, [&](game::XAssetEntry* entry)
-			{
-				const auto* name = game::DB_GetXAssetName(&entry->asset);
-				if (!name || !*name || *name == ',') return;
-				if (const auto it = ids.find(entry->asset.header.data); it != ids.end())
-				{
-					result[it->second] = name;
-				}
-			}, true);
-
-			return result;
+			game::XAsset asset{game::ASSET_TYPE_WEAPON, def};
+			const auto* name = game::DB_GetXAssetName(&asset);
+			return name && *name != ',' ? name : "";
 		}
 
 		const char* client_weapon_name(const unsigned int index)
@@ -278,48 +373,98 @@ namespace weapon
 			{
 				return game::mp::CL_GetConfigString(index);
 			}
-			const auto id = index - weapon_configstring_base;
 
-			const auto* slots = game::mp::bg_weaponCompleteDefs.get();
-			if (id >= slot_count || id > *game::mp::bg_lastParsedWeaponIndex || !slots[id].data) return "";
-			game::XAsset asset{game::ASSET_TYPE_WEAPON, slots[id]};
-			return game::DB_GetXAssetName(&asset);
+			return registered_weapon_name(index - weapon_configstring_base);
 		}
 
-		bool register_client_weapons(const int local_client)
+		std::string overflow_weapon_hash(const unsigned int count)
 		{
-			const char* value = game::mp::CL_GetConfigString(weapon_count_configstring);
-			if (!value || !*value) return true;
-			const std::string_view text(value);
-			unsigned int count{};
-			const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), count);
-			if (error != std::errc{} || end != text.data() + text.size()) return false;
-			if (count <= stock_slots) return true;
-
-			const auto current_count = game::mp::BG_GetNumWeapons();
-			if (count > slot_count || current_count > count || !current_count)
+			std::string names;
+			for (auto id = stock_slots; id < count; ++id)
 			{
-				console::warn("Host advertised %u weapon slots, guest has %u of %u.\n", count, current_count, slot_count);
-				return false;
-			}
-			if (current_count == count) return true;
+				const auto* name = registered_weapon_name(id);
+				if (!*name)
+				{
+					return {};
+				}
 
-			// Both peers append sorted mod names after the host-supplied IDs.
-			const auto current = registered_weapon_names();
-			if (current.size() != current_count) return false;
+				names.append(name);
+				names.push_back('\0');
+			}
+
+			const auto normalized_names = utils::string::to_lower(std::move(names));
+			return utils::string::to_lower(utils::cryptography::sha256::compute(normalized_names, true));
+		}
+
+		void set_weapon_count_configstring(const unsigned int index, const char* value)
+		{
+			const auto count = game::mp::BG_GetNumWeapons();
+			if (count <= stock_slots)
+			{
+				game::mp::SV_SetConfigstring(index, value);
+				return;
+			}
+
+			const auto roster = std::string(value) + ":" + overflow_weapon_hash(count);
+			game::mp::SV_SetConfigstring(index, roster.c_str());
+		}
+
+		constexpr char weapon_capacity_key[] = "s2x_weaponSlots";
+
+		void register_weapon_capacity()
+		{
+			const auto flags = static_cast<game::DvarFlags>(game::DVAR_FLAG_USERINFO | game::DVAR_FLAG_WRITE);
+			game::Dvar_RegisterInt(weapon_capacity_key, local_weapon_capacity, local_weapon_capacity,
+				local_weapon_capacity, flags);
+		}
+
+		bool supports_weapon_count(const game::mp::client_t& client, const unsigned int count)
+		{
+			if (client.testClient || client.remoteAddress.type == game::NA_BOT || client.remoteAddress.type == game::NA_LOOPBACK)
+			{
+				return true;
+			}
+
+			const std::string_view value = game::mp::Info_ValueForKey(client.userinfo, weapon_capacity_key);
+			const auto* limit = value.data() + value.size();
+			unsigned int client_weapon_capacity{};
+			const auto [end, error] = std::from_chars(value.data(), limit, client_weapon_capacity);
+			return error == std::errc{} && end == limit && client_weapon_capacity >= count;
+		}
+
+		const char* client_connect(const char client_num, const int script_pers_id)
+		{
+			const auto count = game::mp::BG_GetNumWeapons();
+			if (count > stock_slots && !supports_weapon_count((*game::mp::svs_clients)[client_num], count))
+			{
+				return "This mod requires an S2x client with extended weapon slots.";
+			}
+
+			return client_connect_hook.invoke<const char*>(client_num, script_pers_id);
+		}
+
+		bool append_client_weapons(const int local_client, const unsigned int current_count,
+			const unsigned int host_weapon_count)
+		{
 			const auto less = [](const std::string& a, const std::string& b)
 			{
 				return _stricmp(a.c_str(), b.c_str()) < 0;
 			};
+
 			std::set<std::string, decltype(less)> assigned(less);
 			for (auto id = 1u; id < current_count; ++id)
 			{
-				if (current[id].empty() || !assigned.insert(current[id]).second) return false;
+				const auto* name = registered_weapon_name(id);
+				if (!*name || !assigned.emplace(name).second)
+				{
+					return false;
+				}
 			}
 
-			const auto needed = count - current_count;
+			const auto needed = host_weapon_count - current_count;
 			std::vector<std::string> pending;
 			pending.reserve(needed);
+
 			for (auto id = current_count; id < stock_slots; ++id)
 			{
 				const auto* name = game::mp::CL_GetConfigString(weapon_configstring_base + id);
@@ -328,42 +473,149 @@ namespace weapon
 				{
 					return false;
 				}
+
 				pending.emplace_back(name);
 			}
 
 			for (const auto& name : get_mod_weapons())
 			{
-				if (count == slot_count && pending.size() == needed) break;
+				if (host_weapon_count == local_weapon_capacity && pending.size() == needed)
+				{
+					break;
+				}
+
 				if (!game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name.c_str()) && assigned.emplace(name).second)
 				{
 					pending.push_back(name);
 				}
 			}
-			if (pending.size() != needed) return false;
+
+			if (pending.size() != needed)
+			{
+				return false;
+			}
 
 			auto id = current_count;
 			for (const auto& name : pending)
 			{
-				if (id >= stock_slots &&
-					game::mp::BG_GetWeaponIndexForName(name.c_str(), nullptr).weaponIdx != id)
+				if (id >= stock_slots && game::mp::BG_GetWeaponIndexForName(name.c_str(), nullptr).weaponIdx != id)
 				{
 					console::warn("Could not assign '%s' to guest ID %u.\n", name.c_str(), id);
 					return false;
 				}
-				game::mp::CG_SetupWeaponConfigString(local_client, id++);
+
+				game::mp::CG_SetupWeaponConfigString(local_client, id);
+				++id;
 			}
-			game::mp::CG_RefreshWeaponHud();
+
+			return true;
+		}
+
+		bool register_client_weapons(const int local_client)
+		{
+			const auto* value = game::mp::CL_GetConfigString(weapon_count_configstring);
+			if (!value || !*value)
+			{
+				set_obituary_weapon_count(stock_slots);
+				return true;
+			}
+
+			const std::string_view text(value);
+			const auto* limit = text.data() + text.size();
+			unsigned int host_weapon_count{};
+			const auto [end, error] = std::from_chars(text.data(), limit, host_weapon_count);
+			if (error != std::errc{})
+			{
+				return false;
+			}
+
+			if (host_weapon_count <= stock_slots)
+			{
+				set_obituary_weapon_count(stock_slots);
+				return end == limit;
+			}
+
+			if (end == limit || *end != ':')
+			{
+				return false;
+			}
+
+			const std::string_view host_hash(end + 1, limit);
+			if (host_hash.size() != 64)
+			{
+				return false;
+			}
+
+			const auto current_count = game::mp::BG_GetNumWeapons();
+			if (!current_count || current_count > host_weapon_count || host_weapon_count > local_weapon_capacity)
+			{
+				return false;
+			}
+
+			if (current_count < host_weapon_count && !append_client_weapons(local_client, current_count, host_weapon_count))
+			{
+				return false;
+			}
+
+			if (game::mp::BG_GetNumWeapons() != host_weapon_count || overflow_weapon_hash(host_weapon_count) != host_hash)
+			{
+				return false;
+			}
+
+			if (current_count < host_weapon_count)
+			{
+				game::mp::CG_RefreshWeaponHud();
+			}
+
+			set_obituary_weapon_count(host_weapon_count);
+			return true;
+		}
+
+		bool check_client_weapons(const int local_client)
+		{
+			if (game::SV_Loaded())
+			{
+				return true;
+			}
+
+			if (game::virtual_lobby_loaded())
+			{
+				set_obituary_weapon_count(stock_slots);
+				return true;
+			}
+
+			if (!register_client_weapons(local_client))
+			{
+				game::Com_Error(game::ERR_DROP, "The host and client weapon lists differ. Load the same mod and client build.");
+				return false;
+			}
+
 			return true;
 		}
 
 		void set_initial_snapshot(const int local_client, const std::byte* snapshot)
 		{
-			if (!game::SV_Loaded() && !game::virtual_lobby_loaded() && !register_client_weapons(local_client))
+			if (check_client_weapons(local_client))
 			{
-				game::Com_Error(game::ERR_DROP, "The host and client weapon lists differ. Load the same mod and client build.");
-				return;
+				game::mp::CG_SetInitialSnapshot(local_client, snapshot);
 			}
-			game::mp::CG_SetInitialSnapshot(local_client, snapshot);
+		}
+
+		void execute_initial_server_commands(const int local_client, const int sequence)
+		{
+			game::mp::CG_ExecuteNewServerCommands(local_client, sequence);
+			check_client_weapons(local_client);
+		}
+
+		int unavailable_weapon_definition(const game::XAssetType type, const char* name)
+		{
+			if (*game::mp::bg_lastParsedWeaponIndex >= local_weapon_capacity - 1)
+			{
+				console::warn("Weapon limit reached at ID %u for '%s'.\n", local_weapon_capacity - 1, name);
+				return 1;
+			}
+
+			return game::DB_IsXAssetDefault(type, name);
 		}
 
 		void register_mod_weapons()
@@ -379,17 +631,7 @@ namespace weapon
 					continue;
 				}
 
-				// Looking up an unknown name allocates an ID.
-				if (*game::mp::bg_lastParsedWeaponIndex >= slot_count - 1)
-				{
-					console::warn("Weapon limit reached at ID %u while processing '%s'.\n", slot_count - 1, name.c_str());
-					break;
-				}
-
-				if (!game::mp::BG_GetWeaponIndexForName(name.data(), game::mp::G_RegisterWeapon).weaponIdx)
-				{
-					console::warn("Could not register weapon '%s'.\n", name.data());
-				}
+				game::mp::BG_GetWeaponIndexForName(name.data(), game::mp::G_RegisterWeapon);
 			}
 
 			console::info("[Weapon] %zu mod weapons loaded (%u registered, %u added)\n", weapons.size(),
@@ -398,29 +640,55 @@ namespace weapon
 
 		void g_set_weapon_configstrings_stub()
 		{
-			if (slot_count == stock_slots || !game::virtual_lobby_loaded())
+			if (local_weapon_capacity == stock_slots || !game::virtual_lobby_loaded())
 			{
 				register_mod_weapons();
 			}
+
+			set_obituary_weapon_count(game::mp::BG_GetNumWeapons());
 			g_set_weapon_configstrings_hook.invoke<void>();
 		}
 
 		void setup_weapon_slots()
 		{
-			if (!is_call_to(0x524C8_g, game::mp::CL_GetConfigString.get()) ||
-				!is_call_to(0x43AE74_g, game::mp::CG_SetInitialSnapshot.get()))
+			const auto dedicated = game::environment::is_dedicated();
+			const auto defs_rva = static_cast<std::uint32_t>(game::derelocate(game::mp::bg_weaponCompleteDefs.get()));
+			const auto globals_rva = static_cast<std::uint32_t>(defs_rva + stock_slots * sizeof(game::XAssetHeader));
+			if (!matches_layout(globals_rva) || !check_obituary_operands(dedicated) ||
+				!check_call(0x3B7084, game::DB_IsXAssetDefault.get()) ||
+				!check_call(0x55C78B, game::mp::SV_SetConfigstring.get()) ||
+				!check_call(0xF3D09, game::mp::ClientConnect.get()))
 			{
-				console::warn("Unknown client weapon setup. Keeping the stock playable range.\n");
 				return;
 			}
 
-			expand_weapon_slots();
-			if (game::environment::is_dedicated()) return;
-
-			utils::hook::call(0x43AE74_g, set_initial_snapshot);
-			if (slot_count > stock_slots)
+			if (!dedicated && (!check_call(0x524C8, game::mp::CL_GetConfigString.get()) ||
+				!check_call(0x43AE74, game::mp::CG_SetInitialSnapshot.get()) ||
+				!check_call(0x43BB94, game::mp::CG_ExecuteNewServerCommands.get())))
 			{
-				utils::hook::call(0x524C8_g, client_weapon_name);
+				return;
+			}
+
+			expand_weapon_slots(globals_rva);
+			utils::hook::call(0x3B7084_g, unavailable_weapon_definition);
+			g_set_weapon_configstrings_hook.create(game::mp::G_SetWeaponConfigstrings, g_set_weapon_configstrings_stub);
+
+			if (local_weapon_capacity > stock_slots)
+			{
+				utils::hook::call(0x55C78B_g, set_weapon_count_configstring);
+				client_connect_hook.create(game::mp::ClientConnect, client_connect);
+			}
+
+			if (!dedicated)
+			{
+				utils::hook::call(0x43AE74_g, set_initial_snapshot);
+				utils::hook::call(0x43BB94_g, execute_initial_server_commands);
+
+				if (local_weapon_capacity > stock_slots)
+				{
+					utils::hook::call(0x524C8_g, client_weapon_name);
+					scheduler::once(register_weapon_capacity, scheduler::main);
+				}
 			}
 		}
 	}
@@ -435,11 +703,7 @@ namespace weapon
 				return;
 			}
 
-			if (!game::environment::is_microsoft_store() && game::is_valid_binary())
-			{
-				setup_weapon_slots();
-			}
-			g_set_weapon_configstrings_hook.create(game::mp::G_SetWeaponConfigstrings, g_set_weapon_configstrings_stub);
+			setup_weapon_slots();
 		}
 	};
 }

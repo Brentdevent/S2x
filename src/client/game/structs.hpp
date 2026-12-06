@@ -406,6 +406,7 @@ namespace game
 		int rowCount;
 		StringTableCell* values;
 	};
+
 	static_assert(sizeof(StringTable) == 0x18);
 
 	enum netadrtype_t : int
@@ -738,6 +739,7 @@ namespace game
 		int len;
 		const char* buffer;
 	};
+
 	static_assert(sizeof(RawFile) == 0x18);
 
 	struct MapEnts
@@ -1236,7 +1238,8 @@ namespace game
 			char __pad0[0x30 - 0x04];
 			netadr_s remoteAddress;
 			int qport;
-			char __pad1[0xD38 - 0x48];
+			char __pad1[0x938 - 0x48];
+			char userinfo[0x400];
 			std::uint32_t reliableSequence;
 			std::uint32_t reliableAcknowledge;
 			char __padD40[0x41DF0 - 0xD40];
@@ -1260,6 +1263,7 @@ namespace game
 		static_assert(offsetof(client_t, state) == 0x00000);
 		static_assert(offsetof(client_t, remoteAddress) == 0x00030);
 		static_assert(offsetof(client_t, qport) == 0x00044);
+		static_assert(offsetof(client_t, userinfo) == 0x938);
 		static_assert(offsetof(client_t, reliableSequence) == 0xD38);
 		static_assert(offsetof(client_t, reliableAcknowledge) == 0xD3C);
 		static_assert(offsetof(client_t, gentity) == 0x41DF0);
