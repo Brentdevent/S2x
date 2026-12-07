@@ -25,13 +25,18 @@ namespace demonware
 		this->register_service<bdGroup>();
 		this->register_service<bdLeague>();
 		this->register_service<bdLeague2>();
+		this->register_service<bdLinkedAccounts>();
 		this->register_service<bdMarketingComms>();
 		this->register_service<bdMarketplace>();
 		this->register_service<bdPlayerVote>();
 		this->register_service<bdMatchMaking>();
+		this->register_service<bdMatchScheduler>();
+		this->register_service<bdMessaging>();
+		this->register_service<bdMLG>();
 		this->register_service<bdPresence>();
 		this->register_service<bdProfiles>();
 		this->register_service<bdPublisherVariables>();
+		this->register_service<bdRedeemableCodeService>();
 		this->register_service<bdReward>();
 		this->register_service<bdRichPresence>();
 		this->register_service<bdStats>();
@@ -41,7 +46,7 @@ namespace demonware
 		this->register_service<bdTeams>();
 		this->register_service<bdTitleUtilities>();
 		this->register_service<bdUserGroups>();
-		this->register_service<bdUnk>();
+		this->register_service<bdVoteRank>();
 	};
 
 	void lobby_server::send_reply(reply* data)

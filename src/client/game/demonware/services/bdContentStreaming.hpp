@@ -16,5 +16,10 @@ namespace demonware
 		void preDownload(service_server* server, byte_buffer* buffer) const;
 		void listFilesByOwner(service_server* server, byte_buffer* buffer) const;
 		void listAllPublisherFiles(service_server* server, byte_buffer* buffer) const;
+		void preDownloadPublisherFile(service_server* server, byte_buffer* buffer) const;
+		void postCopy(service_server* server, byte_buffer* buffer) const;
+		void postUploadSummary(service_server* server, byte_buffer* buffer) const;
+		void preDownloadSummary(service_server* server, byte_buffer* buffer) const;
+		void preDownloadByFileID(service_server* server, byte_buffer* buffer) const;
 	};
 }

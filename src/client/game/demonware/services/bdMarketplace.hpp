@@ -29,5 +29,8 @@ namespace demonware
 		void getEntitlements(service_server* server, byte_buffer* buffer) const;
 		void getSkusPaginated(service_server* server, byte_buffer* buffer) const;
 		void applyConversionRule(service_server* server, byte_buffer* buffer) const;
+		void depositV3(service_server* server, byte_buffer* buffer) const;
+		void purchaseOnSteamFinalizeV2(service_server* server, byte_buffer* buffer) const;
+		void getLimitedSkuQuantities(service_server* server, byte_buffer* buffer) const;
 	};
 }

@@ -66,6 +66,11 @@ namespace demonware
 		this->register_task(6, &bdContentStreaming::postUpload);
 		this->register_task(8, &bdContentStreaming::removeFile);
 		this->register_task(9, &bdContentStreaming::preDownload);
+		this->register_task(10, &bdContentStreaming::preDownloadPublisherFile);
+		this->register_task(16, &bdContentStreaming::postCopy);
+		this->register_task(18, &bdContentStreaming::postUploadSummary);
+		this->register_task(19, &bdContentStreaming::preDownloadSummary);
+		this->register_task(22, &bdContentStreaming::preDownloadByFileID);
 	}
 
 	void bdContentStreaming::exec_task(service_server* server, const std::string& data)
@@ -272,6 +277,31 @@ namespace demonware
 	}
 
 	void bdContentStreaming::listAllPublisherFiles(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdContentStreaming::preDownloadPublisherFile(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdContentStreaming::postCopy(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdContentStreaming::postUploadSummary(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdContentStreaming::preDownloadSummary(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdContentStreaming::preDownloadByFileID(service_server* server, byte_buffer* /*buffer*/) const
 	{
 		server->create_reply(this->task_id()).send();
 	}

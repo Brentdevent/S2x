@@ -13,5 +13,6 @@ namespace demonware
 		void recordEvents(service_server* server, byte_buffer* buffer) const;
 		void recordEventsBin(service_server* server, byte_buffer* buffer) const;
 		void initializeFiltering(service_server* server, byte_buffer* buffer) const;
+		void recordEventsMixed(service_server* server, byte_buffer* buffer) const;
 	};
 }

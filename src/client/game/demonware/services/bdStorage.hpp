@@ -21,6 +21,7 @@ namespace demonware
 		void getFiles(service_server* server, byte_buffer* buffer) const;
 		void getFile(service_server* server, byte_buffer* buffer) const;
 
-		void unk(service_server* server, byte_buffer* buffer) const;
+		void uploadHubDataFiles(service_server* server, byte_buffer* buffer) const;
+		void listFilesByOwner(service_server* server, byte_buffer* buffer) const;
 	};
 }

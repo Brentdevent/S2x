@@ -5,18 +5,18 @@ namespace demonware
 {
 	bdPresence::bdPresence() : service(103, "bdPresence")
 	{
-		this->register_task(1, &bdPresence::unk1);
-		this->register_task(3, &bdPresence::unk3);
+		this->register_task(1, &bdPresence::setPresenceData);
+		this->register_task(3, &bdPresence::getPresenceData);
 	}
 
-	void bdPresence::unk1(service_server* server, byte_buffer* /*buffer*/) const
+	void bdPresence::setPresenceData(service_server* server, byte_buffer* /*buffer*/) const
 	{
 		// TODO:
 		auto reply = server->create_reply(this->task_id());
 		reply.send();
 	}
 
-	void bdPresence::unk3(service_server* server, byte_buffer* /*buffer*/) const
+	void bdPresence::getPresenceData(service_server* server, byte_buffer* /*buffer*/) const
 	{
 		// TODO:
 		auto reply = server->create_reply(this->task_id());

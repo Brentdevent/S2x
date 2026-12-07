@@ -21,7 +21,10 @@ namespace demonware
 		this->register_task(18, &bdStorage::uploadFiles);
 		this->register_task(16, &bdStorage::getFiles);
 		this->register_task(12, &bdStorage::getFile);
-		this->register_task(28, &bdStorage::unk);
+		this->register_task(13, &bdStorage::listFilesByOwner);
+
+		// WWII uses this task to upload batches of hubdata files.
+		this->register_task(28, &bdStorage::uploadHubDataFiles);
 
 		this->map_publisher_resource("motd-.*\\.txt", DW_MOTD);
 		// this->map_publisher_resource("ffotd-.*\\.ff", DW_FASTFILE);
@@ -314,10 +317,15 @@ namespace demonware
 		reply.send();
 	}
 
-	void bdStorage::unk(service_server* server, byte_buffer* buffer) const
+	void bdStorage::uploadHubDataFiles(service_server* server, byte_buffer* buffer) const
 	{
 		// TODO:
 		auto reply = server->create_reply(this->task_id());
 		reply.send();
+	}
+
+	void bdStorage::listFilesByOwner(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
 	}
 }

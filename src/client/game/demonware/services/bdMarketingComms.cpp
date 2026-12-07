@@ -9,6 +9,7 @@ namespace demonware
 	{
 		this->register_task(4, &bdMarketingComms::reportFullMessagesViewed);
 		this->register_task(6, &bdMarketingComms::getMessages);
+		this->register_task(7, &bdMarketingComms::reportMessagesViewed);
 	}
 
 	void bdMarketingComms::reportFullMessagesViewed(service_server* server, byte_buffer* buffer) const
@@ -67,5 +68,10 @@ namespace demonware
 		reply.add(info);
 
 		reply.send_struct();
+	}
+
+	void bdMarketingComms::reportMessagesViewed(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
 	}
 }
