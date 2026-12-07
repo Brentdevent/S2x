@@ -387,4 +387,40 @@ namespace game
 	static_assert(offsetof(GfxWorld, surface_bounds) == 0xFA0);
 	static_assert(offsetof(GfxWorld, model_bounds) == 0xFB0);
 	static_assert(offsetof(GfxWorld, models) == 0xFB8);
+
+	enum class GfxToneMapMode : std::int32_t
+	{
+		linear = 3,
+	};
+
+	struct GfxToneMapExposure
+	{
+		float exposure;
+		float white_point;
+		float inverse_gamma;
+		float scene_luminance;
+	};
+
+	struct GfxToneMapConstants
+	{
+		float curve[3][4];
+		GfxToneMapExposure exposure;
+		float color_matrix[3][4];
+	};
+
+	static_assert(sizeof(GfxToneMapConstants) == 0x70);
+	static_assert(offsetof(GfxToneMapConstants, exposure) == 0x30);
+	static_assert(offsetof(GfxToneMapExposure, scene_luminance) == 0xC);
+
+	// Partial MP layout used by the CPU constant builder at 0xF0E00.
+	struct GfxViewInfo
+	{
+		std::uint8_t unknown00[0x1010];
+		GfxToneMapConstants tone_map_constants;
+		std::uint8_t unknown1080[0xCAC];
+		GfxToneMapMode tone_map_mode;
+	};
+
+	static_assert(offsetof(GfxViewInfo, tone_map_constants) == 0x1010);
+	static_assert(offsetof(GfxViewInfo, tone_map_mode) == 0x1D2C);
 }
