@@ -379,6 +379,7 @@ namespace game
 	namespace mp
 	{
 		WEAK symbol<void(mp::client_t* client, const char* reason, std::uint8_t notify)> SV_DropClient{ 0xF4030 };
+		WEAK symbol<void(mp::client_t* client)> SV_SendClientGameState{ 0xF5E90 };
 		WEAK symbol<const char*(char clientNum, int scriptPersId)> ClientConnect{ 0x546E20 };
 		WEAK symbol<void(unsigned int index, const char* value)> SV_SetConfigstring{ 0x6DBAC0 };
 		WEAK symbol<const char*(const char* info, const char* key)> Info_ValueForKey{ 0x76D2A0 };
@@ -396,7 +397,6 @@ namespace game
 		WEAK symbol<const char*(unsigned int index)> CL_GetConfigString{ 0x79160 };
 		WEAK symbol<void(int localClientNum, unsigned int weaponIndex)> CG_SetupWeaponConfigString{ 0x524A0 };
 		WEAK symbol<void()> CG_RefreshWeaponHud{ 0x4E510 };
-		WEAK symbol<void(int localClientNum, const std::byte* snapshot)> CG_SetInitialSnapshot{ 0x43BAF0 };
 		WEAK symbol<void(int localClientNum, int sequence)> CG_ExecuteNewServerCommands{ 0x4350D0 };
 		WEAK symbol<unsigned int()> BG_GetNumWeapons{ 0x3B5F90 };
 		WEAK symbol<const XAssetHeader> bg_weaponCompleteDefs{ 0x8A9C660 };

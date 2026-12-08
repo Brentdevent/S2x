@@ -4,11 +4,12 @@
 #include "game/game.hpp"
 
 #include "console/console.hpp"
+#include "command.hpp"
 #include "fastfiles.hpp"
 #include "scheduler.hpp"
+#include "weapon.hpp"
 
 #include <charconv>
-#include <set>
 
 #include <utils/cryptography.hpp>
 #include <utils/hook.hpp>
@@ -26,6 +27,8 @@ namespace weapon
 		constexpr unsigned int weapon_configstring_base = 0x13C9;
 		constexpr unsigned int weapon_count_configstring = 0x1B1F;
 		unsigned int local_weapon_capacity = stock_slots;
+		std::string server_weapon_names;
+		std::string client_weapon_names;
 
 		// Keep bg_weaponCompleteDefs at its original address. Moving the globals
 		// immediately after it frees 134 slots.
@@ -377,7 +380,7 @@ namespace weapon
 			return registered_weapon_name(index - weapon_configstring_base);
 		}
 
-		std::string overflow_weapon_hash(const unsigned int count)
+		std::string overflow_weapon_names(const unsigned int count)
 		{
 			std::string names;
 			for (auto id = stock_slots; id < count; ++id)
@@ -392,8 +395,32 @@ namespace weapon
 				names.push_back('\0');
 			}
 
-			const auto normalized_names = utils::string::to_lower(std::move(names));
-			return utils::string::to_lower(utils::cryptography::sha256::compute(normalized_names, true));
+			return utils::string::to_lower(std::move(names));
+		}
+
+		std::string weapon_names_hash(const std::string& names)
+		{
+			return utils::string::to_lower(utils::cryptography::sha256::compute(names, true));
+		}
+
+		// Reliable commands have 1024 bytes, including the command and its terminating NUL.
+		constexpr size_t names_per_chunk = 720;
+		constexpr size_t max_weapon_names_size = (expanded_slots - stock_slots) * 1024;
+		constexpr char weapon_names_command[] = "$s2x_weapons";
+
+		void send_weapon_names(game::mp::client_t* client)
+		{
+			for (size_t offset = 0; offset < server_weapon_names.size(); offset += names_per_chunk)
+			{
+				const auto data = utils::cryptography::base64::encode(server_weapon_names.substr(offset, names_per_chunk));
+				game::SV_SendServerCommand(client, game::SV_CMD_RELIABLE, "%s %zu %s", weapon_names_command, offset, data.c_str());
+			}
+		}
+
+		void send_client_game_state(game::mp::client_t* client)
+		{
+			game::mp::SV_SendClientGameState(client);
+			send_weapon_names(client);
 		}
 
 		void set_weapon_count_configstring(const unsigned int index, const char* value)
@@ -401,11 +428,19 @@ namespace weapon
 			const auto count = game::mp::BG_GetNumWeapons();
 			if (count <= stock_slots)
 			{
+				server_weapon_names.clear();
 				game::mp::SV_SetConfigstring(index, value);
 				return;
 			}
 
-			const auto roster = std::string(value) + ":" + overflow_weapon_hash(count);
+			auto names = overflow_weapon_names(count);
+			if (names != server_weapon_names)
+			{
+				server_weapon_names = std::move(names);
+				send_weapon_names(nullptr);
+			}
+
+			const auto roster = std::string(value) + ":" + weapon_names_hash(server_weapon_names);
 			game::mp::SV_SetConfigstring(index, roster.c_str());
 		}
 
@@ -444,71 +479,57 @@ namespace weapon
 		}
 
 		bool append_client_weapons(const int local_client, const unsigned int current_count,
-			const unsigned int host_weapon_count)
+			const unsigned int host_weapon_count, const std::vector<std::string>& names)
 		{
-			const auto less = [](const std::string& a, const std::string& b)
-			{
-				return _stricmp(a.c_str(), b.c_str()) < 0;
-			};
-
-			std::set<std::string, decltype(less)> assigned(less);
-			for (auto id = 1u; id < current_count; ++id)
-			{
-				const auto* name = registered_weapon_name(id);
-				if (!*name || !assigned.emplace(name).second)
-				{
-					return false;
-				}
-			}
-
-			const auto needed = host_weapon_count - current_count;
-			std::vector<std::string> pending;
-			pending.reserve(needed);
-
-			for (auto id = current_count; id < stock_slots; ++id)
-			{
-				const auto* name = game::mp::CL_GetConfigString(weapon_configstring_base + id);
-				if (!name || !*name || game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name) ||
-					!assigned.emplace(name).second)
-				{
-					return false;
-				}
-
-				pending.emplace_back(name);
-			}
-
-			for (const auto& name : get_mod_weapons())
-			{
-				if (host_weapon_count == local_weapon_capacity && pending.size() == needed)
-				{
-					break;
-				}
-
-				if (!game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name.c_str()) && assigned.emplace(name).second)
-				{
-					pending.push_back(name);
-				}
-			}
-
-			if (pending.size() != needed)
+			if (names.size() != host_weapon_count - stock_slots)
 			{
 				return false;
 			}
 
-			auto id = current_count;
-			for (const auto& name : pending)
+			std::unordered_set<std::string> assigned;
+			for (auto id = 1u; id < host_weapon_count; ++id)
 			{
-				if (id >= stock_slots && game::mp::BG_GetWeaponIndexForName(name.c_str(), nullptr).weaponIdx != id)
+				const char* name;
+				if (id >= stock_slots)
 				{
-					console::warn("Could not assign '%s' to guest ID %u.\n", name.c_str(), id);
+					name = names[id - stock_slots].c_str();
+					if (id < current_count && _stricmp(registered_weapon_name(id), name) != 0)
+					{
+						return false;
+					}
+				}
+				else if (id < current_count)
+				{
+					name = registered_weapon_name(id);
+				}
+				else
+				{
+					name = game::mp::CL_GetConfigString(weapon_configstring_base + id);
+				}
+
+				if (!name || !*name || *name == ',' || !assigned.emplace(utils::string::to_lower(name)).second ||
+					(id >= current_count && game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name)))
+				{
 					return false;
+				}
+			}
+
+			for (auto id = current_count; id < host_weapon_count; ++id)
+			{
+				if (id >= stock_slots)
+				{
+					const auto* name = names[id - stock_slots].c_str();
+					if (game::mp::BG_GetWeaponIndexForName(name, nullptr).weaponIdx != id)
+					{
+						console::warn("Could not assign '%s' to guest ID %u.\n", name, id);
+						return false;
+					}
 				}
 
 				game::mp::CG_SetupWeaponConfigString(local_client, id);
-				++id;
 			}
 
-			return true;
+			return game::mp::BG_GetNumWeapons() == host_weapon_count;
 		}
 
 		bool register_client_weapons(const int local_client)
@@ -552,12 +573,14 @@ namespace weapon
 				return false;
 			}
 
-			if (current_count < host_weapon_count && !append_client_weapons(local_client, current_count, host_weapon_count))
+			if (client_weapon_names.empty() || client_weapon_names.back() != '\0' ||
+				weapon_names_hash(client_weapon_names) != host_hash)
 			{
 				return false;
 			}
 
-			if (game::mp::BG_GetNumWeapons() != host_weapon_count || overflow_weapon_hash(host_weapon_count) != host_hash)
+			const auto names = utils::string::split(client_weapon_names, '\0');
+			if (!append_client_weapons(local_client, current_count, host_weapon_count, names))
 			{
 				return false;
 			}
@@ -593,14 +616,6 @@ namespace weapon
 			return true;
 		}
 
-		void set_initial_snapshot(const int local_client, const std::byte* snapshot)
-		{
-			if (check_client_weapons(local_client))
-			{
-				game::mp::CG_SetInitialSnapshot(local_client, snapshot);
-			}
-		}
-
 		void execute_initial_server_commands(const int local_client, const int sequence)
 		{
 			game::mp::CG_ExecuteNewServerCommands(local_client, sequence);
@@ -625,6 +640,12 @@ namespace weapon
 
 			for (const auto& name : weapons)
 			{
+				if (*game::mp::bg_lastParsedWeaponIndex >= local_weapon_capacity - 1)
+				{
+					console::warn("Weapon limit reached at ID %u for '%s'.\n", local_weapon_capacity - 1, name.c_str());
+					break;
+				}
+
 				if (game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name.c_str()))
 				{
 					console::warn("Missing weapon definition '%s'.\n", name.c_str());
@@ -649,48 +670,92 @@ namespace weapon
 			g_set_weapon_configstrings_hook.invoke<void>();
 		}
 
+		bool can_expand_weapon_slots(const bool dedicated, const std::uint32_t globals_rva)
+		{
+			if (!matches_layout(globals_rva) || !check_obituary_operands(dedicated) ||
+				!check_call(0x55C78B, game::mp::SV_SetConfigstring.get()) ||
+				!check_call(0xF3D09, game::mp::ClientConnect.get()) ||
+				!check_call(0xF450F, game::mp::SV_SendClientGameState.get()))
+			{
+				return false;
+			}
+
+			return dedicated || (check_call(0x524C8, game::mp::CL_GetConfigString.get()) &&
+				check_call(0x43BB94, game::mp::CG_ExecuteNewServerCommands.get()));
+		}
+
 		void setup_weapon_slots()
 		{
-			const auto dedicated = game::environment::is_dedicated();
-			const auto defs_rva = static_cast<std::uint32_t>(game::derelocate(game::mp::bg_weaponCompleteDefs.get()));
-			const auto globals_rva = static_cast<std::uint32_t>(defs_rva + stock_slots * sizeof(game::XAssetHeader));
-			if (!matches_layout(globals_rva) || !check_obituary_operands(dedicated) ||
-				!check_call(0x3B7084, game::DB_IsXAssetDefault.get()) ||
-				!check_call(0x55C78B, game::mp::SV_SetConfigstring.get()) ||
-				!check_call(0xF3D09, game::mp::ClientConnect.get()))
+			if (!check_call(0x3B7084, game::DB_IsXAssetDefault.get()))
 			{
 				return;
 			}
 
-			if (!dedicated && (!check_call(0x524C8, game::mp::CL_GetConfigString.get()) ||
-				!check_call(0x43AE74, game::mp::CG_SetInitialSnapshot.get()) ||
-				!check_call(0x43BB94, game::mp::CG_ExecuteNewServerCommands.get())))
+			const auto dedicated = game::environment::is_dedicated();
+			const auto defs_rva = static_cast<std::uint32_t>(game::derelocate(game::mp::bg_weaponCompleteDefs.get()));
+			const auto globals_rva = static_cast<std::uint32_t>(defs_rva + stock_slots * sizeof(game::XAssetHeader));
+			const auto expand = can_expand_weapon_slots(dedicated, globals_rva);
+
+			utils::hook::call(0x3B7084_g, unavailable_weapon_definition);
+			fastfiles::reallocate_weapon_pool();
+
+			if (!expand)
 			{
 				return;
 			}
 
 			expand_weapon_slots(globals_rva);
-			utils::hook::call(0x3B7084_g, unavailable_weapon_definition);
-			g_set_weapon_configstrings_hook.create(game::mp::G_SetWeaponConfigstrings, g_set_weapon_configstrings_stub);
-
-			if (local_weapon_capacity > stock_slots)
+			if (local_weapon_capacity == stock_slots)
 			{
-				utils::hook::call(0x55C78B_g, set_weapon_count_configstring);
-				client_connect_hook.create(game::mp::ClientConnect, client_connect);
+				return;
 			}
+
+			utils::hook::call(0x55C78B_g, set_weapon_count_configstring);
+			client_connect_hook.create(game::mp::ClientConnect, client_connect);
+			utils::hook::call(0xF450F_g, send_client_game_state);
 
 			if (!dedicated)
 			{
-				utils::hook::call(0x43AE74_g, set_initial_snapshot);
 				utils::hook::call(0x43BB94_g, execute_initial_server_commands);
-
-				if (local_weapon_capacity > stock_slots)
-				{
-					utils::hook::call(0x524C8_g, client_weapon_name);
-					scheduler::once(register_weapon_capacity, scheduler::main);
-				}
+				utils::hook::call(0x524C8_g, client_weapon_name);
+				scheduler::once(register_weapon_capacity, scheduler::main);
 			}
 		}
+	}
+
+	bool receive_weapon_names(const command::params& args)
+	{
+		if (!args.size() || std::string_view(args[0]) != weapon_names_command)
+		{
+			return false;
+		}
+
+		if (args.size() != 3 || local_weapon_capacity == stock_slots || game::SV_Loaded())
+		{
+			return true;
+		}
+
+		const std::string_view position(args[1]);
+		size_t offset{};
+		const auto* limit = position.data() + position.size();
+		const auto [end, error] = std::from_chars(position.data(), limit, offset);
+		if (error != std::errc{} || end != limit ||
+			(offset && offset != client_weapon_names.size()) || std::strlen(args[2]) > names_per_chunk * 4 / 3)
+		{
+			client_weapon_names.clear();
+			return true;
+		}
+
+		const auto chunk = utils::cryptography::base64::decode(args[2]);
+		if (chunk.empty() || chunk.size() > names_per_chunk || offset + chunk.size() > max_weapon_names_size)
+		{
+			client_weapon_names.clear();
+			return true;
+		}
+
+		client_weapon_names.resize(offset);
+		client_weapon_names.append(chunk);
+		return true;
 	}
 
 	class component final : public generic_component
@@ -704,6 +769,7 @@ namespace weapon
 			}
 
 			setup_weapon_slots();
+			g_set_weapon_configstrings_hook.create(game::mp::G_SetWeaponConfigstrings, g_set_weapon_configstrings_stub);
 		}
 	};
 }
