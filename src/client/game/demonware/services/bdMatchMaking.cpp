@@ -24,7 +24,15 @@ namespace demonware
 		this->register_task(14, &bdMatchMaking::findSessionsByEntityIDs);
 		this->register_task(15, &bdMatchMaking::findSessionsFromIDs);
 		this->register_task(16, &bdMatchMaking::findSessionsTwoPass);
+		this->register_task(18, &bdMatchMaking::submitAndGetPerformance);
 		this->register_task(19, &bdMatchMaking::requestSessionID);
+		this->register_task(20, &bdMatchMaking::initializeSession);
+
+		// These Ranked Play names come from the WWII call sites.
+		this->register_task(21, &bdMatchMaking::commitToRankedMatch);
+		this->register_task(23, &bdMatchMaking::clearRankedMatchCommitment);
+		this->register_task(25, &bdMatchMaking::getRankedPlaySeasonStartMMR);
+		this->register_task(26, &bdMatchMaking::submitRankedPlaySeasonStartMMR);
 	}
 
 	void bdMatchMaking::createSession(service_server* server, byte_buffer* /*buffer*/) const
@@ -169,5 +177,35 @@ namespace demonware
 		auto reply = server->create_reply(this->task_id());
 		reply.add(id);
 		reply.send();
+	}
+
+	void bdMatchMaking::submitAndGetPerformance(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdMatchMaking::initializeSession(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdMatchMaking::commitToRankedMatch(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdMatchMaking::clearRankedMatchCommitment(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdMatchMaking::getRankedPlaySeasonStartMMR(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdMatchMaking::submitRankedPlaySeasonStartMMR(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
 	}
 }

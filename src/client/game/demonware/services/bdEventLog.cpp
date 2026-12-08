@@ -9,6 +9,7 @@ namespace demonware
 		this->register_task(2, &bdEventLog::recordEventBin);
 		this->register_task(3, &bdEventLog::recordEvents);
 		this->register_task(4, &bdEventLog::recordEventsBin);
+		this->register_task(5, &bdEventLog::recordEventsMixed);
 		this->register_task(6, &bdEventLog::initializeFiltering);
 	}
 
@@ -45,5 +46,10 @@ namespace demonware
 		// TODO:
 		auto reply = server->create_reply(this->task_id());
 		reply.send();
+	}
+
+	void bdEventLog::recordEventsMixed(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
 	}
 }

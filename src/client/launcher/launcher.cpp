@@ -38,8 +38,12 @@ launcher::launcher() :
 	launch_options_(load_launch_options()),
 	main_window_("S2x Launcher", 880, 420)
 {
-	player_profile::name();
 	this->create_main_menu();
+
+	if (!player_profile::selected_name())
+	{
+		this->show_menu("profiles");
+	}
 }
 
 void launcher::create_main_menu()
@@ -202,9 +206,10 @@ void launcher::update_profiles()
 	this->document_->GetElementById("profile-description")->SetInnerRML(locked
 		? "To switch here, remove -profile from your launch options." : "Choose who's playing.");
 
-	const auto& selected = player_profile::name();
+	const auto& selected = player_profile::selected_name();
+	const auto label = selected == "default" ? "Default" : selected.value_or("Choose a profile");
 	this->document_->GetElementById("profile-label")
-		->SetInnerRML(Rml::StringUtilities::EncodeRml(selected == "default" ? "Default" : selected));
+		->SetInnerRML(Rml::StringUtilities::EncodeRml(label));
 
 	try
 	{
@@ -217,7 +222,8 @@ void launcher::update_profiles()
 		}
 
 		this->document_->GetElementById("profile-list")->SetInnerRML(options);
-		this->show_profile_error("profile-error", "");
+		this->show_profile_error("profile-error",
+			selected ? "" : "Couldn't load the saved profile choice. Choose a profile to play.");
 	}
 	catch (const std::exception&)
 	{
@@ -237,18 +243,25 @@ void launcher::change_profile(const std::string& name, const bool create)
 
 	try
 	{
+		bool saved;
 		if (create)
 		{
-			player_profile::create(name);
+			saved = player_profile::create(name);
 			static_cast<Rml::ElementFormControlInput*>(this->document_->GetElementById("profile-name"))->SetValue("");
 		}
 		else
 		{
-			player_profile::select(name);
+			saved = player_profile::select(name);
 		}
 
 		this->document_->GetElementById("profile-button")->Focus();
 		this->update_profiles();
+
+		if (!saved)
+		{
+			this->document_->GetElementById("profile-description")
+				->SetInnerRML("Selected for this launch. Couldn't save the choice for next time.");
+		}
 	}
 	catch (const std::exception& error)
 	{
@@ -452,6 +465,13 @@ void launcher::apply_saved_launch_options()
 
 void launcher::select_mode(const game::environment::mode mode)
 {
+	if (!player_profile::selected_name())
+	{
+		this->show_menu("profiles");
+		this->document_->GetElementById("profile-button")->Focus();
+		return;
+	}
+
 	this->mode_ = mode;
 	this->main_window_.close();
 }

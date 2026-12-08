@@ -107,6 +107,7 @@ namespace demonware
 
 	bdMarketplace::bdMarketplace() : service(80, "bdMarketplace")
 	{
+		this->register_task(2, &bdMarketplace::depositV3);
 		this->register_task(42, &bdMarketplace::startExchangeTransaction);
 		this->register_task(43, &bdMarketplace::purchaseOnSteamInitialize);
 		this->register_task(44, &bdMarketplace::purchaseOnSteamFinalize);
@@ -114,11 +115,13 @@ namespace demonware
 		this->register_task(50, &bdMarketplace::deleteInventoryItems);
 		this->register_task(58, &bdMarketplace::validateInventoryItemsToken);
 		this->register_task(60, &bdMarketplace::steamProcessDurable);
+		this->register_task(84, &bdMarketplace::purchaseOnSteamFinalizeV2);
 		this->register_task(85, &bdMarketplace::steamProcessDurableV2);
 		this->register_task(96, &bdMarketplace::consumeInventoryItems);
 		this->register_task(99, &bdMarketplace::getProducts);
 		this->register_task(106, &bdMarketplace::purchaseSkus);
 		this->register_task(111, &bdMarketplace::getSkusPaginated);
+		this->register_task(112, &bdMarketplace::getLimitedSkuQuantities);
 		this->register_task(123, &bdMarketplace::purchaseSkusV3);
 		this->register_task(130, &bdMarketplace::getBalance);
 		this->register_task(132, &bdMarketplace::getBalanceV2);
@@ -305,5 +308,20 @@ namespace demonware
 
 		const auto collections = collection_catalog::get_snapshot();
 		send_struct_result(server, this->task_id(), marketplace_collection::redeem(input, user_id, collections.get()));
+	}
+
+	void bdMarketplace::depositV3(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdMarketplace::purchaseOnSteamFinalizeV2(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
+	}
+
+	void bdMarketplace::getLimitedSkuQuantities(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
 	}
 }

@@ -8,7 +8,7 @@ namespace demonware
 		bdPresence();
 
 	private:
-		void unk1(service_server* server, byte_buffer* buffer) const;
-		void unk3(service_server* server, byte_buffer* buffer) const;
+		void setPresenceData(service_server* server, byte_buffer* buffer) const;
+		void getPresenceData(service_server* server, byte_buffer* buffer) const;
 	};
 }

@@ -24,5 +24,11 @@ namespace demonware
 		void findSessionsFromIDs(service_server* server, byte_buffer* buffer) const;
 		void findSessionsTwoPass(service_server* server, byte_buffer* buffer) const;
 		void requestSessionID(service_server* server, byte_buffer* buffer) const;
+		void submitAndGetPerformance(service_server* server, byte_buffer* buffer) const;
+		void initializeSession(service_server* server, byte_buffer* buffer) const;
+		void commitToRankedMatch(service_server* server, byte_buffer* buffer) const;
+		void clearRankedMatchCommitment(service_server* server, byte_buffer* buffer) const;
+		void getRankedPlaySeasonStartMMR(service_server* server, byte_buffer* buffer) const;
+		void submitRankedPlaySeasonStartMMR(service_server* server, byte_buffer* buffer) const;
 	};
 }

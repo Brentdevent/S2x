@@ -255,17 +255,13 @@ namespace party
 		{
 			// Part of handleGo sets max_agents in the party data.
 			const auto lobby_ref = game::Lobby_GetLocalClientData(0);
-			const auto party = reinterpret_cast<std::uintptr_t>(
-				game::Lobby_GetPartyDataFromLocalClient(lobby_ref));
-
-			if (!party)
+			if (!lobby_ref)
 			{
 				return;
 			}
 
-			const auto v27 = utils::hook::invoke<std::uintptr_t>(0x47D290_g, party);
-			const auto v28 = utils::hook::invoke<unsigned int>(0x470D50_g, v27);
-			const auto settings = utils::hook::invoke<std::uintptr_t>(0x924650_g, v28);
+			const auto settings_index = game::Lobby_GetGameSettingsIndex(lobby_ref);
+			const auto settings = utils::hook::invoke<std::uintptr_t>(0x924650_g, settings_index);
 
 			if (!settings)
 			{
@@ -598,17 +594,6 @@ namespace party
 			return true;
 		}
 
-		void perform_game_init()
-		{
-			game::Cbuf_AddText(0, "exec default_xboxlive.cfg\n");
-
-			if (game::environment::is_multiplayer()
-				&& !game::environment::is_dedicated())
-			{
-				set_max_agents(6);
-			}
-		}
-
 		void restart_map()
 		{
 			*game::sv_map_restart = 1;
@@ -649,6 +634,14 @@ namespace party
 				map_start.map_index, map_start.set_gametype);
 
 			game::UI_StartServer(0);
+
+			if (game::environment::is_multiplayer())
+			{
+				// UI_StartServer leaves the virtual lobby and selects the match gametype.
+				// Set the gameplay party's agent limit before the queued UI_Map allocates agents.
+				const auto settings_index = game::Lobby_GetGameSettingsIndex(game::Lobby_GetLocalClientData(0));
+				game::mp::SV_AgentGetMaxAgents(settings_index);
+			}
 		}
 
 		void queue_start_server_ui(const std::string& map_name,
@@ -711,7 +704,7 @@ namespace party
 			game::PartySettings_SetPublicMatch(&game_lobby->settings, false);
 			game::PartySettings_SetRankedMatch(&game_lobby->settings, false);
 
-			perform_game_init();
+			game::Cbuf_AddText(0, "exec default_xboxlive.cfg\n");
 
 			configure_online_private_map(
 				map_name, gametype, map_index, set_gametype, game_lobby);
@@ -850,7 +843,13 @@ namespace party
 			set_party_map_settings(mapname, gametype);
 			set_map_dvars(mapname, gametype, map_index, true);
 
-			perform_game_init();
+			game::Cbuf_AddText(0, "exec default_xboxlive.cfg\n");
+
+			if (game::environment::is_multiplayer()
+				&& !game::environment::is_dedicated())
+			{
+				set_max_agents(6);
+			}
 
 			char session_info[0x100]{};
 			auto target_copy = target;

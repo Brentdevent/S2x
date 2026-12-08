@@ -15,6 +15,10 @@ behavior.
 - Keep changes focused on the requested feature or bug.
 - Avoid unrelated refactoring unless it is necessary for correctness.
 - Follow existing component, hook, command, and utility patterns.
+- Match the surrounding C++ style when adding or editing code. Use braces
+  on their own lines for branches and loops, even for a single statement.
+- Leave a blank line between distinct steps, such as validating input and
+  updating state. Keep statements that perform one step together.
 - Preserve the calling convention, function signature, register behavior,
   and original-call behavior of hooked engine functions.
 - Do not guess engine behavior. Verify it using call sites, disassembly,

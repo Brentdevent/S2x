@@ -4,7 +4,6 @@
 #include "component/console/console.hpp"
 
 #include <utils/nt.hpp>
-#include <utils/io.hpp>
 #include <utils/cryptography.hpp>
 
 #include "resource.hpp"
@@ -22,7 +21,10 @@ namespace demonware
 		this->register_task(18, &bdStorage::uploadFiles);
 		this->register_task(16, &bdStorage::getFiles);
 		this->register_task(12, &bdStorage::getFile);
-		this->register_task(28, &bdStorage::unk);
+		this->register_task(13, &bdStorage::listFilesByOwner);
+
+		// WWII uses this task to upload batches of hubdata files.
+		this->register_task(28, &bdStorage::uploadHubDataFiles);
 
 		this->map_publisher_resource("motd-.*\\.txt", DW_MOTD);
 		// this->map_publisher_resource("ffotd-.*\\.ff", DW_FASTFILE);
@@ -34,35 +36,16 @@ namespace demonware
 
 	void bdStorage::map_publisher_resource(const std::string& expression, const INT id)
 	{
-		auto data = utils::nt::load_resource(id);
-		this->map_publisher_resource_variant(expression, std::move(data));
-	}
-
-	void bdStorage::map_publisher_resource_variant(const std::string& expression, resource_variant resource)
-	{
-		if (resource.valueless_by_exception())
-		{
-			throw std::runtime_error("Publisher resource variant is empty!");
-		}
-
-		this->publisher_resources_.emplace_back(std::regex{expression}, std::move(resource));
+		this->publisher_resources_.emplace_back(std::regex{expression}, utils::nt::load_resource(id));
 	}
 
 	bool bdStorage::load_publisher_resource(const std::string& name, std::string& buffer)
 	{
-		for (const auto& resource : this->publisher_resources_)
+		for (const auto& [pattern, data] : this->publisher_resources_)
 		{
-			if (std::regex_match(name, resource.first))
+			if (std::regex_match(name, pattern))
 			{
-				if (std::holds_alternative<std::string>(resource.second))
-				{
-					buffer = std::get<std::string>(resource.second);
-				}
-				else
-				{
-					buffer = std::get<callback>(resource.second)();
-				}
-
+				buffer = data;
 				return true;
 			}
 		}
@@ -176,11 +159,6 @@ namespace demonware
 		reply.send();
 	}
 
-	std::string bdStorage::get_user_file_path(const std::string& name)
-	{
-		return player_profile::user_directory().generic_string() + "/" + name;
-	}
-
 	void bdStorage::uploadAndValidateFiles(service_server* server, byte_buffer* buffer) const
 	{
 		uint64_t owner;
@@ -205,8 +183,11 @@ namespace demonware
 			buffer->read_uint32(&unk);
 			buffer->read_bool(&priv);
 
-			const auto path = get_user_file_path(filename);
-			utils::io::write_file(path, data);
+			if (!player_profile::write_user_file(filename, data))
+			{
+				server->create_reply(this->task_id(), game::demonware::BD_EXTERNAL_STORAGE_SERVICE_ERROR).send();
+				return;
+			}
 
 			auto info = std::make_unique<bdFile2>();
 
@@ -251,8 +232,11 @@ namespace demonware
 			buffer->read_uint32(&version);
 			buffer->read_bool(&priv);
 
-			const auto path = get_user_file_path(filename);
-			utils::io::write_file(path, data);
+			if (!player_profile::write_user_file(filename, data))
+			{
+				server->create_reply(this->task_id(), game::demonware::BD_EXTERNAL_STORAGE_SERVICE_ERROR).send();
+				return;
+			}
 
 			auto info = std::make_unique<bdContextUserStorageFileInfo>();
 			info->modifed_time = static_cast<uint32_t>(time(nullptr));
@@ -310,17 +294,14 @@ namespace demonware
 			entry->filename = filenames.at(i);
 			entry->errorcode = 0;
 
-			auto& name = filenames.at(i);
-			std::string filedata;
-			if (utils::io::read_file(get_user_file_path(name), &filedata))
+			if (player_profile::read_user_file(entry->filename, &entry->filedata))
 			{
-				entry->filedata = filedata;
-				console::demonware("[DW]: [bdStorage]: get user file: %s\n", name.data());
+				console::demonware("[DW]: [bdStorage]: get user file: %s\n", entry->filename.data());
 			}
 			else
 			{
 				entry->errorcode = game::demonware::BD_NO_FILE;
-				console::demonware("[DW]: [bdStorage]: missing user file: %s\n", name.data());
+				console::demonware("[DW]: [bdStorage]: missing user file: %s\n", entry->filename.data());
 			}
 
 			reply.add(entry);
@@ -336,10 +317,15 @@ namespace demonware
 		reply.send();
 	}
 
-	void bdStorage::unk(service_server* server, byte_buffer* buffer) const
+	void bdStorage::uploadHubDataFiles(service_server* server, byte_buffer* buffer) const
 	{
 		// TODO:
 		auto reply = server->create_reply(this->task_id());
 		reply.send();
+	}
+
+	void bdStorage::listFilesByOwner(service_server* server, byte_buffer* /*buffer*/) const
+	{
+		server->create_reply(this->task_id()).send();
 	}
 }
