@@ -9,34 +9,35 @@
 #include "console/console.hpp"
 #include "master_server.hpp"
 #include "party.hpp"
+#include "voice.hpp"
 
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 
 namespace network
 {
+	bool is_raw_address(const game::netadr_s* address)
+	{
+		if (!address || game::is_local_play())
+		{
+			return false;
+		}
+
+		const auto type = address->type;
+		const auto invalid_handle_index = *reinterpret_cast<const std::uint32_t*>(0xF9D514_g);
+		return (type == game::NA_IP || type == game::NA_BROADCAST)
+			&& address->addrHandleIndex == invalid_handle_index;
+	}
+
 	namespace
 	{
 		utils::hook::detour sys_send_packet_hook;
 		utils::hook::detour cl_dispatch_connectionless_packet_hook;
 		utils::hook::detour net_compare_adr_hook;
 
-		bool is_raw_network_address(const game::netadr_s* address)
-		{
-			if (!address || game::is_local_play())
-			{
-				return false;
-			}
-
-			const auto type = address->type;
-			const auto invalid_handle_index = *reinterpret_cast<const std::uint32_t*>(0xF9D514_g);
-			return (type == game::NA_IP || type == game::NA_BROADCAST)
-				&& address->addrHandleIndex == invalid_handle_index;
-		}
-
 		int net_compare_adr_stub(const game::netadr_s* a, const game::netadr_s* b)
 		{
-			if (!is_raw_network_address(a) || !is_raw_network_address(b))
+			if (!is_raw_address(a) || !is_raw_address(b))
 			{
 				return net_compare_adr_hook.invoke<int>(a, b);
 			}
@@ -68,7 +69,7 @@ namespace network
 				// Preserve the stock secure-handle path. Only raw S2x addresses may bypass it.
 				a.jnz(admit);
 				a.mov(rcx, r15);
-				a.call_aligned(is_raw_network_address);
+				a.call_aligned(is_raw_address);
 				a.test(al, al);
 				a.jz(reject);
 
@@ -96,7 +97,7 @@ namespace network
 					// Stock S2 treats an invalid secure handle as a local peer. Raw S2x
 					// UDP peers use that marker too, but must retain their IP endpoint.
 					a.mov(rcx, rbx);
-					a.call_aligned(is_raw_network_address);
+					a.call_aligned(is_raw_address);
 					a.test(al, al);
 					a.jnz(preserve);
 
@@ -223,6 +224,11 @@ namespace network
 			);
 
 			const std::string_view command_view = command ? command : "";
+			if (from && message && !voice::prepare_packet(*from, command_view, *message))
+			{
+				return true;
+			}
+
 			if (command_view.ends_with("pa_joinfailed") && message && message->data
 				&& message->readcount >= 0 && message->readcount + 4 <= message->cursize)
 			{

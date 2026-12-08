@@ -446,6 +446,7 @@ namespace game
 		uint32_t addrHandleIndex;
 	};
 	static_assert(sizeof(netadr_s) == 0x14);
+	static_assert(offsetof(netadr_s, addr) == 0x04);
 	static_assert(offsetof(netadr_s, localNetID) == 0x0C);
 
 	struct PartySettings
@@ -504,7 +505,8 @@ namespace game
 		char __pad1[0x3F8 - 0x250 - sizeof(PartySettings)];
 		PartyMember members[48];
 		PartyTeamGroups teamGroups;
-		char __pad2[0x1863BC - 0x1857F8 - sizeof(PartyTeamGroups)];
+		netadr_s hostAddress;
+		char __padHostAddress[0x1863BC - 0x18633C - sizeof(netadr_s)];
 		std::uint8_t hostIndex;
 		char __padHostIndex[0x186400 - 0x1863BC - sizeof(std::uint8_t)];
 		PartyActiveClient activeClient;
@@ -520,6 +522,7 @@ namespace game
 	static_assert(offsetof(PartyData, members) == 0x3F8);
 	static_assert(offsetof(PartyData, teamGroups) == 0x1857F8);
 	static_assert(offsetof(PartyData, teamGroups) + offsetof(PartyTeamGroups, count) == 0x186338);
+	static_assert(offsetof(PartyData, hostAddress) == 0x18633C);
 	static_assert(offsetof(PartyData, hostIndex) == 0x1863BC);
 	static_assert(offsetof(PartyData, activeClient) == 0x186400);
 	static_assert(offsetof(PartyData, launchDeadline) == 0x186430);
@@ -553,7 +556,9 @@ namespace game
 
 	struct SessionData
 	{
-		char __pad0[0x34];
+		char __pad0[0x30];
+		std::uint8_t active;
+		char __padActive[0x34 - 0x30 - sizeof(std::uint8_t)];
 		std::uint64_t sessionId;
 		std::uint8_t hostAddress;
 		char __pad1[0x61 - 0x3C - sizeof(std::uint8_t)];
@@ -568,6 +573,7 @@ namespace game
 	static_assert(offsetof(SessionMember, address) == 0x0C);
 	static_assert(offsetof(SessionMember, active) == 0x30);
 	static_assert(sizeof(SessionMember) == 0x38);
+	static_assert(offsetof(SessionData, active) == 0x30);
 	static_assert(offsetof(SessionData, sessionId) == 0x34);
 	static_assert(offsetof(SessionData, hostAddress) == 0x3C);
 	static_assert(offsetof(SessionData, sessionKey) == 0x61);
@@ -1179,15 +1185,21 @@ namespace game
 			char clientNum;
 			bool cursorHintDualWield;
 			uint8_t pm_type;
-			char __pad3[0x84 - 0x3];
+			char __pad3[0x6C - 0x3];
+			std::uint32_t flags;
+			char __pad70[0x84 - 0x70];
 			vec3_t origin;
 			char __pad90[0x240 - 0x90];
 			vec3_t viewangles;
+			char __pad24C[0x2C8 - 0x24C];
+			int health;
 
 			// ... incomplete
 		};
+		static_assert(offsetof(playerState_s, flags) == 0x6C);
 		static_assert(offsetof(playerState_s, origin) == 0x84);
 		static_assert(offsetof(playerState_s, viewangles) == 0x240);
+		static_assert(offsetof(playerState_s, health) == 0x2C8);
 
 		struct gclient_s
 		{
@@ -1209,7 +1221,15 @@ namespace game
 
 		struct gentity_s
 		{
-			char __pad0[0x234];
+			char __pad0[0x154];
+			std::uint16_t linkInfo;
+			char __pad156[0x1C4 - 0x156];
+			std::uint32_t clientMask[2];
+			char __pad1CC[0x200 - 0x1CC];
+			bool linked;
+			char __pad201;
+			std::uint16_t svFlags;
+			char __pad204[0x234 - 0x204];
 			vec3_t currentOrigin;
 			char __pad240[0x258 - 0x240];
 			gclient_s* client;
@@ -1222,6 +1242,10 @@ namespace game
 			char __pad2E0[0x418 - 0x2E0];
 		};
 		static_assert(sizeof(gentity_s) == 0x418);
+		static_assert(offsetof(gentity_s, linkInfo) == 0x154);
+		static_assert(offsetof(gentity_s, clientMask) == 0x1C4);
+		static_assert(offsetof(gentity_s, linked) == 0x200);
+		static_assert(offsetof(gentity_s, svFlags) == 0x202);
 		static_assert(offsetof(gentity_s, currentOrigin) == 0x234);
 		static_assert(offsetof(gentity_s, client) == 0x258);
 		static_assert(offsetof(gentity_s, agent) == 0x268);

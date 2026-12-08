@@ -14,6 +14,7 @@
 #include "command.hpp"
 #include "scheduler.hpp"
 #include "network.hpp"
+#include "voice.hpp"
 
 #include "game/dvars.hpp"
 #include "game/packet_routing.hpp"
@@ -173,6 +174,7 @@ namespace party
 
 		std::uint64_t invalidate_connection_attempt()
 		{
+			voice::reset_session_state();
 			++connect_state.attempt_id;
 			queued_connection.reset();
 			download::cancel();
