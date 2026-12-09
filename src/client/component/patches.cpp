@@ -12,8 +12,6 @@ namespace patches
 {
 	namespace
 	{
-		utils::hook::detour validate_fastfile_checksums_hook;
-
 		void lobby_client_state_stub(utils::hook::assembler& a)
 		{
 			const auto no_client = a.new_label();
@@ -91,20 +89,6 @@ namespace patches
 
 			a.jmp(0x8F4ED5_g);
 		}
-
-		void validate_fastfile_checksums_stub(game::mp::client_t* client)
-		{
-			const auto previous_pure_state = client->pureAuthentic;
-
-			validate_fastfile_checksums_hook.invoke<void>(client);
-
-			// Steam and Microsoft Store fastfiles use different signatures, causing stock ffcs
-			// to falsely mark otherwise compatible clients as impure.
-			if (previous_pure_state != 2 && client->pureAuthentic == 2)
-			{
-				client->pureAuthentic = 1;
-			}
-		}
 	}
 
 	class component final : public multiplayer_component
@@ -121,7 +105,13 @@ namespace patches
 			// Skip intro's
 			game::Dvar_RegisterBool("2665", true, game::DVAR_FLAG_NONE);   
 
-			validate_fastfile_checksums_hook.create(0xF7F90_g, validate_fastfile_checksums_stub);
+			// ffcs lists the host's required fastfiles. Check each name even if its checksum is zero.
+			utils::hook::nop(0xF81AC_g, 2);
+			// Steam and Microsoft Store signatures can differ for the same zone.
+			utils::hook::nop(0xF8211_g, 2);
+
+			// cp still checks the package list length. Different package checksums are allowed.
+			utils::hook::nop(0xF8405_g, 2);
 
 			utils::hook::nop(0x19A66_g, 7);
 			utils::hook::jump(0x19A66_g, utils::hook::assemble(lobby_client_state_stub));
