@@ -1,6 +1,8 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include <tomcrypt.h>
+
 #include <utils/hook.hpp>
 #include <utils/thread.hpp>
 
@@ -492,6 +494,20 @@ namespace demonware
 			return TRUE;
 		}
 
+		bool decrypt_auth_ticket(const unsigned char* key, const unsigned char* iv, const unsigned char* input,
+			unsigned char* output, const unsigned int size)
+		{
+			symmetric_CBC cbc{};
+			if (cbc_start(find_cipher("3des"), iv, key, 24, 0, &cbc) != CRYPT_OK)
+			{
+				return false;
+			}
+
+			const auto result = cbc_decrypt(input, output, size, &cbc);
+			cbc_done(&cbc);
+			return result == CRYPT_OK;
+		}
+
 		bool online_data_qos_ready_stub()
 		{
 			return true;
@@ -595,6 +611,14 @@ namespace demonware
 				"http://prod.umbrella.demonware.net/v1.0/");
 
 			utils::hook::copy_string(game::select(0xB4AA88, 0x861A48), "http://prod.uno.demonware.net/v1.0/");
+
+			if (utils::nt::is_wine())
+			{
+				// Wine 11.18 cannot create a BCrypt 3DES key. Use the same CBC cipher as the
+				// local auth server at the game's ticket decrypt call, before ticket validation.
+				utils::hook::call(game::select(0xA5A9B4, 0x79EE94), decrypt_auth_ticket);
+			}
+
 			if (game::environment::uses_multiplayer_binary())
 			{
 				utils::hook::jump(0x200C90_g, online_data_qos_ready_stub);
