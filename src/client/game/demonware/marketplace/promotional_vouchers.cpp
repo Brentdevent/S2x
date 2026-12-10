@@ -50,6 +50,9 @@ namespace demonware::promotional_vouchers
 						0x7010017, 0x7018017, 0x7019017, 0x701A017, 0x701B017,
 						0x701C017, 0x701D017, 0x701E017, 0x701F017}, true}, // Viper camo and its eight class variants
 				}},
+				voucher_batch{"promotions:zombies-preorder:delivery", {
+					{0x80007A, {0x800092, 0x600290}, true}, // Nazi Zombies Pack and the shared Geistkraft camo used by Weapon Build Kits
+				}},
 			};
 			return batches;
 		}
