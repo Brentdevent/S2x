@@ -183,6 +183,9 @@ namespace game
 	WEAK symbol<void(int localClientNum)> UI_StartServer{ 0x74A440 };
 	WEAK symbol<void()> GameInfo_UpdateArenas{ 0x650A70 };
 	WEAK symbol<int(const char* mapName)> GameInfo_GetIndexForMapName{ 0x650490 };
+	WEAK symbol<const char*(const char* reference)> UI_SafeTranslateString{ 0x661C60 };
+	WEAK symbol<void(const char* sourceString, ConversionArguments* arguments, char* outputString,
+		int outputStringSize)> UI_ReplaceConversions{ 0x661AA0 };
 	WEAK symbol<const char*(const char* mapName)> UI_GetMapDisplayName{ 0x6505A0 };
 	WEAK symbol<const char*(const char* gameType)> UI_GetCustomizedGameTypeDefaultDisplayName{ 0x650160 };
 	WEAK symbol<int(const char* mapName)> UI_GetListIndexFromMapName{ 0x650510 };

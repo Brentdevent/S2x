@@ -40,6 +40,14 @@ namespace game
 		Glyph* glyphs;
 	};
 
+	struct ConversionArguments
+	{
+		int argCount;
+		const char* args[9];
+	};
+	static_assert(offsetof(ConversionArguments, args) == 0x8);
+	static_assert(sizeof(ConversionArguments) == 0x50);
+
 	struct CmdText
 	{
 		char* data;

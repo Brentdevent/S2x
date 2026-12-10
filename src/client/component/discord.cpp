@@ -7,6 +7,8 @@
 #include "scheduler.hpp"
 #include "upnp.hpp"
 
+#include "game/content.hpp"
+#include "game/content_manifest.hpp"
 #include "game/mode_switch_arguments.hpp"
 #include "game/party_invite.hpp"
 #include "game/player_profile.hpp"
@@ -117,13 +119,39 @@ namespace discord
 				std::chrono::system_clock::now().time_since_epoch()).count());
 		}
 
+		enum class presence_visibility
+		{
+			none,
+			minimal,
+			full,
+		};
+
+		presence_visibility get_presence_visibility()
+		{
+			if (game::environment::is_singleplayer())
+			{
+				return presence_visibility::full;
+			}
+
+			// MP's native builder (1E12F0) gates RPC on 5665 and activity details on 1940.
+			const auto* enabled = game::Dvar_FindMalleableVar("5665");
+			const auto profile = profile_presence(0);
+			if (!enabled || !enabled->current.enabled || !profile)
+			{
+				return presence_visibility::none;
+			}
+
+			const auto* details = game::Dvar_FindMalleableVar("1940");
+			return profile == 1 && details && details->current.enabled
+				? presence_visibility::full : presence_visibility::minimal;
+		}
+
 		bool can_invite(party::session::connect_info& info, std::string& endpoint)
 		{
 			const auto* post_secret = game::Dvar_FindMalleableVar("744");
 
 			if (stopping || !initialized || !join_enabled->current.enabled
-				|| !post_secret || !post_secret->current.enabled || profile_presence(0) != 1
-				|| !profile_allows_join())
+				|| !post_secret || !post_secret->current.enabled || !profile_allows_join())
 			{
 				return false;
 			}
@@ -151,13 +179,76 @@ namespace discord
 			party::session::connect_info info{};
 			std::string endpoint;
 
-			return can_invite(info, endpoint) && info.session.session_id == advertised_session
+			return get_presence_visibility() == presence_visibility::full
+				&& can_invite(info, endpoint) && info.session.session_id == advertised_session
 				&& endpoint == advertised_endpoint && host_invite_token() == advertised_token;
 		}
 
-		discord_presence adapt_presence(const discord_presence& source)
+		std::string get_custom_map_title(const discord_presence& source)
+		{
+			if (stopping || !game::environment::uses_multiplayer_binary()
+				|| game::virtual_lobby_loaded() || !game::CL_IsLocalClientInGame(game::LOCAL_CLIENT_0))
+			{
+				return {};
+			}
+
+			// MP marks its final activity with this secret before shutting down (1E15F0).
+			if (source.match_secret && std::strcmp(source.match_secret, "signoff") == 0)
+			{
+				return {};
+			}
+
+			const auto& mode = game::environment::get_online_mode_info();
+			const auto map = content::map_id_for_mode(party::loaded_map_name(), mode.token);
+			if (map.empty() || content::is_stock_map_zone(map))
+			{
+				return {};
+			}
+
+			const auto* display_name = game::UI_GetMapDisplayName(map.c_str());
+			const auto title = display_name ? content::display_title(display_name, map) : map;
+			// Discord requires at least two characters. Count leading bytes in the validated UTF-8 title.
+			const auto characters = std::ranges::count_if(title, [](const unsigned char byte)
+			{
+				return (byte & 0xC0) != 0x80;
+			});
+
+			return characters >= 2 ? title : map;
+		}
+
+		std::string get_custom_map_details(const std::string& title)
+		{
+			const auto gametype = party::loaded_gametype();
+			const auto* display_name = game::environment::is_zombies()
+				? game::UI_SafeTranslateString("PRESENCE_ZOMBIES")
+				: game::UI_GetCustomizedGameTypeDefaultDisplayName(gametype.c_str());
+			const auto mode = content::display_title(display_name ? display_name : "", gametype);
+			const auto* format = game::UI_SafeTranslateString("PRESENCE_PLAYINGMP");
+			if (mode.empty() || !format || !std::strstr(format, "&&1") || !std::strstr(format, "&&2"))
+			{
+				return title;
+			}
+
+			// Stock passes the gametype as &&1 and the map as &&2, in the player's language.
+			game::ConversionArguments args{2, {mode.c_str(), title.c_str()}};
+			char details[256]{};
+			game::UI_ReplaceConversions(format, &args, details, sizeof(details));
+			return content::display_title(details, title);
+		}
+
+		discord_presence adapt_presence(const discord_presence& source, const presence_visibility visibility)
 		{
 			auto value = source;
+			// The refresh can see a cached full activity after privacy settings change.
+			if (visibility != presence_visibility::full)
+			{
+				value = {};
+				value.instance = 1;
+				if (visibility == presence_visibility::minimal)
+				{
+					value.large_image = "s2_dil_app_logo";
+				}
+			}
 
 			// Preserve native artwork, with a round S2x badge. The generic logo
 			// already carries our branding, so it does not need a second badge.
@@ -187,7 +278,7 @@ namespace discord
 
 			party::session::connect_info info{};
 			std::string endpoint;
-			const auto joinable = can_invite(info, endpoint);
+			const auto joinable = visibility == presence_visibility::full && can_invite(info, endpoint);
 			const auto session = joinable ? info.session.session_id : std::string{};
 			const auto token = joinable ? host_invite_token() : 0;
 
@@ -225,6 +316,35 @@ namespace discord
 			return value;
 		}
 
+		int publish_presence(const discord_presence& source, const bool force)
+		{
+			const auto visibility = get_presence_visibility();
+			auto value = adapt_presence(source, visibility);
+			const auto title = visibility == presence_visibility::full ? get_custom_map_title(source) : std::string{};
+			std::string details;
+			if (!title.empty())
+			{
+				details = get_custom_map_details(title);
+				value.details = details.c_str();
+				value.large_image = "s2x";
+				value.large_text = title.c_str();
+				value.small_image = value.small_text = nullptr;
+			}
+
+			auto signature = join_secret + "|" + std::to_string(value.party_size)
+				+ "|" + std::to_string(value.party_max) + "|" + std::to_string(static_cast<int>(visibility))
+				+ "|" + title + "|" + details;
+			if (!force && signature == last_signature)
+			{
+				return 0;
+			}
+
+			// Native UpdatePresence reads the borrowed strings during serialization (MP 19ABD0 / SP 3A3E0).
+			const auto result = presence_hook.invoke<int>(&value);
+			last_signature = std::move(signature);
+			return result;
+		}
+
 		int presence_stub(const discord_presence* source)
 		{
 			if (!initialized || !source)
@@ -232,11 +352,7 @@ namespace discord
 				return 0;
 			}
 
-			const auto value = adapt_presence(*source);
-
-			// Native UpdatePresence serializes synchronously before waking its IO
-			// thread (MP 19ABD0 / SP 3A3E0); these borrowed pointers do not escape.
-			return presence_hook.invoke<int>(&value);
+			return publish_presence(*source, true);
 		}
 
 		void accept_invite(const char* secret)
@@ -420,15 +536,7 @@ namespace discord
 				return;
 			}
 
-			const auto value = adapt_presence(*native_presence.get());
-			const auto signature = join_secret + "|" + std::to_string(value.party_size)
-				+ "|" + std::to_string(value.party_max);
-
-			if (signature != last_signature)
-			{
-				presence_hook.invoke<int>(&value);
-				last_signature = signature;
-			}
+			publish_presence(*native_presence.get(), false);
 		}
 	}
 
