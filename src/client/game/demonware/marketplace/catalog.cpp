@@ -534,6 +534,9 @@ namespace demonware::marketplace_catalog
 			{1073742240, 83886258, 937, 5000}, // contract_ch_charlton
 			{1073742241, 83886259, 938, 5000}, // contract_ch_sdk
 			{1073742242, 83886260, 939, 3000}, // contract_ch_sledge
+			{1073742136, 83886239, 1107, 200}, // contract_zm_boss_perfect_1
+			{1073742137, 83886240, 1108, 200}, // contract_zm_jolts_2
+			{1073742139, 83886242, 1110, 200}, // contract_zm_weap_upgrade_1
 			{1073742270, 83886262, 3045, 5000}, // contract_ch_kg
 			{1073742271, 83886263, 3046, 5000}, // contract_ch_gdb
 			{1073742272, 83886264, 3047, 5000}, // contract_ch_wimmer

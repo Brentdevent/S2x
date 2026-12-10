@@ -6011,6 +6011,466 @@
       "successRewards": [
         {"type": "grant_product", "product": {"id": 17441024, "items": [{"id": 17441024, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
       ]
+    },
+    "daily_zm_ch_zapper": {
+      "kind": 8,
+      "progressTarget": 20,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_firestarter": {
+      "kind": 8,
+      "progressTarget": 4,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_starter_weap": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_teammates_revived_1": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_perks_full": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_exposive_multikills_1": {
+      "kind": 8,
+      "progressTarget": 15,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_challenge_1": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_kills_upgraded_3": {
+      "kind": 8,
+      "progressTarget": 500,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_challenge_dmg_2": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_challenge_dmg_3": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_asn_spines_1": {
+      "kind": 8,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_headshots_3": {
+      "kind": 8,
+      "progressTarget": 275,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_shotguns_2": {
+      "kind": 8,
+      "progressTarget": 250,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_shotguns_3": {
+      "kind": 8,
+      "progressTarget": 325,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_pistols_2": {
+      "kind": 8,
+      "progressTarget": 150,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_pistols_3": {
+      "kind": 8,
+      "progressTarget": 200,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_lmgs_2": {
+      "kind": 8,
+      "progressTarget": 350,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_lmgs_3": {
+      "kind": 8,
+      "progressTarget": 500,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_purchase_armor_1": {
+      "kind": 8,
+      "progressTarget": 5,
+      "successRewards": [
+        {"currency": {"amount": 200, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_zm_ch_purchase_box_1": {
+      "kind": 8,
+      "progressTarget": 20,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_kills_wave_0": {
+      "kind": 8,
+      "progressTarget": 60,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_kills_ripsaw_1": {
+      "kind": 8,
+      "progressTarget": 40,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_stuka_shutdown_1": {
+      "kind": 8,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_traps_propeller_1": {
+      "kind": 8,
+      "progressTarget": 60,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_cart_rides_1": {
+      "kind": 8,
+      "progressTarget": 6,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_challenge_shotgun_2": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_no_move_1": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_no_move_2": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_sacrifices_1": {
+      "kind": 8,
+      "progressTarget": 30,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_sacrifices_2": {
+      "kind": 8,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_box_weapon_1": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_wave_box_weapon_2": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_purchases_general_1": {
+      "kind": 8,
+      "progressTarget": 100,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_survival_building_1": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_survival_first_room": {
+      "kind": 8,
+      "progressTarget": 1,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 5, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 5}, "type": "grant_product"}
+      ]
+    },
+    "daily_zm_ch_kills_jack_in_box_1": {
+      "kind": 8,
+      "progressTarget": 130,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_survival_crouched_1": {
+      "kind": 8,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_zm_ch_kills_wet_1": {
+      "kind": 8,
+      "progressTarget": 35,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "weekly_zm_ch_objective_1": {
+      "kind": 9,
+      "progressTarget": 1,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_zm_ch_multikills_bombs": {
+      "kind": 9,
+      "progressTarget": 25,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_zm_ch_objective_3": {
+      "kind": 9,
+      "progressTarget": 1,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_zm_ch_waves_1": {
+      "kind": 9,
+      "progressTarget": 125,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_zm_ch_powerup_collector_1": {
+      "kind": 9,
+      "progressTarget": 75,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_ch_objective_1": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886166,
+      "usageTimeTarget": 2100,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 6, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 6}, "type": "grant_product"}
+      ]
+    },
+    "contract_zm_ch_shovel_kills_wave_10_plus": {
+      "kind": 11,
+      "progressTarget": 35,
+      "costItemID": 83886168,
+      "usageTimeTarget": 3000,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_ch_wave_grosten_1": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886169,
+      "usageTimeTarget": 2100,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 6, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 6}, "type": "grant_product"}
+      ]
+    },
+    "contract_zm_revives_camo_1": {
+      "kind": 11,
+      "progressTarget": 8,
+      "costItemID": 83886173,
+      "usageTimeTarget": 7200,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_jolts_1": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886177,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_acquire_jack": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886179,
+      "usageTimeTarget": 2700,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_wave_location_1": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886180,
+      "usageTimeTarget": 2400,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_wave_location_3": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886182,
+      "usageTimeTarget": 2400,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_wave_location_4": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886183,
+      "usageTimeTarget": 2400,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_boss_perfect_1": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886239,
+      "usageTimeTarget": 7200,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_jolts_2": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886240,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_zm_weap_upgrade_1": {
+      "kind": 11,
+      "progressTarget": 1,
+      "costItemID": 83886242,
+      "usageTimeTarget": 900,
+      "rewardPolicy": "local_rare_zombies_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 6, "items": [{"id": 6, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
     }
   },
   "rotations": [
@@ -7579,36 +8039,124 @@
       "activationLimit": 3,
       "sets": [
         [
-          "daily_zm_ch_headshots_1",
+          "daily_zm_ch_wave_challenge_dmg_1",
           "daily_zm_ch_pistols_1",
           "daily_zm_ch_traps",
-          "daily_zm_ch_pest_melee",
-          "daily_zm_ch_wave_challenge_dmg_1",
-          "daily_zm_ch_kills_upgraded_1"
-        ],
-        [
-          "daily_zm_ch_shotguns_1",
-          "daily_zm_ch_lmgs_1",
-          "daily_zm_ch_wustling_melee_only",
-          "daily_zm_ch_empty_clip",
           "daily_zm_ch_revives_1",
+          "daily_zm_ch_headshots_1",
           "daily_zm_ch_bomber_with_bomb"
         ],
         [
-          "daily_zm_ch_kills_pistols_upgraded_1",
-          "daily_zm_ch_sniper_headshots_1",
-          "daily_zm_ch_explosives_1",
-          "daily_zm_ch_wustling_betty_charge",
+          "daily_zm_ch_wave_challenge_shotgun_1",
           "daily_zm_ch_purchase_weapons_1",
-          "daily_zm_ch_throwing_knifes_1"
+          "daily_zm_ch_pest_melee",
+          "daily_zm_ch_kills_upgraded_1",
+          "daily_zm_ch_sniper_headshots_1",
+          "daily_zm_ch_shotguns_1"
+        ],
+        [
+          "daily_zm_ch_explosives_1",
+          "daily_zm_ch_lmgs_1",
+          "daily_zm_ch_wustling_melee_only",
+          "daily_zm_ch_headshots_2",
+          "daily_zm_ch_survival_first_room",
+          "daily_zm_ch_firestarter"
+        ],
+        [
+          "daily_zm_ch_kills_pistols_upgraded_1",
+          "daily_zm_ch_empty_clip",
+          "daily_zm_ch_kills_bombers_clean",
+          "daily_zm_ch_wave_starter_weap",
+          "daily_zm_ch_teammates_revived_1",
+          "daily_zm_ch_perks_full"
         ],
         [
           "daily_zm_ch_kills_traps_1",
-          "daily_zm_ch_kills_bombers_clean",
+          "daily_zm_ch_wustling_betty_charge",
+          "daily_zm_ch_exposive_multikills_1",
+          "daily_zm_ch_wave_challenge_1",
+          "daily_zm_ch_wave_asn_spines_1",
+          "daily_zm_ch_headshots_3"
+        ],
+        [
           "daily_zm_ch_bomber_bomb_kills",
-          "daily_zm_ch_headshots_2",
+          "daily_zm_ch_wave_challenge_dmg_2",
+          "daily_zm_ch_shotguns_2",
+          "daily_zm_ch_purchase_armor_1",
+          "daily_zm_ch_stuka_shutdown_1",
+          "daily_zm_ch_throwing_knifes_1"
+        ],
+        [
+          "daily_zm_ch_bomber_with_bomb",
+          "daily_zm_ch_pest_melee",
+          "daily_zm_ch_kills_upgraded_1",
+          "daily_zm_ch_sniper_headshots_1",
+          "daily_zm_ch_survival_first_room",
+          "daily_zm_ch_explosives_1"
+        ],
+        [
           "daily_zm_ch_kills_upgraded_2",
+          "daily_zm_ch_wave_challenge_dmg_3",
+          "daily_zm_ch_shotguns_3",
+          "daily_zm_ch_purchase_box_1",
+          "daily_zm_ch_cart_rides_1",
+          "daily_zm_ch_pistols_2"
+        ],
+        [
+          "daily_zm_ch_pistols_1",
+          "daily_zm_ch_traps",
+          "daily_zm_ch_wave_challenge_dmg_1",
+          "daily_zm_ch_revives_1",
+          "daily_zm_ch_purchase_weapons_1",
           "daily_zm_ch_wave_challenge_shotgun_1"
+        ],
+        [
+          "daily_zm_ch_kills_upgraded_3",
+          "daily_zm_ch_pistols_3",
+          "daily_zm_ch_wave_challenge_shotgun_2",
+          "daily_zm_ch_sacrifices_2",
+          "daily_zm_ch_purchases_general_1",
+          "daily_zm_ch_lmgs_2"
+        ],
+        [
+          "daily_zm_ch_lmgs_3",
+          "daily_zm_ch_kills_wave_0",
+          "daily_zm_ch_wave_no_move_1",
+          "daily_zm_ch_zapper",
+          "daily_zm_ch_kills_ripsaw_1",
+          "daily_zm_ch_wave_no_move_2"
+        ],
+        [
+          "daily_zm_ch_traps_propeller_1",
+          "daily_zm_ch_wave_box_weapon_1",
+          "daily_zm_ch_sacrifices_1",
+          "daily_zm_ch_wave_box_weapon_2",
+          "daily_zm_ch_survival_building_1",
+          "daily_zm_ch_kills_jack_in_box_1"
+        ],
+        [
+          "daily_zm_ch_survival_crouched_1",
+          "daily_zm_ch_kills_wet_1",
+          "daily_zm_ch_pistols_1",
+          "daily_zm_ch_traps",
+          "daily_zm_ch_revives_1",
+          "daily_zm_ch_headshots_1"
+        ],
+        [
+          "daily_zm_ch_wave_challenge_dmg_1",
+          "daily_zm_ch_purchase_weapons_1",
+          "daily_zm_ch_bomber_with_bomb",
+          "daily_zm_ch_kills_upgraded_1",
+          "daily_zm_ch_sniper_headshots_1",
+          "daily_zm_ch_shotguns_1"
+        ],
+        [
+          "daily_zm_ch_wave_challenge_shotgun_1",
+          "daily_zm_ch_pest_melee",
+          "daily_zm_ch_explosives_1",
+          "daily_zm_ch_lmgs_1",
+          "daily_zm_ch_headshots_2",
+          "daily_zm_ch_firestarter"
         ]
       ]
     },
@@ -7617,34 +8165,49 @@
       "activationLimit": 3,
       "sets": [
         [
-          "weekly_zm_ch_headshots_1",
+          "weekly_zm_ch_objective_2",
           "weekly_zm_ch_purchase_doors_1",
+          "weekly_zm_ch_headshots_1"
+        ],
+        [
+          "weekly_zm_ch_kills_electrical_1",
+          "weekly_zm_ch_kills_benners_1",
           "weekly_zm_ch_kills_equipment"
         ],
         [
-          "weekly_zm_ch_kills_electrical_1",
+          "weekly_zm_ch_traps_1",
           "weekly_zm_ch_kills_1",
-          "weekly_zm_ch_traps_1"
+          "weekly_zm_ch_objective_1"
+        ],
+        [
+          "weekly_zm_ch_objective_2",
+          "weekly_zm_ch_purchase_doors_1",
+          "weekly_zm_ch_headshots_1"
+        ],
+        [
+          "weekly_zm_ch_ripsaw_kills_no_heavy",
+          "weekly_zm_ch_multikills_bombs",
+          "weekly_zm_ch_objective_3"
+        ],
+        [
+          "weekly_zm_ch_waves_1",
+          "weekly_zm_ch_powerup_collector_1",
+          "weekly_zm_ch_purchase_doors_1"
+        ],
+        [
+          "weekly_zm_ch_objective_2",
+          "weekly_zm_ch_headshots_1",
+          "weekly_zm_ch_kills_electrical_1"
+        ],
+        [
+          "weekly_zm_ch_objective_2",
+          "weekly_zm_ch_purchase_doors_1",
+          "weekly_zm_ch_headshots_1"
         ],
         [
           "weekly_zm_ch_kills_benners_1",
-          "weekly_zm_ch_ripsaw_kills_no_heavy",
-          "weekly_zm_ch_objective_2"
-        ],
-        [
-          "weekly_zm_ch_headshots_1",
           "weekly_zm_ch_kills_equipment",
           "weekly_zm_ch_kills_1"
-        ],
-        [
-          "weekly_zm_ch_purchase_doors_1",
-          "weekly_zm_ch_kills_benners_1",
-          "weekly_zm_ch_ripsaw_kills_no_heavy"
-        ],
-        [
-          "weekly_zm_ch_kills_electrical_1",
-          "weekly_zm_ch_traps_1",
-          "weekly_zm_ch_objective_2"
         ]
       ]
     },
@@ -7654,35 +8217,79 @@
       "sets": [
         [
           "contract_zm_wave_location_2",
+          "contract_zm_treasure_1",
+          "contract_zm_kills_freefire_1",
+          "contract_zm_shellshock_1",
+          "contract_zm_ch_shovel_kills_wave_10_plus",
+          "contract_zm_ch_kills_1",
+          "contract_zm_ch_objective_1",
+          "contract_zm_ch_wave_grosten_1",
+          "contract_zm_ch_jumping_knifes_1"
+        ],
+        [
           "contract_zm_wave_time_trial_1",
+          "contract_zm_ch_kills_3",
+          "contract_zm_open_all_doors_1",
+          "contract_zm_ch_unique_kills_fr_1",
+          "contract_zm_revives_camo_1",
+          "contract_zm_wave_location_1",
+          "contract_zm_ch_beheadings_1",
+          "contract_zm_jolts_1",
+          "contract_zm_wave_location_3"
+        ],
+        [
+          "contract_zm_ch_kills_2",
+          "contract_zm_acquire_jack",
+          "contract_zm_wave_location_4",
+          "contract_zm_boss_perfect_1",
+          "contract_zm_jolts_2",
+          "contract_zm_weap_upgrade_1",
+          "contract_zm_treasure_1",
+          "contract_zm_ch_shovel_kills_wave_10_plus",
+          "contract_zm_wave_location_2"
+        ],
+        [
           "contract_zm_treasure_1",
           "contract_zm_kills_freefire_1",
           "contract_zm_ch_kills_1",
           "contract_zm_ch_kills_3",
           "contract_zm_shellshock_1",
-          "contract_zm_open_all_doors_1",
-          "contract_zm_ch_kills_2"
-        ],
-        [
-          "contract_zm_ch_jumping_knifes_1",
-          "contract_zm_ch_unique_kills_fr_1",
-          "contract_zm_ch_beheadings_1",
-          "contract_zm_kills_freefire_1",
-          "contract_zm_ch_kills_1",
-          "contract_zm_ch_kills_3",
-          "contract_zm_shellshock_1",
-          "contract_zm_open_all_doors_1",
-          "contract_zm_ch_kills_2"
-        ],
-        [
           "contract_zm_wave_location_2",
-          "contract_zm_wave_time_trial_1",
-          "contract_zm_treasure_1",
-          "contract_zm_ch_jumping_knifes_1",
-          "contract_zm_ch_unique_kills_fr_1",
-          "contract_zm_ch_beheadings_1",
-          "contract_zm_shellshock_1",
           "contract_zm_open_all_doors_1",
+          "contract_zm_wave_time_trial_1",
+          "contract_zm_ch_kills_2"
+        ],
+        [
+          "contract_zm_ch_jumping_knifes_1",
+          "contract_zm_ch_objective_1",
+          "contract_zm_ch_wave_grosten_1",
+          "contract_zm_ch_unique_kills_fr_1",
+          "contract_zm_revives_camo_1",
+          "contract_zm_wave_location_1",
+          "contract_zm_ch_beheadings_1",
+          "contract_zm_jolts_1",
+          "contract_zm_wave_location_3"
+        ],
+        [
+          "contract_zm_wave_time_trial_1",
+          "contract_zm_kills_freefire_1",
+          "contract_zm_shellshock_1",
+          "contract_zm_ch_kills_1",
+          "contract_zm_acquire_jack",
+          "contract_zm_wave_location_4",
+          "contract_zm_boss_perfect_1",
+          "contract_zm_jolts_2",
+          "contract_zm_weap_upgrade_1"
+        ],
+        [
+          "contract_zm_treasure_1",
+          "contract_zm_kills_freefire_1",
+          "contract_zm_ch_kills_1",
+          "contract_zm_ch_kills_3",
+          "contract_zm_shellshock_1",
+          "contract_zm_wave_location_2",
+          "contract_zm_ch_objective_1",
+          "contract_zm_ch_wave_grosten_1",
           "contract_zm_ch_kills_2"
         ]
       ]
