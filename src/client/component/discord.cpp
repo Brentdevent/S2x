@@ -117,13 +117,39 @@ namespace discord
 				std::chrono::system_clock::now().time_since_epoch()).count());
 		}
 
+		enum class presence_visibility
+		{
+			none,
+			minimal,
+			full,
+		};
+
+		presence_visibility get_presence_visibility()
+		{
+			if (game::environment::is_singleplayer())
+			{
+				return presence_visibility::full;
+			}
+
+			// MP's native builder (1E12F0) gates RPC on 5665 and activity details on 1940.
+			const auto* enabled = game::Dvar_FindMalleableVar("5665");
+			const auto profile = profile_presence(0);
+			if (!enabled || !enabled->current.enabled || !profile)
+			{
+				return presence_visibility::none;
+			}
+
+			const auto* details = game::Dvar_FindMalleableVar("1940");
+			return profile == 1 && details && details->current.enabled
+				? presence_visibility::full : presence_visibility::minimal;
+		}
+
 		bool can_invite(party::session::connect_info& info, std::string& endpoint)
 		{
 			const auto* post_secret = game::Dvar_FindMalleableVar("744");
 
 			if (stopping || !initialized || !join_enabled->current.enabled
-				|| !post_secret || !post_secret->current.enabled || profile_presence(0) != 1
-				|| !profile_allows_join())
+				|| !post_secret || !post_secret->current.enabled || !profile_allows_join())
 			{
 				return false;
 			}
@@ -151,13 +177,24 @@ namespace discord
 			party::session::connect_info info{};
 			std::string endpoint;
 
-			return can_invite(info, endpoint) && info.session.session_id == advertised_session
+			return get_presence_visibility() == presence_visibility::full
+				&& can_invite(info, endpoint) && info.session.session_id == advertised_session
 				&& endpoint == advertised_endpoint && host_invite_token() == advertised_token;
 		}
 
-		discord_presence adapt_presence(const discord_presence& source)
+		discord_presence adapt_presence(const discord_presence& source, const presence_visibility visibility)
 		{
 			auto value = source;
+			// The refresh can see a cached full activity after privacy settings change.
+			if (visibility != presence_visibility::full)
+			{
+				value = {};
+				value.instance = 1;
+				if (visibility == presence_visibility::minimal)
+				{
+					value.large_image = "s2_dil_app_logo";
+				}
+			}
 
 			// Preserve native artwork, with a round S2x badge. The generic logo
 			// already carries our branding, so it does not need a second badge.
@@ -187,7 +224,7 @@ namespace discord
 
 			party::session::connect_info info{};
 			std::string endpoint;
-			const auto joinable = can_invite(info, endpoint);
+			const auto joinable = visibility == presence_visibility::full && can_invite(info, endpoint);
 			const auto session = joinable ? info.session.session_id : std::string{};
 			const auto token = joinable ? host_invite_token() : 0;
 
@@ -225,6 +262,23 @@ namespace discord
 			return value;
 		}
 
+		int publish_presence(const discord_presence& source, const bool force)
+		{
+			const auto visibility = get_presence_visibility();
+			auto value = adapt_presence(source, visibility);
+			auto signature = join_secret + "|" + std::to_string(value.party_size)
+				+ "|" + std::to_string(value.party_max) + "|" + std::to_string(static_cast<int>(visibility));
+			if (!force && signature == last_signature)
+			{
+				return 0;
+			}
+
+			// Native UpdatePresence reads the borrowed strings during serialization (MP 19ABD0 / SP 3A3E0).
+			const auto result = presence_hook.invoke<int>(&value);
+			last_signature = std::move(signature);
+			return result;
+		}
+
 		int presence_stub(const discord_presence* source)
 		{
 			if (!initialized || !source)
@@ -232,11 +286,7 @@ namespace discord
 				return 0;
 			}
 
-			const auto value = adapt_presence(*source);
-
-			// Native UpdatePresence serializes synchronously before waking its IO
-			// thread (MP 19ABD0 / SP 3A3E0); these borrowed pointers do not escape.
-			return presence_hook.invoke<int>(&value);
+			return publish_presence(*source, true);
 		}
 
 		void accept_invite(const char* secret)
@@ -420,15 +470,7 @@ namespace discord
 				return;
 			}
 
-			const auto value = adapt_presence(*native_presence.get());
-			const auto signature = join_secret + "|" + std::to_string(value.party_size)
-				+ "|" + std::to_string(value.party_max);
-
-			if (signature != last_signature)
-			{
-				presence_hook.invoke<int>(&value);
-				last_signature = signature;
-			}
+			publish_presence(*native_presence.get(), false);
 		}
 	}
 
