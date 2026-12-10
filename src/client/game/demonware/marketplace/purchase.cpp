@@ -309,6 +309,7 @@ namespace demonware::marketplace_purchase
 						return false;
 					}
 
+					const auto buying_moonraven = achievement_kind::moonraven(contract->achievement.name, contract->achievement.kind);
 					std::uint32_t active{};
 					for (const auto& achievement : achievements["achievements"].GetArray())
 					{
@@ -330,6 +331,11 @@ namespace demonware::marketplace_purchase
 
 						const std::string_view status = achievement["status"].GetString();
 						const auto moonraven = achievement_kind::moonraven(achievement["name"].GetString(), contract->achievement.kind);
+						if (moonraven != buying_moonraven)
+						{
+							continue;
+						}
+
 						const auto expiration = achievement.HasMember("expirationTimestamp") && achievement["expirationTimestamp"].IsUint64()
 							? achievement["expirationTimestamp"].GetUint64()
 							: (moonraven && achievement.HasMember("activationTimestamp") && achievement["activationTimestamp"].IsUint64()
