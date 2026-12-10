@@ -477,13 +477,9 @@ namespace demonware::marketplace_catalog
 			}
 		}
 
-		// Local offline prices: no SKU for these captured products exists in our
-		// retail captures. Use the observed Zombies contract range (200-325 AC):
-		// opening all doors is the lower tier; reaching wave 20 in 30 minutes is
-		// the upper tier. MP kill contracts use the captured 65-kill TDM price
-		// (100 AC). IDs/tokens come from captured products and the native
-		// periodic challenge table. Keep additions separate from captured bytes;
-		// a recovered SKU for the product takes precedence over this policy.
+		// Captured products without a type-100 SKU. Use the recorded daily weapon
+		// price, or the S2x price for a comparable ordinary contract. The captured
+		// SKU always takes precedence. See achievement_rotations.md.
 		struct local_contract { std::uint32_t product, token, challenge, price; };
 		static constexpr local_contract local_contracts[] = {
 			{1073742138, 83886241, 1109, 200},
@@ -495,6 +491,61 @@ namespace demonware::marketplace_catalog
 			{1073742133, 83886236, 769, 200},
 			{1073742134, 83886237, 770, 200},
 			{1073742135, 83886238, 771, 200},
+			{1073742008, 83886195, 573, 4000}, // contract_ch_sten
+			{1073742009, 83886196, 574, 4000}, // contract_ch_gewehr
+			{1073742010, 83886197, 575, 4000}, // contract_ch_gpmg
+			{1073742012, 83886199, 577, 3000}, // contract_ch_trenchknife
+			{1073742013, 83886200, 578, 4500}, // contract_ch_volk
+			{1073742014, 83886201, 579, 4500}, // contract_ch_orso
+			{1073742016, 83886203, 581, 3000}, // contract_ch_enfield
+			{1073742017, 83886204, 582, 3000}, // contract_ch_revolver
+			{1073742027, 83886205, 608, 100}, // contract_55_kills_kc_dlc2
+			{1073742028, 83886206, 609, 100}, // contract_60_kills_war_dlc2
+			{1073742029, 83886207, 610, 100}, // contract_30_kills_pistols_dlc2
+			{1073742030, 83886208, 611, 100}, // contract_90_kills_dlc2
+			{1073742031, 83886209, 612, 100}, // contract_60_kills_dom_dlc2
+			{1073742033, 83886211, 614, 5000}, // contract_ch_baseballbat
+			{1073742034, 83886212, 615, 5000}, // contract_ch_type5
+			{1073742035, 83886213, 616, 5000}, // contract_ch_sterling
+			{1073742036, 83886214, 617, 5000}, // contract_ch_arisaka
+			{1073742037, 83886215, 618, 5000}, // contract_ch_burstrifle
+			{1073742038, 83886216, 619, 5000}, // contract_ch_autom2
+			{1073742056, 83886221, 627, 100}, // contract_ch_dom_caps
+			{1073742106, 83886228, 746, 3000}, // contract_ch_claymore
+			{1073742107, 83886229, 747, 5000}, // contract_ch_lever_action
+			{1073742108, 83886230, 748, 3000}, // contract_ch_fire_axe
+			{1073742109, 83886231, 749, 5000}, // contract_ch_m1919
+			{1073742110, 83886232, 750, 5000}, // contract_ch_nambu
+			{1073742111, 83886233, 751, 5000}, // contract_ch_blunderbuss
+			{1073742112, 83886234, 752, 5000}, // contract_ch_ptrs
+			{1073742166, 83886244, 800, 100}, // contract_ch_collect_tags
+			{1073742167, 83886245, 801, 100}, // contract_ch_cav_caps
+			{1073742168, 83886246, 802, 100}, // contract_ch_kills_on_hp
+			{1073742204, 83886247, 847, 5000}, // contract_ch_avs
+			{1073742205, 83886248, 848, 5000}, // contract_ch_zk
+			{1073742206, 83886249, 849, 5000}, // contract_ch_delisle
+			{1073742207, 83886250, 850, 5000}, // contract_ch_ribeyrolls
+			{1073742208, 83886251, 851, 5000}, // contract_ch_3line
+			{1073742209, 83886252, 852, 5000}, // contract_ch_automaton
+			{1073742231, 83886254, 879, 5000}, // contract_ch_vmg
+			{1073742232, 83886255, 880, 5000}, // contract_ch_tokyo
+			{1073742238, 83886256, 935, 5000}, // contract_ch_crossbow
+			{1073742239, 83886257, 936, 5000}, // contract_ch_emp
+			{1073742240, 83886258, 937, 5000}, // contract_ch_charlton
+			{1073742241, 83886259, 938, 5000}, // contract_ch_sdk
+			{1073742242, 83886260, 939, 3000}, // contract_ch_sledge
+			{1073742270, 83886262, 3045, 5000}, // contract_ch_kg
+			{1073742271, 83886263, 3046, 5000}, // contract_ch_gdb
+			{1073742272, 83886264, 3047, 5000}, // contract_ch_wimmer
+			{1073742273, 83886265, 3048, 5000}, // contract_ch_lad
+			{1073742274, 83886266, 3049, 5000}, // contract_ch_chatellerault
+			{1073742275, 83886267, 3050, 5000}, // contract_ch_austen
+			{1073742276, 83886268, 3051, 5000}, // contract_ch_bechowiec
+			{1073742277, 83886269, 3052, 5000}, // contract_ch_blyskawica
+			{1073742278, 83886270, 3053, 5000}, // contract_ch_m2
+			{1073742279, 83886271, 3054, 5000}, // contract_ch_erma
+			{1073742280, 83886272, 3055, 5000}, // contract_ch_m36
+			{1073742281, 83886273, 3056, 5000}, // contract_ch_wz
 		};
 		for (const auto& entry : local_contracts)
 		{

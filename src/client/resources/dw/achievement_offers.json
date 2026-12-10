@@ -4941,6 +4941,1076 @@
       "successRewards": [
         {"type": "grant_product", "product": {"id": 83, "items": [{"id": 83, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
       ]
+    },
+    "contract_mp_1": {
+      "kind": 4,
+      "progressTarget": 3,
+      "costItemID": 83886081,
+      "usageTimeTarget": 1350,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_mp_2": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886082,
+      "usageTimeTarget": 300,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_20_kills_tdm": {
+      "kind": 4,
+      "progressTarget": 20,
+      "costItemID": 83886084,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_35_division_skill_airborne": {
+      "kind": 4,
+      "progressTarget": 35,
+      "costItemID": 83886086,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_15_kills_tdm": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886087,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_25_kills_tdm": {
+      "kind": 4,
+      "progressTarget": 25,
+      "costItemID": 83886088,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_15_kills_dom": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886095,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_25_kills_dom": {
+      "kind": 4,
+      "progressTarget": 25,
+      "costItemID": 83886096,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_20_kills_hp": {
+      "kind": 4,
+      "progressTarget": 20,
+      "costItemID": 83886099,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_35_kills_hp": {
+      "kind": 4,
+      "progressTarget": 35,
+      "costItemID": 83886100,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_50_kills_hp": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886101,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_95_kills_hp": {
+      "kind": 4,
+      "progressTarget": 85,
+      "costItemID": 83886102,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_tdm": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886103,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_2_headshots_tdm": {
+      "kind": 4,
+      "progressTarget": 2,
+      "costItemID": 83886104,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_4_headshots_tdm": {
+      "kind": 4,
+      "progressTarget": 4,
+      "costItemID": 83886105,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_9_headshots": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886107,
+      "usageTimeTarget": 2400,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_3_headshots": {
+      "kind": 4,
+      "progressTarget": 3,
+      "costItemID": 83886108,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_dom": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886111,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_2_headshots_dom": {
+      "kind": 4,
+      "progressTarget": 2,
+      "costItemID": 83886112,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_4_headshots_dom": {
+      "kind": 4,
+      "progressTarget": 4,
+      "costItemID": 83886113,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_6_headshots_dom": {
+      "kind": 4,
+      "progressTarget": 6,
+      "costItemID": 83886114,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_hp": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886115,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_3_headshots_hp": {
+      "kind": 4,
+      "progressTarget": 3,
+      "costItemID": 83886116,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_4_headshots_hp": {
+      "kind": 4,
+      "progressTarget": 4,
+      "costItemID": 83886117,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_7_headshots_hp": {
+      "kind": 4,
+      "progressTarget": 7,
+      "costItemID": 83886118,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_10_kills_tdm": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886119,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_10_kills_dom": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886121,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_10_kills_hp": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886122,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_35_kills_war": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886123,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_35_kills_tdm": {
+      "kind": 4,
+      "progressTarget": 35,
+      "costItemID": 83886124,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_40_kills_hp": {
+      "kind": 4,
+      "progressTarget": 40,
+      "costItemID": 83886126,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_55_kills_war": {
+      "kind": 4,
+      "progressTarget": 55,
+      "costItemID": 83886127,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_20_kills_tdm_long": {
+      "kind": 4,
+      "progressTarget": 20,
+      "costItemID": 83886128,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_25_kills_dom_long": {
+      "kind": 4,
+      "progressTarget": 25,
+      "costItemID": 83886129,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_30_kills_hp": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886130,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_tdm_short": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886132,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_short": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886133,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_dom_short": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886134,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_hp_short": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886135,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_war": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886136,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_3_headshots_tdm_short": {
+      "kind": 4,
+      "progressTarget": 3,
+      "costItemID": 83886137,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_3_headshots_hp_short": {
+      "kind": 4,
+      "progressTarget": 3,
+      "costItemID": 83886139,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_4_headshots_war": {
+      "kind": 4,
+      "progressTarget": 4,
+      "costItemID": 83886140,
+      "usageTimeTarget": 600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_1_headshots_tdm_long": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886141,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_2_headshots_dom_long": {
+      "kind": 4,
+      "progressTarget": 2,
+      "costItemID": 83886142,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_2_headshots_hp": {
+      "kind": 4,
+      "progressTarget": 2,
+      "costItemID": 83886143,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_2_headshots_war": {
+      "kind": 4,
+      "progressTarget": 2,
+      "costItemID": 83886144,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_25_kills_smg": {
+      "kind": 4,
+      "progressTarget": 25,
+      "costItemID": 83886146,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_25_kills_lmg": {
+      "kind": 4,
+      "progressTarget": 25,
+      "costItemID": 83886147,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_25_kills_shotgun": {
+      "kind": 4,
+      "progressTarget": 25,
+      "costItemID": 83886148,
+      "usageTimeTarget": 1200,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_20_multikills": {
+      "kind": 4,
+      "progressTarget": 20,
+      "costItemID": 83886186,
+      "usageTimeTarget": 3600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_50_kills_lmg": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886189,
+      "usageTimeTarget": 2400,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_55_kills_hc": {
+      "kind": 4,
+      "progressTarget": 55,
+      "costItemID": 83886190,
+      "usageTimeTarget": 3600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_25_kills_melee": {
+      "kind": 4,
+      "progressTarget": 25,
+      "costItemID": 83886191,
+      "usageTimeTarget": 2400,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_30_kills_skills": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886192,
+      "usageTimeTarget": 3000,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_mas38": {
+      "kind": 4,
+      "progressTarget": 225,
+      "costItemID": 83886193,
+      "usageTimeTarget": 9000,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17256704, "items": [{"id": 17256704, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_mg81": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886194,
+      "usageTimeTarget": 4800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17039616, "items": [{"id": 17039616, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_sten": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886195,
+      "usageTimeTarget": 5100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16883968, "items": [{"id": 16883968, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_gewehr": {
+      "kind": 4,
+      "progressTarget": 150,
+      "costItemID": 83886196,
+      "usageTimeTarget": 7200,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16908544, "items": [{"id": 16908544, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_gpmg": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886197,
+      "usageTimeTarget": 6000,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17129728, "items": [{"id": 17129728, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_trenchknife": {
+      "kind": 4,
+      "progressTarget": 1,
+      "costItemID": 83886199,
+      "usageTimeTarget": 1800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17232128, "items": [{"id": 17232128, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_volk": {
+      "kind": 4,
+      "progressTarget": 130,
+      "costItemID": 83886200,
+      "usageTimeTarget": 7200,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16900352, "items": [{"id": 16900352, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_orso": {
+      "kind": 4,
+      "progressTarget": 75,
+      "costItemID": 83886201,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16896256, "items": [{"id": 16896256, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_enfield": {
+      "kind": 4,
+      "progressTarget": 75,
+      "costItemID": 83886203,
+      "usageTimeTarget": 5400,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16965888, "items": [{"id": 16965888, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_revolver": {
+      "kind": 4,
+      "progressTarget": 20,
+      "costItemID": 83886204,
+      "usageTimeTarget": 5400,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16969984, "items": [{"id": 16969984, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_55_kills_kc_dlc2": {
+      "kind": 4,
+      "progressTarget": 55,
+      "costItemID": 83886205,
+      "usageTimeTarget": 3600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_60_kills_war_dlc2": {
+      "kind": 4,
+      "progressTarget": 60,
+      "costItemID": 83886206,
+      "usageTimeTarget": 3600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_30_kills_pistols_dlc2": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886207,
+      "usageTimeTarget": 3600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_90_kills_dlc2": {
+      "kind": 4,
+      "progressTarget": 90,
+      "costItemID": 83886208,
+      "usageTimeTarget": 3600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_60_kills_dom_dlc2": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886209,
+      "usageTimeTarget": 3600,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_baseballbat": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886211,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17236224, "items": [{"id": 17236224, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_type5": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886212,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16974080, "items": [{"id": 16974080, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_sterling": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886213,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17252608, "items": [{"id": 17252608, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_arisaka": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886214,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16924928, "items": [{"id": 16924928, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_burstrifle": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886215,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17240320, "items": [{"id": 17240320, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_autom2": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886216,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17355008, "items": [{"id": 17355008, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_dom_caps": {
+      "kind": 4,
+      "progressTarget": 8,
+      "costItemID": 83886221,
+      "usageTimeTarget": 1800,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 2, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 2}, "type": "grant_product"}
+      ]
+    },
+    "contract_ch_claymore": {
+      "kind": 4,
+      "progressTarget": 25,
+      "costItemID": 83886228,
+      "usageTimeTarget": 2700,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17350912, "items": [{"id": 17350912, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_lever_action": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886229,
+      "usageTimeTarget": 4800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17289472, "items": [{"id": 17289472, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_fire_axe": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886230,
+      "usageTimeTarget": 1800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17273088, "items": [{"id": 17273088, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_m1919": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886231,
+      "usageTimeTarget": 4800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16937216, "items": [{"id": 16937216, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_nambu": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886232,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17248512, "items": [{"id": 17248512, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_blunderbuss": {
+      "kind": 4,
+      "progressTarget": 20,
+      "costItemID": 83886233,
+      "usageTimeTarget": 2100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17088768, "items": [{"id": 17088768, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_ptrs": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886234,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17338624, "items": [{"id": 17338624, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_collect_tags": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886244,
+      "usageTimeTarget": 1800,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_cav_caps": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886245,
+      "usageTimeTarget": 2400,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 1}, "type": "grant_product"}
+      ]
+    },
+    "contract_ch_kills_on_hp": {
+      "kind": 4,
+      "progressTarget": 20,
+      "costItemID": 83886246,
+      "usageTimeTarget": 2700,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_avs": {
+      "kind": 4,
+      "progressTarget": 75,
+      "costItemID": 83886247,
+      "usageTimeTarget": 4500,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17383680, "items": [{"id": 17383680, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_zk": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886248,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17309952, "items": [{"id": 17309952, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_delisle": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886249,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17342720, "items": [{"id": 17342720, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_ribeyrolls": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886250,
+      "usageTimeTarget": 5100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17400064, "items": [{"id": 17400064, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_3line": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886251,
+      "usageTimeTarget": 4800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17334528, "items": [{"id": 17334528, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_automaton": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886252,
+      "usageTimeTarget": 6000,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17387776, "items": [{"id": 17387776, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_vmg": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886254,
+      "usageTimeTarget": 4800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17244416, "items": [{"id": 17244416, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_tokyo": {
+      "kind": 4,
+      "progressTarget": 200,
+      "costItemID": 83886255,
+      "usageTimeTarget": 10800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17432832, "items": [{"id": 17432832, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_crossbow": {
+      "kind": 4,
+      "progressTarget": 5,
+      "costItemID": 83886256,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17449216, "items": [{"id": 17449216, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_emp": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886257,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17326336, "items": [{"id": 17326336, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_charlton": {
+      "kind": 4,
+      "progressTarget": 45,
+      "costItemID": 83886258,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17395968, "items": [{"id": 17395968, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_sdk": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886259,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17408256, "items": [{"id": 17408256, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_sledge": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886260,
+      "usageTimeTarget": 1800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17285376, "items": [{"id": 17285376, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_kg": {
+      "kind": 4,
+      "progressTarget": 75,
+      "costItemID": 83886262,
+      "usageTimeTarget": 4800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17305856, "items": [{"id": 17305856, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_gdb": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886263,
+      "usageTimeTarget": 5100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17416448, "items": [{"id": 17416448, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_wimmer": {
+      "kind": 4,
+      "progressTarget": 150,
+      "costItemID": 83886264,
+      "usageTimeTarget": 7200,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17457408, "items": [{"id": 17457408, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_lad": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886265,
+      "usageTimeTarget": 4800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17420544, "items": [{"id": 17420544, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_chatellerault": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886266,
+      "usageTimeTarget": 6000,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17453312, "items": [{"id": 17453312, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_austen": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886267,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17314048, "items": [{"id": 17314048, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_bechowiec": {
+      "kind": 4,
+      "progressTarget": 200,
+      "costItemID": 83886268,
+      "usageTimeTarget": 10800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17318144, "items": [{"id": 17318144, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_blyskawica": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886269,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17322240, "items": [{"id": 17322240, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_m2": {
+      "kind": 4,
+      "progressTarget": 30,
+      "costItemID": 83886270,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17404160, "items": [{"id": 17404160, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_erma": {
+      "kind": 4,
+      "progressTarget": 15,
+      "costItemID": 83886271,
+      "usageTimeTarget": 5100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17436928, "items": [{"id": 17436928, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_m36": {
+      "kind": 4,
+      "progressTarget": 10,
+      "costItemID": 83886272,
+      "usageTimeTarget": 4800,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17330432, "items": [{"id": 17330432, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "contract_ch_wz": {
+      "kind": 4,
+      "progressTarget": 50,
+      "costItemID": 83886273,
+      "usageTimeTarget": 3600,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17441024, "items": [{"id": 17441024, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
     }
   },
   "rotations": [
@@ -5969,37 +7039,532 @@
       "activationLimit": 3,
       "sets": [
         [
-          "contract_100_kills",
-          "contract_10_kills_dive",
-          "contract_10_kills_shovel",
+          "contract_ch_tokyo",
+          "contract_15_headshots",
           "contract_3_multikills",
-          "contract_5_headshots",
+          "contract_10_kills_dive",
           "contract_65_kills_tdm",
-          "contract_6_headshots_tdm",
-          "contract_35_kills_dom",
-          "contract_15_headshots"
+          "contract_ch_cav_caps",
+          "contract_mp_1",
+          "contract_35_division_skill_airborne",
+          "contract_10_kills_shovel"
         ],
         [
+          "contract_ch_mg81",
+          "contract_50_kills_rifle",
           "contract_100_kills",
-          "contract_10_kills_dive",
-          "contract_3_multikills",
-          "contract_5_headshots",
-          "contract_65_kills_tdm",
           "contract_35_kills_dom",
-          "contract_25_kills_rifle",
-          "contract_65_kills_hc",
-          "contract_50_kills_rifle"
-        ],
-        [
-          "contract_100_kills",
-          "contract_10_kills_shovel",
-          "contract_3_multikills",
-          "contract_5_headshots",
-          "contract_65_kills_tdm",
+          "contract_ch_dom_caps",
+          "contract_20_multikills",
           "contract_6_headshots_tdm",
-          "contract_50_kills_smg",
           "contract_65_kills_hc",
           "contract_55_kills_tdm_dlc2"
+        ],
+        [
+          "contract_ch_mas38",
+          "contract_50_kills_smg",
+          "contract_5_headshots",
+          "contract_20_kills_tdm",
+          "contract_55_kills_hc",
+          "contract_ch_collect_tags",
+          "contract_15_kills_dom",
+          "contract_1_headshots_tdm",
+          "contract_25_kills_melee"
+        ],
+        [
+          "contract_ch_gpmg",
+          "contract_65_kills_hc",
+          "contract_ch_cav_caps",
+          "contract_55_kills_tdm_dlc2",
+          "contract_35_kills_dom",
+          "contract_25_kills_rifle",
+          "contract_65_kills_tdm",
+          "contract_5_headshots",
+          "contract_100_kills"
+        ],
+        [
+          "contract_ch_gewehr",
+          "contract_50_kills_rifle",
+          "contract_mp_2",
+          "contract_15_kills_tdm",
+          "contract_30_kills_skills",
+          "contract_25_kills_dom",
+          "contract_1_headshots_dom",
+          "contract_90_kills_dlc2",
+          "contract_20_kills_hp"
+        ],
+        [
+          "contract_ch_sterling",
+          "contract_50_kills_smg",
+          "contract_25_kills_tdm",
+          "contract_9_headshots",
+          "contract_25_kills_rifle",
+          "contract_35_kills_hp",
+          "contract_2_headshots_dom",
+          "contract_ch_kills_on_hp",
+          "contract_1_headshots_hp"
+        ],
+        [
+          "contract_ch_arisaka",
+          "contract_15_headshots",
+          "contract_50_kills_hp",
+          "contract_25_kills_smg",
+          "contract_10_kills_tdm",
+          "contract_25_kills_lmg",
+          "contract_4_headshots_dom",
+          "contract_10_kills_dom",
+          "contract_25_kills_shotgun"
+        ],
+        [
+          "contract_ch_autom2",
+          "contract_50_kills_rifle",
+          "contract_95_kills_hp",
+          "contract_3_headshots",
+          "contract_6_headshots_dom",
+          "contract_35_kills_war",
+          "contract_50_kills_lmg",
+          "contract_3_headshots_hp",
+          "contract_35_kills_tdm"
+        ],
+        [
+          "contract_ch_type5",
+          "contract_50_kills_smg",
+          "contract_4_headshots_hp",
+          "contract_10_kills_hp",
+          "contract_55_kills_war",
+          "contract_1_headshots_tdm_short",
+          "contract_30_kills_pistols_dlc2",
+          "contract_20_kills_tdm_long",
+          "contract_1_headshots_short"
+        ],
+        [
+          "contract_ch_sledge",
+          "contract_15_headshots",
+          "contract_40_kills_hp",
+          "contract_7_headshots_hp",
+          "contract_25_kills_dom_long",
+          "contract_1_headshots_dom_short",
+          "contract_55_kills_kc_dlc2",
+          "contract_1_headshots_war",
+          "contract_60_kills_war_dlc2"
+        ],
+        [
+          "contract_ch_emp",
+          "contract_50_kills_rifle",
+          "contract_30_kills_hp",
+          "contract_1_headshots_hp_short",
+          "contract_3_headshots_tdm_short",
+          "contract_60_kills_dom_dlc2",
+          "contract_4_headshots_war",
+          "contract_2_headshots_dom_long",
+          "contract_3_multikills"
+        ],
+        [
+          "contract_ch_crossbow",
+          "contract_50_kills_smg",
+          "contract_3_headshots_hp_short",
+          "contract_1_headshots_tdm_long",
+          "contract_2_headshots_war",
+          "contract_65_kills_tdm",
+          "contract_ch_cav_caps",
+          "contract_mp_1",
+          "contract_35_division_skill_airborne"
+        ],
+        [
+          "contract_ch_charlton",
+          "contract_15_headshots",
+          "contract_2_headshots_hp",
+          "contract_2_headshots_tdm",
+          "contract_10_kills_shovel",
+          "contract_35_kills_dom",
+          "contract_ch_dom_caps",
+          "contract_20_multikills",
+          "contract_10_kills_dive"
+        ],
+        [
+          "contract_ch_sdk",
+          "contract_50_kills_rifle",
+          "contract_4_headshots_tdm",
+          "contract_100_kills",
+          "contract_55_kills_tdm_dlc2",
+          "contract_ch_collect_tags",
+          "contract_5_headshots",
+          "contract_65_kills_hc",
+          "contract_15_kills_dom"
+        ],
+        [
+          "contract_ch_claymore",
+          "contract_50_kills_smg",
+          "contract_6_headshots_tdm",
+          "contract_20_kills_tdm",
+          "contract_25_kills_rifle",
+          "contract_mp_2",
+          "contract_25_kills_dom",
+          "contract_55_kills_hc",
+          "contract_20_kills_hp"
+        ],
+        [
+          "contract_ch_fire_axe",
+          "contract_15_headshots",
+          "contract_15_kills_tdm",
+          "contract_25_kills_smg",
+          "contract_35_kills_hp",
+          "contract_1_headshots_tdm",
+          "contract_25_kills_lmg",
+          "contract_30_kills_skills",
+          "contract_1_headshots_dom"
+        ],
+        [
+          "contract_ch_baseballbat",
+          "contract_50_kills_rifle",
+          "contract_25_kills_tdm",
+          "contract_9_headshots",
+          "contract_50_kills_hp",
+          "contract_2_headshots_dom",
+          "contract_25_kills_shotgun",
+          "contract_90_kills_dlc2",
+          "contract_1_headshots_hp"
+        ],
+        [
+          "contract_ch_trenchknife",
+          "contract_50_kills_smg",
+          "contract_95_kills_hp",
+          "contract_3_headshots",
+          "contract_4_headshots_dom",
+          "contract_10_kills_tdm",
+          "contract_50_kills_lmg",
+          "contract_25_kills_melee",
+          "contract_3_headshots_hp"
+        ],
+        [
+          "contract_ch_revolver",
+          "contract_15_headshots",
+          "contract_10_kills_dom",
+          "contract_30_kills_pistols_dlc2",
+          "contract_6_headshots_dom",
+          "contract_10_kills_hp",
+          "contract_ch_kills_on_hp",
+          "contract_4_headshots_hp",
+          "contract_35_kills_war"
+        ],
+        [
+          "contract_ch_enfield",
+          "contract_50_kills_rifle",
+          "contract_7_headshots_hp",
+          "contract_35_kills_tdm",
+          "contract_40_kills_hp",
+          "contract_1_headshots_tdm_short",
+          "contract_55_kills_war",
+          "contract_1_headshots_short",
+          "contract_25_kills_dom_long"
+        ],
+        [
+          "contract_ch_kg",
+          "contract_50_kills_smg",
+          "contract_20_kills_tdm_long",
+          "contract_1_headshots_dom_short",
+          "contract_30_kills_hp",
+          "contract_1_headshots_hp_short",
+          "contract_1_headshots_war",
+          "contract_55_kills_kc_dlc2",
+          "contract_3_headshots_tdm_short"
+        ],
+        [
+          "contract_ch_lad",
+          "contract_15_headshots",
+          "contract_60_kills_war_dlc2",
+          "contract_60_kills_dom_dlc2",
+          "contract_3_headshots_hp_short",
+          "contract_4_headshots_war",
+          "contract_1_headshots_tdm_long",
+          "contract_2_headshots_dom_long",
+          "contract_3_multikills"
+        ],
+        [
+          "contract_ch_wz",
+          "contract_50_kills_rifle",
+          "contract_2_headshots_hp",
+          "contract_2_headshots_war",
+          "contract_2_headshots_tdm",
+          "contract_10_kills_dive",
+          "contract_65_kills_tdm",
+          "contract_ch_cav_caps",
+          "contract_mp_1"
+        ],
+        [
+          "contract_ch_erma",
+          "contract_50_kills_smg",
+          "contract_4_headshots_tdm",
+          "contract_100_kills",
+          "contract_35_kills_dom",
+          "contract_ch_dom_caps",
+          "contract_35_division_skill_airborne",
+          "contract_20_multikills",
+          "contract_10_kills_shovel"
+        ],
+        [
+          "contract_ch_blyskawica",
+          "contract_15_headshots",
+          "contract_25_kills_rifle",
+          "contract_65_kills_hc",
+          "contract_55_kills_tdm_dlc2",
+          "contract_ch_collect_tags",
+          "contract_6_headshots_tdm",
+          "contract_15_kills_dom",
+          "contract_25_kills_smg"
+        ],
+        [
+          "contract_ch_sten",
+          "contract_50_kills_rifle",
+          "contract_20_kills_tdm",
+          "contract_55_kills_hc",
+          "contract_5_headshots",
+          "contract_25_kills_dom",
+          "contract_25_kills_lmg",
+          "contract_25_kills_melee",
+          "contract_20_kills_hp"
+        ],
+        [
+          "contract_ch_ptrs",
+          "contract_50_kills_smg",
+          "contract_mp_2",
+          "contract_15_kills_tdm",
+          "contract_30_kills_skills",
+          "contract_35_kills_hp",
+          "contract_1_headshots_tdm",
+          "contract_90_kills_dlc2",
+          "contract_1_headshots_dom"
+        ],
+        [
+          "contract_ch_m36",
+          "contract_15_headshots",
+          "contract_25_kills_tdm",
+          "contract_25_kills_shotgun",
+          "contract_ch_kills_on_hp",
+          "contract_50_kills_hp",
+          "contract_50_kills_lmg",
+          "contract_2_headshots_dom",
+          "contract_10_kills_dom"
+        ],
+        [
+          "contract_ch_austen",
+          "contract_50_kills_rifle",
+          "contract_95_kills_hp",
+          "contract_9_headshots",
+          "contract_4_headshots_dom",
+          "contract_10_kills_tdm",
+          "contract_30_kills_pistols_dlc2",
+          "contract_1_headshots_hp",
+          "contract_35_kills_war"
+        ],
+        [
+          "contract_ch_wimmer",
+          "contract_50_kills_smg",
+          "contract_3_headshots",
+          "contract_10_kills_hp",
+          "contract_6_headshots_dom",
+          "contract_35_kills_tdm",
+          "contract_3_headshots_hp",
+          "contract_55_kills_war",
+          "contract_25_kills_dom_long"
+        ],
+        [
+          "contract_ch_bechowiec",
+          "contract_15_headshots",
+          "contract_40_kills_hp",
+          "contract_4_headshots_hp",
+          "contract_20_kills_tdm_long",
+          "contract_1_headshots_tdm_short",
+          "contract_55_kills_kc_dlc2",
+          "contract_1_headshots_dom_short",
+          "contract_60_kills_war_dlc2"
+        ],
+        [
+          "contract_ch_gdb",
+          "contract_50_kills_rifle",
+          "contract_30_kills_hp",
+          "contract_7_headshots_hp",
+          "contract_60_kills_dom_dlc2",
+          "contract_1_headshots_short",
+          "contract_1_headshots_war",
+          "contract_3_headshots_tdm_short",
+          "contract_2_headshots_dom_long"
+        ],
+        [
+          "contract_ch_chatellerault",
+          "contract_50_kills_smg",
+          "contract_1_headshots_hp_short",
+          "contract_4_headshots_war",
+          "contract_1_headshots_tdm_long",
+          "contract_3_multikills",
+          "contract_65_kills_tdm",
+          "contract_ch_cav_caps",
+          "contract_mp_1"
+        ],
+        [
+          "contract_ch_m2",
+          "contract_15_headshots",
+          "contract_3_headshots_hp_short",
+          "contract_2_headshots_war",
+          "contract_2_headshots_tdm",
+          "contract_10_kills_shovel",
+          "contract_35_kills_dom",
+          "contract_ch_dom_caps",
+          "contract_35_division_skill_airborne"
+        ],
+        [
+          "contract_ch_blunderbuss",
+          "contract_50_kills_rifle",
+          "contract_2_headshots_hp",
+          "contract_4_headshots_tdm",
+          "contract_10_kills_dive",
+          "contract_55_kills_tdm_dlc2",
+          "contract_20_multikills",
+          "contract_ch_collect_tags",
+          "contract_100_kills"
+        ],
+        [
+          "contract_ch_m1919",
+          "contract_3_multikills",
+          "contract_10_kills_shovel",
+          "contract_10_kills_dive",
+          "contract_6_headshots_tdm",
+          "contract_ch_dom_caps",
+          "contract_65_kills_tdm",
+          "contract_5_headshots",
+          "contract_100_kills"
+        ],
+        [
+          "contract_ch_nambu",
+          "contract_15_headshots",
+          "contract_25_kills_rifle",
+          "contract_20_kills_tdm",
+          "contract_65_kills_hc",
+          "contract_15_kills_dom",
+          "contract_1_headshots_tdm",
+          "contract_25_kills_smg",
+          "contract_20_kills_hp"
+        ],
+        [
+          "contract_ch_lever_action",
+          "contract_50_kills_rifle",
+          "contract_15_kills_tdm",
+          "contract_55_kills_hc",
+          "contract_6_headshots_tdm",
+          "contract_25_kills_dom",
+          "contract_25_kills_lmg",
+          "contract_25_kills_melee",
+          "contract_5_headshots"
+        ],
+        [
+          "contract_ch_avs",
+          "contract_50_kills_smg",
+          "contract_mp_2",
+          "contract_25_kills_tdm",
+          "contract_30_kills_skills",
+          "contract_35_kills_hp",
+          "contract_1_headshots_dom",
+          "contract_90_kills_dlc2",
+          "contract_1_headshots_hp"
+        ],
+        [
+          "contract_ch_zk",
+          "contract_15_headshots",
+          "contract_50_kills_hp",
+          "contract_25_kills_shotgun",
+          "contract_2_headshots_dom",
+          "contract_10_kills_tdm",
+          "contract_50_kills_lmg",
+          "contract_ch_kills_on_hp",
+          "contract_3_headshots_hp"
+        ],
+        [
+          "contract_ch_delisle",
+          "contract_50_kills_rifle",
+          "contract_95_kills_hp",
+          "contract_9_headshots",
+          "contract_4_headshots_dom",
+          "contract_10_kills_dom",
+          "contract_4_headshots_hp",
+          "contract_35_kills_war",
+          "contract_30_kills_pistols_dlc2"
+        ],
+        [
+          "contract_ch_orso",
+          "contract_50_kills_smg",
+          "contract_3_headshots",
+          "contract_10_kills_hp",
+          "contract_6_headshots_dom",
+          "contract_35_kills_tdm",
+          "contract_7_headshots_hp",
+          "contract_55_kills_war",
+          "contract_25_kills_dom_long"
+        ],
+        [
+          "contract_ch_ribeyrolls",
+          "contract_15_headshots",
+          "contract_40_kills_hp",
+          "contract_20_kills_tdm_long",
+          "contract_1_headshots_tdm_short",
+          "contract_1_headshots_dom_short",
+          "contract_55_kills_kc_dlc2",
+          "contract_1_headshots_hp_short",
+          "contract_60_kills_war_dlc2"
+        ],
+        [
+          "contract_ch_automaton",
+          "contract_50_kills_rifle",
+          "contract_30_kills_hp",
+          "contract_1_headshots_short",
+          "contract_1_headshots_war",
+          "contract_60_kills_dom_dlc2",
+          "contract_3_headshots_tdm_short",
+          "contract_3_headshots_hp_short",
+          "contract_2_headshots_dom_long"
+        ],
+        [
+          "contract_ch_3line",
+          "contract_50_kills_smg",
+          "contract_4_headshots_war",
+          "contract_1_headshots_tdm_long",
+          "contract_2_headshots_hp",
+          "contract_3_multikills",
+          "contract_10_kills_dive",
+          "contract_65_kills_tdm",
+          "contract_ch_cav_caps"
+        ],
+        [
+          "contract_ch_volk",
+          "contract_15_headshots",
+          "contract_2_headshots_war",
+          "contract_2_headshots_tdm",
+          "contract_10_kills_shovel",
+          "contract_35_kills_dom",
+          "contract_ch_dom_caps",
+          "contract_mp_1",
+          "contract_35_division_skill_airborne"
+        ],
+        [
+          "contract_ch_burstrifle",
+          "contract_50_kills_rifle",
+          "contract_4_headshots_tdm",
+          "contract_100_kills",
+          "contract_55_kills_tdm_dlc2",
+          "contract_20_multikills",
+          "contract_ch_collect_tags",
+          "contract_5_headshots",
+          "contract_65_kills_hc"
+        ],
+        [
+          "contract_ch_vmg",
+          "contract_50_kills_smg",
+          "contract_20_kills_tdm",
+          "contract_55_kills_hc",
+          "contract_6_headshots_tdm",
+          "contract_25_kills_rifle",
+          "contract_15_kills_dom",
+          "contract_25_kills_melee",
+          "contract_mp_2"
         ]
       ],
       "alwaysAvailable": [
