@@ -32,12 +32,19 @@ namespace demonware::achievement_orders
 			std::vector<order_offer> orders{};
 		};
 
+		struct annual_week
+		{
+			std::chrono::month_day anniversary;
+			std::vector<order_offer> orders;
+		};
+
 		struct rotation_group
 		{
 			int kind{};
 			std::uint32_t limit{};
 			std::vector<std::vector<order_offer>> sets{};
 			std::vector<order_offer> always_available{};
+			std::vector<annual_week> annual_weeks{};
 		};
 
 		struct activation_request
@@ -163,6 +170,61 @@ namespace demonware::achievement_orders
 			return order;
 		}
 
+		std::optional<std::vector<order_offer>> read_set(const rapidjson::Value& set, const rapidjson::Value& offers,
+			const int kind, std::set<std::string>& used)
+		{
+			if (!set.IsArray() || set.Size() != orders_per_set(kind))
+			{
+				return std::nullopt;
+			}
+
+			std::set<std::string> names;
+			std::vector<order_offer> result;
+			const auto append = [&](const rapidjson::Value& value)
+			{
+				if (!reward_json::ascii_string(&value, 128))
+				{
+					return false;
+				}
+
+				std::string name{reward_json::view(value)};
+				if (!names.emplace(name).second)
+				{
+					return false;
+				}
+
+				auto order = read_offer(offers, name, kind);
+				if (!order)
+				{
+					return false;
+				}
+
+				used.emplace(std::move(name));
+				result.push_back(std::move(*order));
+				return true;
+			};
+
+			for (const auto& slot : set.GetArray())
+			{
+				// Retail sends all alternatives for a daily card. Stock LUI selects
+				// one using the player's hash range and daily reward randomizer.
+				if (!slot.IsArray())
+				{
+					if (!append(slot))
+					{
+						return std::nullopt;
+					}
+				}
+				else if (kind != 1 || (slot.Size() != 4 && slot.Size() != 7) ||
+					!std::ranges::all_of(slot.GetArray(), append))
+				{
+					return std::nullopt;
+				}
+			}
+
+			return result;
+		}
+
 		std::optional<rotation_group> read_rotation(const rapidjson::Value& group, const rapidjson::Value& offers,
 			std::set<std::string>& used)
 		{
@@ -189,35 +251,41 @@ namespace demonware::achievement_orders
 
 			for (const auto& set : sets->GetArray())
 			{
-				if (!set.IsArray() || set.Size() != orders_per_set(rotation.kind))
+				auto orders = read_set(set, offers, rotation.kind, used);
+				if (!orders)
 				{
 					return std::nullopt;
 				}
 
-				std::set<std::string> names{};
-				auto& orders = rotation.sets.emplace_back();
+				rotation.sets.push_back(std::move(*orders));
+			}
 
-				for (const auto& name_value : set.GetArray())
+			if (const auto* annual = find_member(group, "annualWeeks"))
+			{
+				if (!is_weekly(rotation.kind) || !annual->IsArray() || annual->Size() > 52)
 				{
-					if (!reward_json::ascii_string(&name_value, 128))
+					return std::nullopt;
+				}
+
+				for (const auto& week : annual->GetArray())
+				{
+					const auto* month = find_member(week, "month");
+					const auto* day_of_month = find_member(week, "day");
+					const auto* set = find_member(week, "set");
+					if (!month || !month->IsUint() || month->GetUint() > 12 ||
+						!day_of_month || !day_of_month->IsUint() || day_of_month->GetUint() > 31 || !set)
 					{
 						return std::nullopt;
 					}
 
-					std::string name{reward_json::view(name_value)};
-					if (!names.emplace(name).second)
+					const auto anniversary = std::chrono::month{month->GetUint()} / std::chrono::day{day_of_month->GetUint()};
+					auto orders = read_set(*set, offers, rotation.kind, used);
+					if (!anniversary.ok() || !orders)
 					{
 						return std::nullopt;
 					}
 
-					auto order = read_offer(offers, name, rotation.kind);
-					if (!order)
-					{
-						return std::nullopt;
-					}
-
-					used.emplace(std::move(name));
-					orders.push_back(std::move(*order));
+					rotation.annual_weeks.push_back({anniversary, std::move(*orders)});
 				}
 			}
 
@@ -341,6 +409,29 @@ namespace demonware::achievement_orders
 			return nullptr;
 		}
 
+		const std::vector<order_offer>& current_set(const rotation_group& group, const std::uint64_t index,
+			const std::uint64_t start)
+		{
+			if (!group.annual_weeks.empty())
+			{
+				namespace chrono = std::chrono;
+				// The Gregorian calendar repeats every 400 years. Keep the date
+				// representable even when the caller uses a 64-bit DW timestamp.
+				const chrono::sys_days tuesday{chrono::days{static_cast<int>(start / day % 146097)}};
+				for (int offset = 0; offset < 7; ++offset)
+				{
+					const chrono::year_month_day date{tuesday + chrono::days{offset}};
+					const auto found = std::ranges::find(group.annual_weeks, date.month() / date.day(), &annual_week::anniversary);
+					if (found != group.annual_weeks.end())
+					{
+						return found->orders;
+					}
+				}
+			}
+
+			return group.sets[index % group.sets.size()];
+		}
+
 		schedule make_schedule(const std::uint64_t timestamp, const std::string_view retained_contract = {})
 		{
 			static const auto rotations = load_rotations();
@@ -376,7 +467,7 @@ namespace demonware::achievement_orders
 					result.orders.push_back(std::move(order));
 				};
 
-				const auto& current = group.sets[index % group.sets.size()];
+				const auto& current = current_set(group, index, start);
 				for (const auto& order : current)
 				{
 					append(order);
@@ -597,7 +688,8 @@ namespace demonware::achievement_orders
 		std::optional<order_offer> result{};
 		for (const auto& order : snapshot.orders)
 		{
-			if (!achievement_kind::contract(order.achievement.kind) || order.cost_item_id != token)
+			if (!achievement_kind::contract(order.achievement.kind) || order.cost_item_id != token ||
+				!achievement_response::is_visible_in_current_mode(order.achievement))
 			{
 				continue;
 			}
@@ -755,7 +847,7 @@ namespace demonware::achievement_orders
 				return order.achievement.name;
 			});
 
-			if (found != snapshot.orders.end())
+			if (found != snapshot.orders.end() && achievement_response::is_visible_in_current_mode(found->achievement))
 			{
 				offer = *found;
 			}
