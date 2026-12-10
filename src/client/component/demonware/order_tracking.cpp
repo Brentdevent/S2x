@@ -219,7 +219,17 @@ namespace order_progress
 		bool challenge_row_matches(const game::StringTable* table, const int row,
 			const demonware::achievement_record& record, const progress::event& event, const int event_class)
 		{
-			if (cell(table, row, 2) != std::to_string(record.kind) || cell(table, row, 3) != std::to_string(event.id))
+			if (cell(table, row, 2) != std::to_string(record.kind))
+			{
+				return false;
+			}
+
+			if (const auto rule = progress::corrected_rule(record.name, record.kind))
+			{
+				return event.id == rule->event_id && progress::matches(rule->condition, event);
+			}
+
+			if (cell(table, row, 3) != std::to_string(event.id))
 			{
 				return false;
 			}
@@ -478,10 +488,23 @@ namespace order_progress
 			settle_timer();
 		}
 
+		bool matches_capture_gametype(const progress::event& event)
+		{
+			// Stock script 1128 emits domCap and domCap6 for War objective captures too.
+			constexpr progress::predicate domination_captures{1, 2, {3, 3}, {1, 3}};
+			if (event.id != 3 || !progress::matches(domination_captures, event))
+			{
+				return true;
+			}
+
+			const auto* gametype = game::Dvar_FindMalleableVar("g_gametype");
+			return gametype && gametype->current.string && std::string_view{gametype->current.string} == "dom";
+		}
+
 		bool is_admissible(const native_queue* queue, const native_entry* entry, const int event_class)
 		{
 			return accepting && (event_class == 0 || event_class == 1) && queue && entry &&
-				entry->state == 1 && queue->user;
+				entry->state == 1 && queue->user && matches_capture_gametype(entry->event);
 		}
 
 		void admit(native_queue* queue, native_entry* entry, const int event_class) noexcept

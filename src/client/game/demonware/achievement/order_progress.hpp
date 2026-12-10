@@ -41,6 +41,14 @@ namespace demonware::order_progress
 		std::uint32_t counter_minimum{};
 	};
 
+	struct event_rule
+	{
+		int event_id;
+		server_predicate condition;
+	};
+
+	std::optional<event_rule> corrected_rule(std::string_view name, int kind);
+
 	struct target
 	{
 		std::string name;
