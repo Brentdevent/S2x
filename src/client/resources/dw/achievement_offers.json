@@ -3219,6 +3219,1728 @@
           }
         }
       ]
+    },
+    "daily_ch_1v1_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_dom_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_tdm_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_killstreak": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_dom_caps": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_grenade_tires": {
+      "kind": 1,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_watch_sd": {
+      "kind": 1,
+      "progressTarget": 3,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_silenced_smg": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_dragons_breath_kills": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_3_scorestreak_streak": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_pass_hidden_item": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_collect_enemy_tags": {
+      "kind": 1,
+      "progressTarget": 20,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_bayonet_charge_kills": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_3_1_kd": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_onevonve_perfect_win": {
+      "kind": 1,
+      "progressTarget": 1,
+      "successRewards": [
+        {"currency": {"amount": 250, "id": 7}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_destroy_scorestreaks": {
+      "kind": 1,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_play_of_the_game": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_tdm_first": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_dom_first": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_dom_multikill": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ffa_first": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ffa_killer": {
+      "kind": 1,
+      "progressTarget": 15,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_kc_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_collect_ally_tags": {
+      "kind": 1,
+      "progressTarget": 20,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ctf_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ctf_kill_carriers": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_hp_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_hp_kills_on_point": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_sd_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_sd_plants": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_sd_killer": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_gridiron_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_war_wins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_war_construct": {
+      "kind": 1,
+      "progressTarget": 3,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_war_turret_kills": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_war_tank_kills": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_assists": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ctf_flags": {
+      "kind": 1,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_dom_points": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_war_kills_45": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_no_shotgun_expeditionary": {
+      "kind": 1,
+      "progressTarget": 25,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_supply_drop_group": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_streak_training": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_war_kills": {
+      "kind": 1,
+      "progressTarget": 55,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_dom_cap6": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_sd_melee": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_headshots2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_throwingknife_kills": {
+      "kind": 1,
+      "progressTarget": 3,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_multikills": {
+      "kind": 1,
+      "progressTarget": 15,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_sd_plant": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_war_multikills": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_war_headshots": {
+      "kind": 1,
+      "progressTarget": 15,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_barloot0_1": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17125632, "items": [{"id": 17125632, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_barloot2_1": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17126145, "items": [{"id": 17126145, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_barloot1_2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17125890, "items": [{"id": 17125890, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_barloot1_1": {
+      "kind": 1,
+      "progressTarget": 30,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17125888, "items": [{"id": 17125888, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_barloot3_1": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17126400, "items": [{"id": 17126400, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_barloot3_2": {
+      "kind": 1,
+      "progressTarget": 75,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17126402, "items": [{"id": 17126402, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_barloot0_2": {
+      "kind": 1,
+      "progressTarget": 30,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 17125634, "items": [{"id": 17125634, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_brenloot2_1": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16933633, "items": [{"id": 16933633, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_brenloot0_1": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16933120, "items": [{"id": 16933120, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_brenloot0_2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16933122, "items": [{"id": 16933122, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_brenloot1_2": {
+      "kind": 1,
+      "progressTarget": 75,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16933378, "items": [{"id": 16933378, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_brenloot2_2": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16933634, "items": [{"id": 16933634, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_brenloot3_2": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16933890, "items": [{"id": 16933890, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_brenloot3_1": {
+      "kind": 1,
+      "progressTarget": 75,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16933888, "items": [{"id": 16933888, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_karloot3_2": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16868354, "items": [{"id": 16868354, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_karloot1_2": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16867842, "items": [{"id": 16867842, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lewisloot0_1": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16863488, "items": [{"id": 16863488, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lewisloot2_1": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16864001, "items": [{"id": 16864001, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lewisloot0_2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16863490, "items": [{"id": 16863490, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lewisloot3_1": {
+      "kind": 1,
+      "progressTarget": 75,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16864256, "items": [{"id": 16864256, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lewisloot1_2": {
+      "kind": 1,
+      "progressTarget": 90,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16863746, "items": [{"id": 16863746, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lewisloot2_2": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16864002, "items": [{"id": 16864002, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lewisloot3_2": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16864258, "items": [{"id": 16864258, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lugerloot2_1": {
+      "kind": 1,
+      "progressTarget": 80,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16958209, "items": [{"id": 16958209, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lugerloot3_2": {
+      "kind": 1,
+      "progressTarget": 20,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16958466, "items": [{"id": 16958466, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lugerloot0_1": {
+      "kind": 1,
+      "progressTarget": 10,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16957696, "items": [{"id": 16957696, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lugerloot1_1": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16957952, "items": [{"id": 16957952, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lugerloot2_2": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16958210, "items": [{"id": 16958210, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lugerloot3_1": {
+      "kind": 1,
+      "progressTarget": 20,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16958464, "items": [{"id": 16958464, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lugerloot0_2": {
+      "kind": 1,
+      "progressTarget": 80,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16957698, "items": [{"id": 16957698, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_lugerloot1_2": {
+      "kind": 1,
+      "progressTarget": 20,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16957954, "items": [{"id": 16957954, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m1911loot0_1": {
+      "kind": 1,
+      "progressTarget": 80,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16859392, "items": [{"id": 16859392, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m1911loot2_1": {
+      "kind": 1,
+      "progressTarget": 20,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16859905, "items": [{"id": 16859905, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m1911loot0_2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16859394, "items": [{"id": 16859394, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m1911loot2_2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16859906, "items": [{"id": 16859906, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m1911loot1_2": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16859650, "items": [{"id": 16859650, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m30loot0_1": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16920832, "items": [{"id": 16920832, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m30loot0_2": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16920834, "items": [{"id": 16920834, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m30loot1_1": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16921088, "items": [{"id": 16921088, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m30loot1_2": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16921090, "items": [{"id": 16921090, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m30loot2_1": {
+      "kind": 1,
+      "progressTarget": 30,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16921345, "items": [{"id": 16921345, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m30loot3_2": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16921602, "items": [{"id": 16921602, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m30loot3_1": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16921600, "items": [{"id": 16921600, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_m30loot2_2": {
+      "kind": 1,
+      "progressTarget": 75,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16921346, "items": [{"id": 16921346, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_thompsonloot3_1": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16851968, "items": [{"id": 16851968, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_thompsonloot2_1": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16851713, "items": [{"id": 16851713, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_thompsonloot0_2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16851202, "items": [{"id": 16851202, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_thompsonloot2_2": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16851714, "items": [{"id": 16851714, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_thompsonloot3_2": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16851970, "items": [{"id": 16851970, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_thompsonloot0_1": {
+      "kind": 1,
+      "progressTarget": 100,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16851200, "items": [{"id": 16851200, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_thompsonloot1_2": {
+      "kind": 1,
+      "progressTarget": 75,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16851458, "items": [{"id": 16851458, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_winchesterloot0_1": {
+      "kind": 1,
+      "progressTarget": 25,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16871680, "items": [{"id": 16871680, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_winchesterloot1_2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16871938, "items": [{"id": 16871938, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_winchesterloot0_2": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16871682, "items": [{"id": 16871682, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_winchesterloot1_1": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16871936, "items": [{"id": 16871936, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_winchesterloot2_1": {
+      "kind": 1,
+      "progressTarget": 15,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 16872193, "items": [{"id": 16872193, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_cav_cc": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_riot_kills": {
+      "kind": 1,
+      "progressTarget": 15,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_cav_caps": {
+      "kind": 1,
+      "progressTarget": 15,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_deflect": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_kill_cav": {
+      "kind": 1,
+      "progressTarget": 25,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_destroy_streaks": {
+      "kind": 1,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_tdmkills": {
+      "kind": 1,
+      "progressTarget": 60,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_tdmwins": {
+      "kind": 1,
+      "progressTarget": 3,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_tdmhead": {
+      "kind": 1,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_domkills": {
+      "kind": 1,
+      "progressTarget": 70,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_domwins": {
+      "kind": 1,
+      "progressTarget": 2,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_domcaps": {
+      "kind": 1,
+      "progressTarget": 12,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_warkills": {
+      "kind": 1,
+      "progressTarget": 45,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_warwins": {
+      "kind": 1,
+      "progressTarget": 1,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_warbuild": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_kills_ll": {
+      "kind": 1,
+      "progressTarget": 35,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_kills_hl": {
+      "kind": 1,
+      "progressTarget": 70,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_kills_lh": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 1, "items": [{"id": 1, "quantity": 2, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_ab_kills_hh": {
+      "kind": 1,
+      "progressTarget": 70,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 1, "items": [{"id": 1, "quantity": 2, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_ab_rifle_kills_ll": {
+      "kind": 1,
+      "progressTarget": 25,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_rifle_kills_hl": {
+      "kind": 1,
+      "progressTarget": 50,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_rifle_kills_lh": {
+      "kind": 1,
+      "progressTarget": 25,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_rifle_kills_hh": {
+      "kind": 1,
+      "progressTarget": 50,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_sniper_kills_ll": {
+      "kind": 1,
+      "progressTarget": 20,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_sniper_kills_hl": {
+      "kind": 1,
+      "progressTarget": 40,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_sniper_kills_lh": {
+      "kind": 1,
+      "progressTarget": 20,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_sniper_kills_hh": {
+      "kind": 1,
+      "progressTarget": 40,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_kc_tags_ll": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_kc_tags_hl": {
+      "kind": 1,
+      "progressTarget": 20,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_kc_tags_lh": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_kc_tags_hh": {
+      "kind": 1,
+      "progressTarget": 20,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_headshots_ll": {
+      "kind": 1,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_headshots_hl": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_headshots_lh": {
+      "kind": 1,
+      "progressTarget": 5,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 1, "items": [{"id": 1, "quantity": 2, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_ab_headshots_hh": {
+      "kind": 1,
+      "progressTarget": 10,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 1, "items": [{"id": 1, "quantity": 2, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "daily_ch_ab_smg_kills_ll": {
+      "kind": 1,
+      "progressTarget": 25,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_smg_kills_hl": {
+      "kind": 1,
+      "progressTarget": 50,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_smg_kills_lh": {
+      "kind": 1,
+      "progressTarget": 25,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_smg_kills_hh": {
+      "kind": 1,
+      "progressTarget": 50,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_lmg_kills_ll": {
+      "kind": 1,
+      "progressTarget": 25,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_lmg_kills_hl": {
+      "kind": 1,
+      "progressTarget": 50,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_lmg_kills_lh": {
+      "kind": 1,
+      "progressTarget": 25,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_lmg_kills_hh": {
+      "kind": 1,
+      "progressTarget": 50,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_assists_ll": {
+      "kind": 1,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_assists_hl": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_assists_lh": {
+      "kind": 1,
+      "progressTarget": 5,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_ab_assists_hh": {
+      "kind": 1,
+      "progressTarget": 10,
+      "rewardPolicy": "local_200_armory_credits",
+      "successRewards": [
+        {"type": "grant_currency", "currency": {"amount": 200, "id": 6}}
+      ]
+    },
+    "daily_ch_rifle_norm": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 2}], "currencies": [], "id": 2147484022}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_smg_norm": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 2}], "currencies": [], "id": 2147484022}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_kills_norm": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"currency": {"amount": 300, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_headshots_norm": {
+      "kind": 1,
+      "progressTarget": 5,
+      "successRewards": [
+        {"currency": {"amount": 300, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_rifle_sd_low": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 1}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_rifle_sd_med": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 2}], "currencies": [], "id": 2147484022}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_rifle_sd_high": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 3}], "currencies": [], "id": 2147484023}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_smg_sd_low": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 1}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_smg_sd_med": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 2}], "currencies": [], "id": 2147484022}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_smg_sd_high": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 3}], "currencies": [], "id": 2147484023}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_kills_ac_low": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"currency": {"amount": 200, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_kills_ac_med": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"currency": {"amount": 300, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_kills_ac_high": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"currency": {"amount": 400, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_headshots_ac_low": {
+      "kind": 1,
+      "progressTarget": 5,
+      "successRewards": [
+        {"currency": {"amount": 200, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_headshots_ac_med": {
+      "kind": 1,
+      "progressTarget": 5,
+      "successRewards": [
+        {"currency": {"amount": 300, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_headshots_ac_high": {
+      "kind": 1,
+      "progressTarget": 5,
+      "successRewards": [
+        {"currency": {"amount": 400, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_rifle_sd_low_hide": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 1}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_rifle_sd_med_hide": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 2}], "currencies": [], "id": 2147484022}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_rifle_sd_high_hide": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 3}], "currencies": [], "id": 2147484023}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_smg_sd_low_hide": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 1}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_smg_sd_med_hide": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 2}], "currencies": [], "id": 2147484022}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_smg_sd_high_hide": {
+      "kind": 1,
+      "progressTarget": 35,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 1, "usage_duration": null, "quantity": 3}], "currencies": [], "id": 2147484023}, "type": "grant_product"}
+      ]
+    },
+    "daily_ch_kills_ac_low_hide": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"currency": {"amount": 200, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_kills_ac_med_hide": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"currency": {"amount": 300, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_kills_ac_high_hide": {
+      "kind": 1,
+      "progressTarget": 50,
+      "successRewards": [
+        {"currency": {"amount": 400, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_headshots_ac_low_hide": {
+      "kind": 1,
+      "progressTarget": 5,
+      "successRewards": [
+        {"currency": {"amount": 200, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_headshots_ac_med_hide": {
+      "kind": 1,
+      "progressTarget": 5,
+      "successRewards": [
+        {"currency": {"amount": 300, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "daily_ch_headshots_ac_high_hide": {
+      "kind": 1,
+      "progressTarget": 5,
+      "successRewards": [
+        {"currency": {"amount": 400, "id": 6}, "type": "grant_currency"}
+      ]
+    },
+    "weekly_ch_kills_tdm": {
+      "kind": 2,
+      "progressTarget": 1,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_range_sequence": {
+      "kind": 2,
+      "progressTarget": 2,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_scorestreak_calls": {
+      "kind": 2,
+      "progressTarget": 30,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_wins": {
+      "kind": 2,
+      "progressTarget": 25,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_rank_up": {
+      "kind": 2,
+      "progressTarget": 10,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_onevone_wins": {
+      "kind": 2,
+      "progressTarget": 50,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_objective_wins": {
+      "kind": 2,
+      "progressTarget": 20,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_multi_kill": {
+      "kind": 2,
+      "progressTarget": 75,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_winter_infantry_kills": {
+      "kind": 2,
+      "progressTarget": 250,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 75, "items": [{"id": 75, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_winter_airborne_kills": {
+      "kind": 2,
+      "progressTarget": 250,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 75, "items": [{"id": 75, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_winter_armored_kills": {
+      "kind": 2,
+      "progressTarget": 250,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 75, "items": [{"id": 75, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_winter_mountain_kills": {
+      "kind": 2,
+      "progressTarget": 250,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 75, "items": [{"id": 75, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_dom_kills": {
+      "kind": 2,
+      "progressTarget": 100,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_hp_kills": {
+      "kind": 2,
+      "progressTarget": 150,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_10killstreaks_dlc2": {
+      "kind": 2,
+      "progressTarget": 3,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 2, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 2}, "type": "grant_product"}
+      ]
+    },
+    "weekly_ch_wins_dlc2": {
+      "kind": 2,
+      "progressTarget": 30,
+      "successRewards": [
+        {"product": {"items": [{"override_usage_duration": 0, "id": 2, "usage_duration": null, "quantity": 1}], "currencies": [], "id": 2}, "type": "grant_product"}
+      ]
+    },
+    "weekly_ch_kills_dlc2": {
+      "kind": 2,
+      "progressTarget": 500,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_streaks_dlc2": {
+      "kind": 2,
+      "progressTarget": 30,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_cav_streaks": {
+      "kind": 2,
+      "progressTarget": 30,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_wanderlust_kills": {
+      "kind": 2,
+      "progressTarget": 50,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_ab_tdmkills": {
+      "kind": 2,
+      "progressTarget": 350,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_ab_domkills": {
+      "kind": 2,
+      "progressTarget": 400,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_ab_warkills": {
+      "kind": 2,
+      "progressTarget": 45,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_ab_globalkills": {
+      "kind": 2,
+      "progressTarget": 500,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_ab_tdmwins": {
+      "kind": 2,
+      "progressTarget": 20,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_ab_domwins": {
+      "kind": 2,
+      "progressTarget": 15,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "weekly_ch_ab_globalwins": {
+      "kind": 2,
+      "progressTarget": 25,
+      "rewardPolicy": "local_rare_mp_drop",
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 2, "items": [{"id": 2, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_heroic_weapon_bribex2": {
+      "kind": 3,
+      "progressTarget": 100,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 84, "items": [{"id": 84, "quantity": 2, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_epic_weapon_bribe": {
+      "kind": 3,
+      "progressTarget": 40,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 86, "items": [{"id": 86, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_undead_5bribes_2": {
+      "kind": 3,
+      "progressTarget": 150,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 105, "items": [{"id": 105, "quantity": 5, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_2x_heroic_weapon_bribe": {
+      "kind": 3,
+      "progressTarget": 100,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 84, "items": [{"id": 84, "quantity": 2, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_heroic_uniform_bribe": {
+      "kind": 3,
+      "progressTarget": 40,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 83, "items": [{"id": 83, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_2x_epic_weapon_bribe": {
+      "kind": 3,
+      "progressTarget": 85,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 86, "items": [{"id": 86, "quantity": 2, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_weapon_bribe": {
+      "kind": 3,
+      "progressTarget": 65,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 72, "items": [{"id": 72, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_heroic_uniform_mtx6": {
+      "kind": 3,
+      "progressTarget": 40,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 83, "items": [{"id": 83, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_weapon_mtx7": {
+      "kind": 3,
+      "progressTarget": 35,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 72, "items": [{"id": 72, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_shotgun_mtx8": {
+      "kind": 3,
+      "progressTarget": 35,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 112, "items": [{"id": 112, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_5sdbribes_mtx9": {
+      "kind": 3,
+      "progressTarget": 150,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 141, "items": [{"id": 141, "quantity": 5, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_5weap2_mtx9": {
+      "kind": 3,
+      "progressTarget": 150,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 72, "items": [{"id": 72, "quantity": 5, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_5sdbribes2_mtx9": {
+      "kind": 3,
+      "progressTarget": 150,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 141, "items": [{"id": 141, "quantity": 5, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_y2_weap": {
+      "kind": 3,
+      "progressTarget": 150,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 72, "items": [{"id": 72, "quantity": 5, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_y2_heroic_weap": {
+      "kind": 3,
+      "progressTarget": 70,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 84, "items": [{"id": 84, "quantity": 2, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_y2_resist_bundle": {
+      "kind": 3,
+      "progressTarget": 70,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 80, "items": [{"id": 80, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}},
+        {"type": "grant_product", "product": {"id": 85, "items": [{"id": 85, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
+    },
+    "special_ch_y2_heroic_uniform": {
+      "kind": 3,
+      "progressTarget": 40,
+      "repeatable": true,
+      "successRewards": [
+        {"type": "grant_product", "product": {"id": 83, "items": [{"id": 83, "quantity": 1, "usage_duration": null, "override_usage_duration": 0}], "currencies": []}}
+      ]
     }
   },
   "rotations": [
@@ -3342,6 +5064,57 @@
         ],
         [
           "special_ch_y2_winter"
+        ],
+        [
+          "special_ch_5sdbribes_mtx9"
+        ],
+        [
+          "special_ch_5sdbribes2_mtx9"
+        ],
+        [
+          "special_ch_heroic_weapon_bribex2"
+        ],
+        [
+          "special_ch_2x_heroic_weapon_bribe"
+        ],
+        [
+          "special_ch_epic_weapon_bribe"
+        ],
+        [
+          "special_ch_heroic_uniform_bribe"
+        ],
+        [
+          "special_ch_2x_epic_weapon_bribe"
+        ],
+        [
+          "special_ch_weapon_bribe"
+        ],
+        [
+          "special_ch_heroic_uniform_mtx6"
+        ],
+        [
+          "special_ch_weapon_mtx7"
+        ],
+        [
+          "special_ch_shotgun_mtx8"
+        ],
+        [
+          "special_ch_5weap2_mtx9"
+        ],
+        [
+          "special_ch_y2_weap"
+        ],
+        [
+          "special_ch_y2_heroic_weap"
+        ],
+        [
+          "special_ch_y2_resist_bundle"
+        ],
+        [
+          "special_ch_y2_heroic_uniform"
+        ],
+        [
+          "special_ch_undead_5bribes_2"
         ]
       ]
     },
@@ -3350,52 +5123,684 @@
       "activationLimit": 3,
       "sets": [
         [
-          "daily_ch_kills",
-          "daily_ch_smg_kills",
-          "daily_ch_sniper_headshots",
+          "daily_ch_thompsonloot3_2",
           "daily_ch_payback_kills",
-          "daily_ch_equipment_kills",
-          "daily_ch_brenloot1_1"
-        ],
-        [
-          "daily_ch_assault_kills",
-          "daily_ch_headshots",
-          "daily_ch_lmg_kills",
-          "daily_ch_dive_kill",
-          "daily_ch_stick_kills",
-          "daily_ch_karloot2_1"
-        ],
-        [
-          "daily_ch_shotgun_kills",
-          "daily_ch_pistol_kills",
-          "daily_ch_shovel_kills",
-          "daily_ch_crouch_prone_kills",
-          "daily_ch_kingslayer_kills",
-          "daily_ch_winchesterloot3_2"
-        ],
-        [
-          "daily_ch_sniper_kills",
-          "daily_ch_assault_headshots",
-          "daily_ch_tactical_kills",
-          "daily_ch_bullet_pen_kills",
-          "daily_ch_backfire_kills",
-          "daily_ch_no_smg_airborne"
-        ],
-        [
-          "daily_ch_launcher_kills",
-          "daily_ch_lmg_headshots",
-          "daily_ch_anti_crouch_prone",
-          "daily_ch_longshot_medals",
-          "daily_ch_armored_skill",
-          "daily_ch_karloot0_1"
-        ],
-        [
-          "daily_ch_sniper_skill",
-          "daily_ch_throwback_kills",
-          "daily_ch_no_lmg_armored",
           "daily_ch_theater_watch",
+          "daily_ch_headshots",
+          "daily_ch_armored_skill",
+          "daily_ch_onevonve_perfect_win"
+        ],
+        [
+          "daily_ch_winchesterloot1_1",
+          "daily_ch_no_sniper_mountain",
+          "daily_ch_assault_headshots",
+          "daily_ch_sniper_skill",
+          "daily_ch_tdm_first",
+          "daily_ch_1v1_wins"
+        ],
+        [
+          "daily_ch_lewisloot3_2",
+          "daily_ch_kills",
+          "daily_ch_sniper_headshots",
+          "daily_ch_dom_wins",
+          "daily_ch_killstreak",
+          "daily_ch_dom_caps"
+        ],
+        [
+          "daily_ch_thompsonloot0_1",
+          "daily_ch_tactical_kills",
+          "daily_ch_lmg_headshots",
+          "daily_ch_tdm_wins",
+          "daily_ch_grenade_tires",
+          "daily_ch_watch_sd"
+        ],
+        [
+          "daily_ch_brenloot1_2",
+          "daily_ch_dive_kill",
+          "daily_ch_silenced_smg",
+          "daily_ch_3_scorestreak_streak",
+          "daily_ch_pass_hidden_item",
+          "daily_ch_collect_enemy_tags"
+        ],
+        [
+          "daily_ch_karloot3_2",
+          "daily_ch_assault_kills",
+          "daily_ch_crouch_prone_kills",
+          "daily_ch_dragons_breath_kills",
+          "daily_ch_throwingknife_kills",
+          "daily_ch_3_1_kd"
+        ],
+        [
+          "daily_ch_barloot0_1",
+          "daily_ch_anti_crouch_prone",
+          "daily_ch_bayonet_charge_kills",
+          "daily_ch_destroy_scorestreaks",
+          "daily_ch_play_of_the_game",
+          "daily_ch_dom_multikill"
+        ],
+        [
+          "daily_ch_lugerloot1_2",
+          "daily_ch_shovel_kills",
+          "daily_ch_bullet_pen_kills",
+          "daily_ch_dom_first",
+          "daily_ch_ffa_killer",
+          "daily_ch_collect_ally_tags"
+        ],
+        [
+          "daily_ch_lewisloot0_1",
+          "daily_ch_stick_kills",
+          "daily_ch_ffa_first",
+          "daily_ch_ctf_kill_carriers",
+          "daily_ch_assists",
+          "daily_ch_supply_drop_group"
+        ],
+        [
+          "daily_ch_thompsonloot1_2",
+          "daily_ch_smg_kills",
+          "daily_ch_backfire_kills",
+          "daily_ch_kc_wins",
+          "daily_ch_hp_kills_on_point",
+          "daily_ch_streak_training"
+        ],
+        [
+          "daily_ch_m1911loot0_1",
+          "daily_ch_kingslayer_kills",
+          "daily_ch_ctf_wins",
+          "daily_ch_sd_killer",
+          "daily_ch_war_kills",
+          "daily_ch_headshots2"
+        ],
+        [
+          "daily_ch_brenloot3_2",
+          "daily_ch_longshot_medals",
+          "daily_ch_hp_wins",
+          "daily_ch_war_construct",
+          "daily_ch_sd_melee",
+          "daily_ch_multikills"
+        ],
+        [
+          "daily_ch_winchesterloot0_1",
+          "daily_ch_lmg_kills",
+          "daily_ch_throwback_kills",
+          "daily_ch_sd_wins",
+          "daily_ch_ctf_flags",
+          "daily_ch_war_multikills"
+        ],
+        [
+          "daily_ch_barloot3_2",
           "daily_ch_no_rifle_infantry",
-          "daily_ch_no_sniper_mountain"
+          "daily_ch_gridiron_wins",
+          "daily_ch_dom_points",
+          "daily_ch_war_headshots",
+          "daily_ch_destroy_streaks"
+        ],
+        [
+          "daily_ch_thompsonloot2_1",
+          "daily_ch_shotgun_kills",
+          "daily_ch_no_smg_airborne",
+          "daily_ch_war_wins",
+          "daily_ch_collect_ally_tags",
+          "daily_ch_ab_tdmkills"
+        ],
+        [
+          "daily_ch_m1911loot1_2",
+          "daily_ch_pistol_kills",
+          "daily_ch_no_lmg_armored",
+          "daily_ch_war_kills_45",
+          "daily_ch_ab_tdmwins",
+          "daily_ch_ab_domkills"
+        ],
+        [
+          "daily_ch_karloot0_1",
+          "daily_ch_sd_plants",
+          "daily_ch_dom_cap6",
+          "daily_ch_ab_tdmhead",
+          "daily_ch_ab_domwins",
+          "daily_ch_ab_warkills"
+        ],
+        [
+          "daily_ch_m30loot3_2",
+          "daily_ch_launcher_kills",
+          "daily_ch_assists",
+          "daily_ch_sd_plant",
+          "daily_ch_ab_warwins",
+          "daily_ch_sniper_kills"
+        ],
+        [
+          "daily_ch_lugerloot2_1",
+          "daily_ch_no_shotgun_expeditionary",
+          "daily_ch_cav_caps",
+          [
+            "daily_ch_headshots_norm",
+            "daily_ch_headshots_ac_low",
+            "daily_ch_headshots_ac_med",
+            "daily_ch_headshots_ac_high",
+            "daily_ch_headshots_ac_low_hide",
+            "daily_ch_headshots_ac_med_hide",
+            "daily_ch_headshots_ac_high_hide"
+          ],
+          "daily_ch_equipment_kills",
+          "daily_ch_throwingknife_kills"
+        ],
+        [
+          "daily_ch_barloot3_1",
+          "daily_ch_war_turret_kills",
+          "daily_ch_war_construct",
+          "daily_ch_kill_cav",
+          "daily_ch_war_tank_kills",
+          "daily_ch_deflect"
+        ],
+        [
+          "daily_ch_brenloot2_2",
+          "daily_ch_cav_cc",
+          "daily_ch_ab_domcaps",
+          [
+            "daily_ch_kills_norm",
+            "daily_ch_kills_ac_low",
+            "daily_ch_kills_ac_med",
+            "daily_ch_kills_ac_high",
+            "daily_ch_kills_ac_low_hide",
+            "daily_ch_kills_ac_med_hide",
+            "daily_ch_kills_ac_high_hide"
+          ],
+          "daily_ch_riot_kills",
+          "daily_ch_ab_warbuild"
+        ],
+        [
+          "daily_ch_lugerloot3_1",
+          [
+            "daily_ch_rifle_norm",
+            "daily_ch_rifle_sd_low",
+            "daily_ch_rifle_sd_med",
+            "daily_ch_rifle_sd_high",
+            "daily_ch_rifle_sd_low_hide",
+            "daily_ch_rifle_sd_med_hide",
+            "daily_ch_rifle_sd_high_hide"
+          ],
+          [
+            "daily_ch_ab_kills_ll",
+            "daily_ch_ab_kills_hl",
+            "daily_ch_ab_kills_lh",
+            "daily_ch_ab_kills_hh"
+          ],
+          "daily_ch_theater_watch",
+          "daily_ch_armored_skill",
+          "daily_ch_onevonve_perfect_win"
+        ],
+        [
+          "daily_ch_lewisloot0_2",
+          [
+            "daily_ch_smg_norm",
+            "daily_ch_smg_sd_low",
+            "daily_ch_smg_sd_med",
+            "daily_ch_smg_sd_high",
+            "daily_ch_smg_sd_low_hide",
+            "daily_ch_smg_sd_med_hide",
+            "daily_ch_smg_sd_high_hide"
+          ],
+          [
+            "daily_ch_ab_headshots_ll",
+            "daily_ch_ab_headshots_hl",
+            "daily_ch_ab_headshots_lh",
+            "daily_ch_ab_headshots_hh"
+          ],
+          "daily_ch_payback_kills",
+          "daily_ch_sniper_skill",
+          "daily_ch_tdm_first"
+        ],
+        [
+          "daily_ch_thompsonloot3_1",
+          [
+            "daily_ch_ab_assists_ll",
+            "daily_ch_ab_assists_hl",
+            "daily_ch_ab_assists_lh",
+            "daily_ch_ab_assists_hh"
+          ],
+          [
+            "daily_ch_ab_kc_tags_ll",
+            "daily_ch_ab_kc_tags_hl",
+            "daily_ch_ab_kc_tags_lh",
+            "daily_ch_ab_kc_tags_hh"
+          ],
+          "daily_ch_headshots",
+          "daily_ch_1v1_wins",
+          "daily_ch_dom_wins"
+        ],
+        [
+          "daily_ch_m30loot0_1",
+          [
+            "daily_ch_ab_rifle_kills_ll",
+            "daily_ch_ab_rifle_kills_hl",
+            "daily_ch_ab_rifle_kills_lh",
+            "daily_ch_ab_rifle_kills_hh"
+          ],
+          [
+            "daily_ch_ab_sniper_kills_ll",
+            "daily_ch_ab_sniper_kills_hl",
+            "daily_ch_ab_sniper_kills_lh",
+            "daily_ch_ab_sniper_kills_hh"
+          ],
+          "daily_ch_no_sniper_mountain",
+          "daily_ch_assault_headshots",
+          "daily_ch_tdm_wins"
+        ],
+        [
+          "daily_ch_lewisloot3_1",
+          [
+            "daily_ch_ab_smg_kills_ll",
+            "daily_ch_ab_smg_kills_hl",
+            "daily_ch_ab_smg_kills_lh",
+            "daily_ch_ab_smg_kills_hh"
+          ],
+          [
+            "daily_ch_ab_lmg_kills_ll",
+            "daily_ch_ab_lmg_kills_hl",
+            "daily_ch_ab_lmg_kills_lh",
+            "daily_ch_ab_lmg_kills_hh"
+          ],
+          "daily_ch_kills",
+          "daily_ch_sniper_headshots",
+          "daily_ch_killstreak"
+        ],
+        [
+          "daily_ch_barloot1_2",
+          "daily_ch_assault_kills",
+          "daily_ch_tactical_kills",
+          "daily_ch_lmg_headshots",
+          "daily_ch_dom_caps",
+          "daily_ch_grenade_tires"
+        ],
+        [
+          "daily_ch_brenloot1_1",
+          [
+            "daily_ch_rifle_norm",
+            "daily_ch_rifle_sd_low",
+            "daily_ch_rifle_sd_med",
+            "daily_ch_rifle_sd_high",
+            "daily_ch_rifle_sd_low_hide",
+            "daily_ch_rifle_sd_med_hide",
+            "daily_ch_rifle_sd_high_hide"
+          ],
+          [
+            "daily_ch_kills_norm",
+            "daily_ch_kills_ac_low",
+            "daily_ch_kills_ac_med",
+            "daily_ch_kills_ac_high",
+            "daily_ch_kills_ac_low_hide",
+            "daily_ch_kills_ac_med_hide",
+            "daily_ch_kills_ac_high_hide"
+          ],
+          "daily_ch_no_sniper_mountain",
+          "daily_ch_onevonve_perfect_win",
+          "daily_ch_dive_kill"
+        ],
+        [
+          "daily_ch_winchesterloot3_2",
+          "daily_ch_crouch_prone_kills",
+          "daily_ch_watch_sd",
+          "daily_ch_silenced_smg",
+          "daily_ch_3_scorestreak_streak",
+          "daily_ch_pass_hidden_item"
+        ],
+        [
+          "daily_ch_barloot0_2",
+          "daily_ch_shovel_kills",
+          "daily_ch_dive_kill",
+          "daily_ch_collect_enemy_tags",
+          "daily_ch_gridiron_wins",
+          "daily_ch_3_1_kd"
+        ],
+        [
+          "daily_ch_brenloot0_1",
+          "daily_ch_smg_kills",
+          "daily_ch_anti_crouch_prone",
+          "daily_ch_dragons_breath_kills",
+          "daily_ch_destroy_scorestreaks",
+          "daily_ch_play_of_the_game"
+        ],
+        [
+          "daily_ch_thompsonloot0_2",
+          "daily_ch_lmg_kills",
+          "daily_ch_bullet_pen_kills",
+          "daily_ch_bayonet_charge_kills",
+          "daily_ch_dom_first",
+          "daily_ch_ffa_killer"
+        ],
+        [
+          "daily_ch_m30loot1_1",
+          "daily_ch_shotgun_kills",
+          "daily_ch_stick_kills",
+          "daily_ch_ffa_first",
+          "daily_ch_collect_ally_tags",
+          "daily_ch_supply_drop_group"
+        ],
+        [
+          "daily_ch_lewisloot2_2",
+          "daily_ch_pistol_kills",
+          "daily_ch_backfire_kills",
+          "daily_ch_dom_multikill",
+          "daily_ch_kc_wins",
+          "daily_ch_ctf_kill_carriers"
+        ],
+        [
+          "daily_ch_winchesterloot2_1",
+          "daily_ch_launcher_kills",
+          "daily_ch_kingslayer_kills",
+          "daily_ch_ctf_wins",
+          "daily_ch_hp_kills_on_point",
+          "daily_ch_streak_training"
+        ],
+        [
+          "daily_ch_lugerloot0_2",
+          "daily_ch_longshot_medals",
+          "daily_ch_hp_wins",
+          "daily_ch_sd_killer",
+          "daily_ch_dom_cap6",
+          "daily_ch_war_kills"
+        ],
+        [
+          "daily_ch_barloot1_1",
+          "daily_ch_sniper_kills",
+          "daily_ch_throwback_kills",
+          "daily_ch_sd_wins",
+          "daily_ch_war_construct",
+          "daily_ch_sd_melee"
+        ],
+        [
+          "daily_ch_karloot1_2",
+          "daily_ch_equipment_kills",
+          "daily_ch_no_rifle_infantry",
+          "daily_ch_gridiron_wins",
+          "daily_ch_ctf_flags",
+          "daily_ch_multikills"
+        ],
+        [
+          "daily_ch_brenloot3_1",
+          "daily_ch_no_smg_airborne",
+          "daily_ch_war_wins",
+          "daily_ch_war_turret_kills",
+          "daily_ch_dom_points",
+          "daily_ch_headshots2"
+        ],
+        [
+          "daily_ch_m30loot0_2",
+          "daily_ch_no_lmg_armored",
+          "daily_ch_war_tank_kills",
+          "daily_ch_pistol_kills",
+          "daily_ch_war_multikills",
+          "daily_ch_destroy_streaks"
+        ],
+        [
+          "daily_ch_m1911loot2_1",
+          "daily_ch_sd_plants",
+          "daily_ch_war_kills_45",
+          "daily_ch_cav_cc",
+          "daily_ch_ab_tdmkills",
+          "daily_ch_ab_tdmwins"
+        ],
+        [
+          "daily_ch_lewisloot1_2",
+          "daily_ch_assists",
+          "daily_ch_dom_cap6",
+          "daily_ch_war_headshots",
+          "daily_ch_ab_domkills",
+          "daily_ch_ab_domwins"
+        ],
+        [
+          "daily_ch_barloot2_1",
+          "daily_ch_no_shotgun_expeditionary",
+          "daily_ch_sd_plant",
+          "daily_ch_riot_kills",
+          "daily_ch_ab_warkills",
+          "daily_ch_ab_warwins"
+        ],
+        [
+          "daily_ch_lugerloot2_2",
+          "daily_ch_throwingknife_kills",
+          "daily_ch_cav_caps",
+          "daily_ch_ab_tdmhead",
+          "daily_ch_ctf_flags",
+          "daily_ch_kill_cav"
+        ],
+        [
+          "daily_ch_thompsonloot2_2",
+          "daily_ch_deflect",
+          [
+            "daily_ch_rifle_norm",
+            "daily_ch_rifle_sd_low",
+            "daily_ch_rifle_sd_med",
+            "daily_ch_rifle_sd_high",
+            "daily_ch_rifle_sd_low_hide",
+            "daily_ch_rifle_sd_med_hide",
+            "daily_ch_rifle_sd_high_hide"
+          ],
+          [
+            "daily_ch_kills_norm",
+            "daily_ch_kills_ac_low",
+            "daily_ch_kills_ac_med",
+            "daily_ch_kills_ac_high",
+            "daily_ch_kills_ac_low_hide",
+            "daily_ch_kills_ac_med_hide",
+            "daily_ch_kills_ac_high_hide"
+          ],
+          "daily_ch_ab_domcaps",
+          "daily_ch_ab_warbuild"
+        ],
+        [
+          "daily_ch_m30loot3_1",
+          [
+            "daily_ch_headshots_norm",
+            "daily_ch_headshots_ac_low",
+            "daily_ch_headshots_ac_med",
+            "daily_ch_headshots_ac_high",
+            "daily_ch_headshots_ac_low_hide",
+            "daily_ch_headshots_ac_med_hide",
+            "daily_ch_headshots_ac_high_hide"
+          ],
+          [
+            "daily_ch_ab_kills_ll",
+            "daily_ch_ab_kills_hl",
+            "daily_ch_ab_kills_lh",
+            "daily_ch_ab_kills_hh"
+          ],
+          "daily_ch_theater_watch",
+          "daily_ch_armored_skill",
+          "daily_ch_onevonve_perfect_win"
+        ],
+        [
+          "daily_ch_brenloot0_2",
+          [
+            "daily_ch_smg_norm",
+            "daily_ch_smg_sd_low",
+            "daily_ch_smg_sd_med",
+            "daily_ch_smg_sd_high",
+            "daily_ch_smg_sd_low_hide",
+            "daily_ch_smg_sd_med_hide",
+            "daily_ch_smg_sd_high_hide"
+          ],
+          [
+            "daily_ch_ab_headshots_ll",
+            "daily_ch_ab_headshots_hl",
+            "daily_ch_ab_headshots_lh",
+            "daily_ch_ab_headshots_hh"
+          ],
+          "daily_ch_payback_kills",
+          "daily_ch_sniper_skill",
+          "daily_ch_tdm_first"
+        ],
+        [
+          "daily_ch_winchesterloot1_2",
+          [
+            "daily_ch_ab_rifle_kills_ll",
+            "daily_ch_ab_rifle_kills_hl",
+            "daily_ch_ab_rifle_kills_lh",
+            "daily_ch_ab_rifle_kills_hh"
+          ],
+          [
+            "daily_ch_ab_assists_ll",
+            "daily_ch_ab_assists_hl",
+            "daily_ch_ab_assists_lh",
+            "daily_ch_ab_assists_hh"
+          ],
+          "daily_ch_headshots",
+          "daily_ch_1v1_wins",
+          "daily_ch_dom_wins"
+        ],
+        [
+          "daily_ch_brenloot2_1",
+          [
+            "daily_ch_ab_kc_tags_ll",
+            "daily_ch_ab_kc_tags_hl",
+            "daily_ch_ab_kc_tags_lh",
+            "daily_ch_ab_kc_tags_hh"
+          ],
+          [
+            "daily_ch_ab_sniper_kills_ll",
+            "daily_ch_ab_sniper_kills_hl",
+            "daily_ch_ab_sniper_kills_lh",
+            "daily_ch_ab_sniper_kills_hh"
+          ],
+          "daily_ch_no_sniper_mountain",
+          "daily_ch_assault_headshots",
+          "daily_ch_tdm_wins"
+        ],
+        [
+          "daily_ch_lugerloot3_2",
+          [
+            "daily_ch_ab_smg_kills_ll",
+            "daily_ch_ab_smg_kills_hl",
+            "daily_ch_ab_smg_kills_lh",
+            "daily_ch_ab_smg_kills_hh"
+          ],
+          [
+            "daily_ch_ab_lmg_kills_ll",
+            "daily_ch_ab_lmg_kills_hl",
+            "daily_ch_ab_lmg_kills_lh",
+            "daily_ch_ab_lmg_kills_hh"
+          ],
+          "daily_ch_kills",
+          "daily_ch_killstreak",
+          "daily_ch_dom_caps"
+        ],
+        [
+          "daily_ch_m30loot2_2",
+          "daily_ch_assault_kills",
+          "daily_ch_tactical_kills",
+          "daily_ch_sniper_headshots",
+          "daily_ch_grenade_tires",
+          "daily_ch_watch_sd"
+        ],
+        [
+          "daily_ch_brenloot0_2",
+          "daily_ch_shovel_kills",
+          "daily_ch_lmg_headshots",
+          "daily_ch_dive_kill",
+          "daily_ch_silenced_smg",
+          "daily_ch_3_scorestreak_streak"
+        ],
+        [
+          "daily_ch_m1911loot0_2",
+          "daily_ch_smg_kills",
+          "daily_ch_crouch_prone_kills",
+          "daily_ch_dragons_breath_kills",
+          "daily_ch_pass_hidden_item",
+          "daily_ch_collect_enemy_tags"
+        ],
+        [
+          "daily_ch_lugerloot1_1",
+          "daily_ch_lmg_kills",
+          "daily_ch_anti_crouch_prone",
+          "daily_ch_multikills",
+          "daily_ch_3_1_kd",
+          "daily_ch_destroy_scorestreaks"
+        ],
+        [
+          "daily_ch_lewisloot2_1",
+          "daily_ch_shotgun_kills",
+          "daily_ch_bullet_pen_kills",
+          "daily_ch_bayonet_charge_kills",
+          "daily_ch_play_of_the_game",
+          "daily_ch_dom_multikill"
+        ],
+        [
+          "daily_ch_m1911loot2_2",
+          "daily_ch_pistol_kills",
+          "daily_ch_stick_kills",
+          "daily_ch_dom_first",
+          "daily_ch_ffa_killer",
+          "daily_ch_collect_ally_tags"
+        ],
+        [
+          "daily_ch_m30loot2_1",
+          "daily_ch_backfire_kills",
+          "daily_ch_ffa_first",
+          "daily_ch_ctf_kill_carriers",
+          "daily_ch_sd_plants",
+          "daily_ch_supply_drop_group"
+        ],
+        [
+          "daily_ch_barloot1_2",
+          "daily_ch_launcher_kills",
+          "daily_ch_kingslayer_kills",
+          "daily_ch_kc_wins",
+          "daily_ch_hp_kills_on_point",
+          "daily_ch_streak_training"
+        ],
+        [
+          "daily_ch_winchesterloot0_2",
+          "daily_ch_sniper_kills",
+          "daily_ch_longshot_medals",
+          "daily_ch_ctf_wins",
+          "daily_ch_sd_killer",
+          "daily_ch_war_kills"
+        ],
+        [
+          "daily_ch_karloot2_1",
+          [
+            "daily_ch_rifle_norm",
+            "daily_ch_rifle_sd_low",
+            "daily_ch_rifle_sd_med",
+            "daily_ch_rifle_sd_high",
+            "daily_ch_rifle_sd_low_hide",
+            "daily_ch_rifle_sd_med_hide",
+            "daily_ch_rifle_sd_high_hide"
+          ],
+          [
+            "daily_ch_kills_norm",
+            "daily_ch_kills_ac_low",
+            "daily_ch_kills_ac_med",
+            "daily_ch_kills_ac_high",
+            "daily_ch_kills_ac_low_hide",
+            "daily_ch_kills_ac_med_hide",
+            "daily_ch_kills_ac_high_hide"
+          ],
+          "daily_ch_payback_kills",
+          "daily_ch_theater_watch",
+          "daily_ch_tdm_first"
+        ],
+        [
+          "daily_ch_brenloot0_1",
+          "daily_ch_equipment_kills",
+          "daily_ch_throwback_kills",
+          "daily_ch_hp_wins",
+          "daily_ch_war_construct",
+          "daily_ch_sd_melee"
+        ],
+        [
+          "daily_ch_m30loot1_2",
+          "daily_ch_no_rifle_infantry",
+          "daily_ch_sd_wins",
+          "daily_ch_war_turret_kills",
+          "daily_ch_ctf_flags",
+          "daily_ch_headshots2"
+        ],
+        [
+          "daily_ch_lugerloot0_1",
+          "daily_ch_no_smg_airborne",
+          "daily_ch_gridiron_wins",
+          "daily_ch_war_tank_kills",
+          "daily_ch_dom_points",
+          "daily_ch_war_headshots"
         ]
       ]
     },
@@ -3404,35 +5809,159 @@
       "activationLimit": 3,
       "sets": [
         [
-          "weekly_ch_kills",
-          "weekly_ch_infantry_kills",
-          "weekly_ch_hipfire_dlc2"
+          "weekly_ch_fire_kills",
+          "weekly_ch_scorestreak_calls",
+          "weekly_ch_explosive_kills"
+        ],
+        [
+          "weekly_ch_cav_assists",
+          "weekly_ch_ab_warwins",
+          "weekly_ch_long_range_kills"
+        ],
+        [
+          "weekly_ch_cav_kills",
+          "weekly_ch_explosive_kills",
+          "weekly_ch_pistol_kills_dlc1"
         ],
         [
           "weekly_ch_airborne_kills",
-          "weekly_ch_pistol_kills_dlc1",
-          "weekly_ch_cav_assists"
+          "weekly_ch_fire_kills",
+          "weekly_ch_pistol_headshots_dlc1"
         ],
         [
+          "weekly_ch_hc_kills_dlc2",
+          "weekly_ch_infantry_kills",
+          "weekly_ch_range_sequence"
+        ],
+        [
+          "weekly_ch_cav_assists",
+          "weekly_ch_ab_warwins",
+          "weekly_ch_explosive_kills"
+        ],
+        [
+          "weekly_ch_hipfire_dlc2",
           "weekly_ch_armored_kills",
-          "weekly_ch_long_range_kills",
-          "weekly_ch_hc_kills_dlc2"
+          "weekly_ch_scorestreak_calls"
         ],
         [
           "weekly_ch_mountain_kills",
-          "weekly_ch_pistol_headshots_dlc1",
-          "weekly_ch_ab_warwins"
+          "weekly_ch_kills",
+          "weekly_ch_wins"
         ],
         [
+          "weekly_ch_cav_kills",
+          "weekly_ch_rank_up",
+          "weekly_ch_onevone_wins"
+        ],
+        [
+          "weekly_ch_cav_assists",
+          "weekly_ch_ab_warwins",
+          "weekly_ch_explosive_kills"
+        ],
+        [
+          "weekly_ch_hc_kills_dlc2",
           "weekly_ch_expeditionary_kills",
-          "weekly_ch_resistance_kills_dlc1",
-          "weekly_ch_cav_kills"
+          "weekly_ch_objective_wins"
         ],
         [
+          "weekly_ch_resistance_kills_dlc1",
+          "weekly_ch_multi_kill",
+          "weekly_ch_dom_kills"
+        ],
+        [
+          "weekly_ch_hipfire_dlc2",
+          "weekly_ch_resistance_skill_dlc1",
+          "weekly_ch_hp_kills"
+        ],
+        [
+          "weekly_ch_10killstreaks_dlc2",
+          "weekly_ch_wins_dlc2",
+          "weekly_ch_kills_dlc2"
+        ],
+        [
+          "weekly_ch_cav_kills",
+          "weekly_ch_streaks_dlc2",
+          "weekly_ch_wanderlust_kills"
+        ],
+        [
+          "weekly_ch_cav_streaks",
+          "weekly_ch_ab_tdmkills",
+          "weekly_ch_ab_globalkills"
+        ],
+        [
+          "weekly_ch_hc_kills_dlc2",
+          "weekly_ch_ab_domkills",
+          "weekly_ch_ab_tdmwins"
+        ],
+        [
+          "weekly_ch_ab_warkills",
+          "weekly_ch_ab_domwins",
+          "weekly_ch_kills_tdm"
+        ],
+        [
+          "weekly_ch_hipfire_dlc2",
+          "weekly_ch_ab_globalwins",
+          "weekly_ch_cav_assists"
+        ],
+        [
+          "weekly_ch_ab_warwins",
           "weekly_ch_explosive_kills",
+          "weekly_ch_airborne_kills"
+        ],
+        [
+          "weekly_ch_cav_kills",
           "weekly_ch_fire_kills",
-          "weekly_ch_resistance_skill_dlc1"
+          "weekly_ch_pistol_kills_dlc1"
+        ],
+        [
+          "weekly_ch_multi_kill",
+          "weekly_ch_onevone_wins",
+          "weekly_ch_objective_wins"
+        ],
+        [
+          "weekly_ch_fire_kills",
+          "weekly_ch_scorestreak_calls",
+          "weekly_ch_explosive_kills"
+        ],
+        [
+          "weekly_ch_wins",
+          "weekly_ch_kills",
+          "weekly_ch_kills_tdm"
+        ],
+        [
+          "weekly_ch_multi_kill",
+          "weekly_ch_wins",
+          "weekly_ch_explosive_kills"
         ]
+      ],
+      "annualWeeks": [
+        {
+          "month": 12,
+          "day": 12,
+          "set": [
+            "weekly_ch_winter_infantry_kills",
+            "weekly_ch_winter_armored_kills",
+            "weekly_ch_long_range_kills"
+          ]
+        },
+        {
+          "month": 12,
+          "day": 19,
+          "set": [
+            "weekly_ch_winter_airborne_kills",
+            "weekly_ch_winter_mountain_kills",
+            "weekly_ch_wins"
+          ]
+        },
+        {
+          "month": 1,
+          "day": 2,
+          "set": [
+            "weekly_ch_winter_infantry_kills",
+            "weekly_ch_winter_airborne_kills",
+            "weekly_ch_winter_mountain_kills"
+          ]
+        }
       ]
     },
     {
