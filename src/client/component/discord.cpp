@@ -7,6 +7,8 @@
 #include "scheduler.hpp"
 #include "upnp.hpp"
 
+#include "game/content.hpp"
+#include "game/content_manifest.hpp"
 #include "game/mode_switch_arguments.hpp"
 #include "game/party_invite.hpp"
 #include "game/player_profile.hpp"
@@ -182,6 +184,58 @@ namespace discord
 				&& endpoint == advertised_endpoint && host_invite_token() == advertised_token;
 		}
 
+		std::string get_custom_map_title(const discord_presence& source)
+		{
+			if (stopping || !game::environment::uses_multiplayer_binary()
+				|| game::virtual_lobby_loaded() || !game::CL_IsLocalClientInGame(game::LOCAL_CLIENT_0))
+			{
+				return {};
+			}
+
+			// MP marks its final activity with this secret before shutting down (1E15F0).
+			if (source.match_secret && std::strcmp(source.match_secret, "signoff") == 0)
+			{
+				return {};
+			}
+
+			const auto& mode = game::environment::get_online_mode_info();
+			const auto map = content::map_id_for_mode(party::loaded_map_name(), mode.token);
+			if (map.empty() || content::is_stock_map_zone(map))
+			{
+				return {};
+			}
+
+			const auto* display_name = game::UI_GetMapDisplayName(map.c_str());
+			const auto title = display_name ? content::display_title(display_name, map) : map;
+			// Discord requires at least two characters. Count leading bytes in the validated UTF-8 title.
+			const auto characters = std::ranges::count_if(title, [](const unsigned char byte)
+			{
+				return (byte & 0xC0) != 0x80;
+			});
+
+			return characters >= 2 ? title : map;
+		}
+
+		std::string get_custom_map_details(const std::string& title)
+		{
+			const auto gametype = party::loaded_gametype();
+			const auto* display_name = game::environment::is_zombies()
+				? game::UI_SafeTranslateString("PRESENCE_ZOMBIES")
+				: game::UI_GetCustomizedGameTypeDefaultDisplayName(gametype.c_str());
+			const auto mode = content::display_title(display_name ? display_name : "", gametype);
+			const auto* format = game::UI_SafeTranslateString("PRESENCE_PLAYINGMP");
+			if (mode.empty() || !format || !std::strstr(format, "&&1") || !std::strstr(format, "&&2"))
+			{
+				return title;
+			}
+
+			// Stock passes the gametype as &&1 and the map as &&2, in the player's language.
+			game::ConversionArguments args{2, {mode.c_str(), title.c_str()}};
+			char details[256]{};
+			game::UI_ReplaceConversions(format, &args, details, sizeof(details));
+			return content::display_title(details, title);
+		}
+
 		discord_presence adapt_presence(const discord_presence& source, const presence_visibility visibility)
 		{
 			auto value = source;
@@ -266,8 +320,20 @@ namespace discord
 		{
 			const auto visibility = get_presence_visibility();
 			auto value = adapt_presence(source, visibility);
+			const auto title = visibility == presence_visibility::full ? get_custom_map_title(source) : std::string{};
+			std::string details;
+			if (!title.empty())
+			{
+				details = get_custom_map_details(title);
+				value.details = details.c_str();
+				value.large_image = "s2x";
+				value.large_text = title.c_str();
+				value.small_image = value.small_text = nullptr;
+			}
+
 			auto signature = join_secret + "|" + std::to_string(value.party_size)
-				+ "|" + std::to_string(value.party_max) + "|" + std::to_string(static_cast<int>(visibility));
+				+ "|" + std::to_string(value.party_max) + "|" + std::to_string(static_cast<int>(visibility))
+				+ "|" + title + "|" + details;
 			if (!force && signature == last_signature)
 			{
 				return 0;
