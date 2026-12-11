@@ -37,6 +37,7 @@ namespace fastfiles
 	void enum_asset_entries(game::XAssetType type, const std::function<void(game::XAssetEntry*)>& callback,
 		bool include_override);
 	void get_asset_counts(int (&counts)[game::ASSET_TYPE_COUNT]);
+	void reallocate_weapon_pool();
 	int get_pool_size(game::XAssetType type);
 
 	void reload_mod_zone(const std::function<void()>& on_loaded);
