@@ -30,6 +30,7 @@ namespace gsc
 	void clear_devmap();
 
 	void scr_error(const char* error);
+	const char* get_code_pos(unsigned int index);
 	void override_function(const std::string& name, game::BuiltinFunction func);
 	void add_function(const std::string& name, game::BuiltinFunction function);
 }
