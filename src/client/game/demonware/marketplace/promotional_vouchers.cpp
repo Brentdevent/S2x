@@ -53,6 +53,12 @@ namespace demonware::promotional_vouchers
 				voucher_batch{"promotions:zombies-preorder:delivery", {
 					{0x80007A, {0x800092, 0x600290}, true}, // Nazi Zombies Pack and the shared Geistkraft camo used by Weapon Build Kits
 				}},
+				voucher_batch{"promotions:special-camos:delivery", {
+					{0x800084, {0x6002B0}, true}, // Bomb Voyage (Twitch Prime)
+					{0x8001DF, {0x7040018}, true}, // Beachside (Days of Summer)
+					{0x80020D, {0x7040021}, true}, // Redacted (Covert Storm)
+					{0x80022C, {0x7040023}, true}, // Devil's Candy (Halloween Scream)
+				}},
 			};
 			return batches;
 		}
