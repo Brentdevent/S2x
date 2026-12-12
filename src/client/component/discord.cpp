@@ -9,6 +9,7 @@
 
 #include "game/content.hpp"
 #include "game/content_manifest.hpp"
+#include "game/game.hpp"
 #include "game/mode_switch_arguments.hpp"
 #include "game/party_invite.hpp"
 #include "game/player_profile.hpp"
@@ -44,7 +45,6 @@ namespace discord
 		const game::symbol<void()> clear_requests{0x1E1B80};
 		const game::symbol<int(int)> profile_presence{0x46A5E0};
 		const game::symbol<bool()> profile_allows_join{0x1E5980};
-		const game::symbol<int(const game::SessionData*)> invites_blocked{0x827570};
 		const game::symbol<std::uint32_t()> host_invite_token{0x1E4A10};
 		const game::symbol<long(const wchar_t*, const wchar_t*)> register_launch{0x1997B0, 0x39050};
 
@@ -162,9 +162,9 @@ namespace discord
 				return false;
 			}
 
-			const auto* session = utils::hook::invoke<const game::SessionData*>(0x470F50_g, party_data);
+			const auto* session = game::Lobby_GetSessionData(party_data);
 
-			if (!session || invites_blocked(session) || !host_invite_token())
+			if (!session || game::Session_AreInvitesBlocked(session) || !host_invite_token())
 			{
 				return false;
 			}
