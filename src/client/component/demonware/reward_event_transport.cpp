@@ -65,7 +65,7 @@ namespace reward_event_relay
 
 		std::uint32_t match_clock()
 		{
-			return *reinterpret_cast<const std::uint32_t*>(0xA0E571C_g);
+			return static_cast<std::uint32_t>(*game::mp::level_time);
 		}
 
 		std::uint32_t elapsed_seconds(const event_stream& stream)
