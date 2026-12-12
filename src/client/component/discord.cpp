@@ -54,12 +54,36 @@ namespace discord
 		bool stopping{};
 		discord_handlers stock_handlers{};
 
-		std::string advertised_session;
-		std::string advertised_endpoint;
-		std::uint32_t advertised_token{};
-		std::string join_secret;
-		std::string last_signature;
-		std::uint64_t refresh_at{};
+		enum class presence_visibility
+		{
+			none,
+			minimal,
+			full,
+		};
+
+		struct advertised_party
+		{
+			std::string session_id;
+			std::string endpoint;
+			std::uint32_t token{};
+			std::string join_secret;
+			std::uint64_t refresh_at{};
+		};
+
+		struct presence_signature
+		{
+			presence_visibility visibility;
+			int party_size;
+			int party_max;
+			std::string join_secret;
+			std::string title;
+			std::string details;
+
+			bool operator==(const presence_signature&) const = default;
+		};
+
+		advertised_party advertised;
+		std::optional<presence_signature> last_signature;
 
 		void register_settings()
 		{
@@ -76,13 +100,6 @@ namespace discord
 			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(
 				std::chrono::system_clock::now().time_since_epoch()).count());
 		}
-
-		enum class presence_visibility
-		{
-			none,
-			minimal,
-			full,
-		};
 
 		presence_visibility get_presence_visibility()
 		{
@@ -138,8 +155,8 @@ namespace discord
 			std::string endpoint;
 
 			return get_presence_visibility() == presence_visibility::full
-				&& can_invite(info, endpoint) && info.session.session_id == advertised_session
-				&& endpoint == advertised_endpoint && host_invite_token() == advertised_token;
+				&& can_invite(info, endpoint) && info.session.session_id == advertised.session_id
+				&& endpoint == advertised.endpoint && host_invite_token() == advertised.token;
 		}
 
 		std::string get_custom_map_title(const discord_presence& source)
@@ -229,9 +246,14 @@ namespace discord
 			value.party_size = value.party_max = 0;
 			value.match_secret = value.join_secret = value.spectate_secret = nullptr;
 
+			return value;
+		}
+
+		void update_party(discord_presence& value, const presence_visibility visibility)
+		{
 			if (game::environment::is_singleplayer())
 			{
-				return value;
+				return;
 			}
 
 			party::session::connect_info info{};
@@ -240,58 +262,53 @@ namespace discord
 			const auto session = joinable ? info.session.session_id : std::string{};
 			const auto token = joinable ? host_invite_token() : 0;
 
-			if (session != advertised_session || endpoint != advertised_endpoint || token != advertised_token)
+			if (session != advertised.session_id || endpoint != advertised.endpoint || token != advertised.token)
 			{
-				// Requests belong to one advertised session; do not offer an old
-				// request after leave, host migration, a port change or privacy change.
+				// Requests and the cached secret belong to one advertised session.
 				clear_requests();
-				advertised_session = session;
-				advertised_endpoint = endpoint;
-				advertised_token = token;
-				refresh_at = 0;
-				join_secret.clear();
+				advertised = {session, endpoint, token};
 			}
 
 			if (!joinable)
 			{
-				return value;
+				return;
 			}
 
 			const auto now = unix_time();
-
-			if (now >= refresh_at)
+			if (now >= advertised.refresh_at)
 			{
-				join_secret = party::invite::encode({game::environment::is_zombies() ? "zm" : "mp",
+				advertised.join_secret = party::invite::encode({game::environment::is_zombies() ? "zm" : "mp",
 					endpoint, session, now + party::invite::lifetime_seconds, token});
-				refresh_at = now + 60;
+				advertised.refresh_at = now + 60;
 			}
 
-			value.party_id = advertised_session.c_str();
+			value.party_id = advertised.session_id.c_str();
 			value.party_size = info.player_count;
 			value.party_max = info.max_players;
-			value.join_secret = join_secret.c_str();
-
-			return value;
+			value.join_secret = advertised.join_secret.c_str();
 		}
 
 		int publish_presence(const discord_presence& source, const bool force)
 		{
 			const auto visibility = get_presence_visibility();
 			auto value = adapt_presence(source, visibility);
-			const auto title = visibility == presence_visibility::full ? get_custom_map_title(source) : std::string{};
-			std::string details;
-			if (!title.empty())
+			update_party(value, visibility);
+
+			presence_signature signature{visibility, value.party_size, value.party_max, advertised.join_secret};
+			if (visibility == presence_visibility::full)
 			{
-				details = get_custom_map_details(title);
-				value.details = details.c_str();
+				signature.title = get_custom_map_title(source);
+			}
+
+			if (!signature.title.empty())
+			{
+				signature.details = get_custom_map_details(signature.title);
+				value.details = signature.details.c_str();
 				value.large_image = "s2x";
-				value.large_text = title.c_str();
+				value.large_text = signature.title.c_str();
 				value.small_image = value.small_text = nullptr;
 			}
 
-			auto signature = join_secret + "|" + std::to_string(value.party_size)
-				+ "|" + std::to_string(value.party_max) + "|" + std::to_string(static_cast<int>(visibility))
-				+ "|" + title + "|" + details;
 			if (!force && signature == last_signature)
 			{
 				return 0;
@@ -355,7 +372,7 @@ namespace discord
 			// The native notification and both UI response handlers check this
 			// pointer. Scope the substitution so stock presence keeps its ownership.
 			const auto previous = native_last_presence->join_secret;
-			native_last_presence->join_secret = can_join_advertised_session() ? join_secret.c_str() : nullptr;
+			native_last_presence->join_secret = can_join_advertised_session() ? advertised.join_secret.c_str() : nullptr;
 
 			return utils::finally([previous]
 			{
@@ -444,7 +461,7 @@ namespace discord
 			register_launch(utils::string::convert(application_id).c_str(), command.c_str());
 			const auto result = initialize_hook.invoke<std::intptr_t>(application_id, &adapted, 0, nullptr);
 			initialized = true;
-			last_signature.clear();
+			last_signature.reset();
 
 			return result;
 		}
@@ -457,12 +474,8 @@ namespace discord
 			}
 
 			initialized = false;
-			join_secret.clear();
-			advertised_session.clear();
-			advertised_endpoint.clear();
-			advertised_token = 0;
-			last_signature.clear();
-			refresh_at = 0;
+			advertised = {};
+			last_signature.reset();
 
 			if (game::environment::uses_multiplayer_binary())
 			{
