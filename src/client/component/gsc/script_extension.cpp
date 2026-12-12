@@ -350,24 +350,6 @@ namespace gsc
 			a.jmp(0x692547_g);
 		}
 
-		const char* get_code_pos(const unsigned int index)
-		{
-			if (index >= game::scr_VmPub->outparamcount)
-			{
-				scr_error("Scr_GetCodePos: index is out of range");
-				return nullptr;
-			}
-
-			const auto* value = &game::scr_VmPub->top[-static_cast<int>(index)];
-			if (value->type != game::VAR_FUNCTION)
-			{
-				scr_error("Scr_GetCodePos requires a function as parameter");
-				return nullptr;
-			}
-
-			return value->u.codePosValue;
-		}
-
 		void scr_replace_func()
 		{
 			const auto* what = get_code_pos(0);
@@ -379,6 +361,24 @@ namespace gsc
 
 			replaced_functions[what] = with;
 		}
+	}
+
+	const char* get_code_pos(const unsigned int index)
+	{
+		if (index >= game::scr_VmPub->outparamcount)
+		{
+			scr_error("Scr_GetCodePos: index is out of range");
+			return nullptr;
+		}
+
+		const auto* value = &game::scr_VmPub->top[-static_cast<int>(index)];
+		if (value->type != game::VAR_FUNCTION)
+		{
+			scr_error("Scr_GetCodePos requires a function as parameter");
+			return nullptr;
+		}
+
+		return value->u.codePosValue;
 	}
 
 	void add_devmap_entry(std::uint8_t* codepos, std::size_t size, const std::string& name, xsk::gsc::buffer devmap_buf)

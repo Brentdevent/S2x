@@ -1233,7 +1233,11 @@ namespace game
 
 		struct gentity_s
 		{
-			char __pad0[0x154];
+			char __pad0[0xA];
+			std::uint8_t eType;
+			char __padB[0x94 - 0xB];
+			Weapon weapon;
+			char __padA0[0x154 - 0xA0];
 			std::uint16_t linkInfo;
 			char __pad156[0x1C4 - 0x156];
 			std::uint32_t clientMask[2];
@@ -1251,9 +1255,13 @@ namespace game
 			int flags;
 			char __pad2BC[0x2DC - 0x2BC];
 			int health;
-			char __pad2E0[0x418 - 0x2E0];
+			char __pad2E0[0x408 - 0x2E0];
+			int useCount;
+			char __pad40C[0x418 - 0x40C];
 		};
 		static_assert(sizeof(gentity_s) == 0x418);
+		static_assert(offsetof(gentity_s, eType) == 0xA);
+		static_assert(offsetof(gentity_s, weapon) == 0x94);
 		static_assert(offsetof(gentity_s, linkInfo) == 0x154);
 		static_assert(offsetof(gentity_s, clientMask) == 0x1C4);
 		static_assert(offsetof(gentity_s, linked) == 0x200);
@@ -1263,6 +1271,7 @@ namespace game
 		static_assert(offsetof(gentity_s, agent) == 0x268);
 		static_assert(offsetof(gentity_s, flags) == 0x2B8);
 		static_assert(offsetof(gentity_s, health) == 0x2DC);
+		static_assert(offsetof(gentity_s, useCount) == 0x408);
 
 		struct client_t
 		{

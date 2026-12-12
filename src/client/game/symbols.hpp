@@ -254,6 +254,7 @@ namespace game
 	WEAK symbol<const float*(const float* v)> Scr_AllocVector{ 0x68BDB0, 0x492590 };
 	WEAK symbol<const char*(unsigned int index)> Scr_GetString{ 0x690C00, 0x497470 };
 	WEAK symbol<void(const char* value)> Scr_AddString{ 0x68FC30, 0x496360 };
+	WEAK symbol<void(const float* value)> Scr_AddVector{ 0x68FDE0 };
 	WEAK symbol<void(void* ent)> Scr_AddEntity{ 0x5B8290 };
 	WEAK symbol<void(int value)> Scr_AddInt{ 0x68FB50, 0x496280 };
 	WEAK symbol<scr_string_t(unsigned int index)> Scr_GetConstString{ 0x690640, 0x496E40 };
@@ -394,6 +395,9 @@ namespace game
 		WEAK symbol<void(mp::gentity_s* ent, const float* angles)> G_ClientMP_SetClientViewAngles{ 0x548930 };
 
 		WEAK symbol<Weapon(const char* name)> G_GetWeaponForName{ 0x5C4C00 };
+		WEAK symbol<mp::gentity_s*(unsigned int index)> Scr_GetEntity{ 0x5B8A10 };
+		WEAK symbol<unsigned int(mp::gentity_s* ent, int handle, unsigned int paramcount)> Scr_ExecEntThread{ 0x5B8520 };
+		WEAK symbol<const char*> scr_programBuffer{ 0xB12A070 };
 		WEAK symbol<void()> G_SetWeaponConfigstrings{ 0x55C7B0 };
 		WEAK symbol<void(unsigned int weaponIndex)> G_RegisterWeapon{ 0x55B380 };
 		WEAK symbol<Weapon(const char* name, void(*register_callback)(unsigned int weaponIndex))> BG_GetWeaponIndexForName{ 0x3B6EF0 };
