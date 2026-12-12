@@ -876,7 +876,13 @@ namespace dedicated
 				game::Cbuf_AddText(local_client, "exec default_xboxlive.cfg\n");
 			}
 
-			queue_startup_config(local_client);
+			// HQ gets its publisher defaults during virtual lobby startup. Queue its
+			// config just before the full hub starts so the scripts see the owner's values.
+			if (!headquarters::is_host())
+			{
+				queue_startup_config(local_client);
+			}
+
 			game::Cbuf_AddText(local_client, "virtuallobby\n");
 		}
 
@@ -911,6 +917,7 @@ namespace dedicated
 
 				if (headquarters::is_host())
 				{
+					queue_startup_config(game::LOCAL_CLIENT_0);
 					headquarters::start();
 				}
 				else
