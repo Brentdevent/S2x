@@ -2,6 +2,7 @@
 #include "loader/component_loader.hpp"
 
 #include "game/game.hpp"
+#include "game/string_table.hpp"
 
 #include "console/console.hpp"
 #include "dvars.hpp"
@@ -12,6 +13,21 @@ namespace patches
 {
 	namespace
 	{
+		const char* camo_zombies_only_stub(const game::StringTable* table, const int row, const int column)
+		{
+			const auto* flag = utils::hook::invoke<const char*>(0x763510_g, table, row, column);
+			if (std::strcmp(flag, "1") != 0)
+			{
+				return flag;
+			}
+
+			// Weapon Build Kits camos have both a display name and an icon.
+			// Keep unnamed Zombies effects out of the multiplayer material list.
+			const auto* name = game::string_table::get_cell(table, row, 2);
+			const auto* icon = game::string_table::get_cell(table, row, 4);
+			return name && *name && icon && *icon ? "0" : flag;
+		}
+
 		void lobby_client_state_stub(utils::hook::assembler& a)
 		{
 			const auto no_client = a.new_label();
@@ -118,6 +134,12 @@ namespace patches
 
 			utils::hook::nop(0x8F4E66_g, 10);
 			utils::hook::jump(0x8F4E66_g, utils::hook::assemble(occlusion_query_wait_stub));
+
+			if (game::environment::is_multiplayer() && !game::environment::is_dedicated())
+			{
+				// Only the renderer's read of mp/camoTable.csv column 11 skips these materials.
+				utils::hook::call(0x5C5857_g, camo_zombies_only_stub);
+			}
 
 			// unlock safeArea_*
 			utils::hook::jump(0x46E271_g, 0x46E2B7_g);
