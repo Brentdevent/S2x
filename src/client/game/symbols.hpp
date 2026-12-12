@@ -382,8 +382,8 @@ namespace game
 	namespace mp
 	{
 		WEAK symbol<void(mp::client_t* client, const char* reason, std::uint8_t notify)> SV_DropClient{ 0xF4030 };
-		WEAK symbol<void(mp::client_t* client)> SV_SendClientGameState{ 0xF5E90 };
 		WEAK symbol<const char*(char clientNum, int scriptPersId)> ClientConnect{ 0x546E20 };
+		WEAK symbol<void(unsigned int index, char* buffer, int size)> SV_GetConfigstring{ 0x6DADE0 };
 		WEAK symbol<void(unsigned int index, const char* value)> SV_SetConfigstring{ 0x6DBAC0 };
 		WEAK symbol<const char*(const char* info, const char* key)> Info_ValueForKey{ 0x76D2A0 };
 		WEAK symbol<unsigned int(unsigned int settingsIndex)> SV_AgentGetMaxAgents{ 0x69E6C0 };
@@ -397,6 +397,8 @@ namespace game
 		WEAK symbol<void()> G_SetWeaponConfigstrings{ 0x55C7B0 };
 		WEAK symbol<void(unsigned int weaponIndex)> G_RegisterWeapon{ 0x55B380 };
 		WEAK symbol<Weapon(const char* name, void(*register_callback)(unsigned int weaponIndex))> BG_GetWeaponIndexForName{ 0x3B6EF0 };
+		WEAK symbol<int(unsigned int index)> ConfigStringUsesNetConstStrings{ 0xDFC80 };
+		WEAK symbol<void(int localClientNum)> CG_ConfigStringModified{ 0x431740 };
 		WEAK symbol<const char*(unsigned int index)> CL_GetConfigString{ 0x79160 };
 		WEAK symbol<void(int localClientNum, unsigned int weaponIndex)> CG_SetupWeaponConfigString{ 0x524A0 };
 		WEAK symbol<void()> CG_RefreshWeaponHud{ 0x4E510 };
