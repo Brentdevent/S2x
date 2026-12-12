@@ -28,6 +28,26 @@ namespace patches
 			return name && *name && icon && *icon ? "0" : flag;
 		}
 
+		const float* camo_constant_stub(const game::Material* material, const std::uint32_t hash)
+		{
+			constexpr auto emissive_shader_params_1 = 0x78BA7ADFu; // emissiveShaderParams1
+			constexpr auto geistkraft_mp_scale = 128.0f;
+
+			const auto* value = utils::hook::invoke<const float*>(0x7B6540_g, material, hash);
+			if (!value || hash != emissive_shader_params_1 || !material->name
+				|| std::strcmp(material->name, "camo_zom_preorder_01") != 0)
+			{
+				return value;
+			}
+
+			// Geistkraft has no base color overlay. Boost its glow (emissiveShaderParams1.x)
+			// for MP lighting. The caller copies all four floats before sharing identical buffers.
+			static thread_local game::vec4_t adjusted;
+			std::copy_n(value, std::size(adjusted), adjusted);
+			adjusted[0] *= geistkraft_mp_scale;
+			return adjusted;
+		}
+
 		void lobby_client_state_stub(utils::hook::assembler& a)
 		{
 			const auto no_client = a.new_label();
@@ -139,6 +159,9 @@ namespace patches
 			{
 				// Only the renderer's read of mp/camoTable.csv column 11 skips these materials.
 				utils::hook::call(0x5C5857_g, camo_zombies_only_stub);
+
+				// Adjust only the camo registration lookup, leaving the source material untouched.
+				utils::hook::call(0x5C26B5_g, camo_constant_stub);
 			}
 
 			// unlock safeArea_*
