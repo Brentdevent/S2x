@@ -111,24 +111,6 @@ namespace weapon
 			return weapons;
 		}
 
-		const char* registered_weapon_name(const unsigned int id)
-		{
-			if (id >= local_weapon_capacity || id > *game::mp::bg_lastParsedWeaponIndex)
-			{
-				return "";
-			}
-
-			const auto def = game::mp::bg_weaponCompleteDefs.get()[id];
-			if (!def.data)
-			{
-				return "";
-			}
-
-			game::XAsset asset{game::ASSET_TYPE_WEAPON, def};
-			const auto* name = game::DB_GetXAssetName(&asset);
-			return name && *name != ',' ? name : "";
-		}
-
 		const char* client_weapon_name(const unsigned int index)
 		{
 			return game::mp::CL_GetConfigString(weapon_configstring(index - weapon_configstring_base));
@@ -387,6 +369,24 @@ namespace weapon
 				scheduler::once(register_weapon_capacity, scheduler::main);
 			}
 		}
+	}
+
+	const char* registered_weapon_name(const unsigned int id)
+	{
+		if (id >= local_weapon_capacity || id > *game::mp::bg_lastParsedWeaponIndex)
+		{
+			return "";
+		}
+
+		const auto def = game::mp::bg_weaponCompleteDefs.get()[id];
+		if (!def.data)
+		{
+			return "";
+		}
+
+		game::XAsset asset{game::ASSET_TYPE_WEAPON, def};
+		const auto* name = game::DB_GetXAssetName(&asset);
+		return name && *name != ',' ? name : "";
 	}
 
 	class component final : public generic_component

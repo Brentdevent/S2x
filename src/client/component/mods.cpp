@@ -12,6 +12,7 @@
 #include "filesystem.hpp"
 #include "mods.hpp"
 #include "scheduler.hpp"
+#include "sustained_fire.hpp"
 #include "ui_scripting.hpp"
 
 #include "console/console.hpp"
@@ -23,6 +24,9 @@
 
 namespace mods
 {
+	static mod_info read_mod_info(const std::string& name, const std::filesystem::path& path,
+		sustained_fire::profile* profile);
+
 	namespace
 	{
 		std::string loaded_mod;
@@ -182,9 +186,13 @@ namespace mods
 				filesystem::register_path(loaded_mod_path);
 			}
 
+			sustained_fire::profile profile;
+			const auto info = read_mod_info(name, path, &profile);
+			sustained_fire::set_profile(std::move(profile));
+
 			if (!game::environment::is_dedicated())
 			{
-				branding::set_mod_name(name.empty() ? "" : get_mod_info(name, path).name);
+				branding::set_mod_name(info.name);
 			}
 		}
 
@@ -371,6 +379,12 @@ namespace mods
 
 	mod_info get_mod_info(const std::string& name, const std::filesystem::path& path)
 	{
+		return read_mod_info(name, path, nullptr);
+	}
+
+	static mod_info read_mod_info(const std::string& name, const std::filesystem::path& path,
+		sustained_fire::profile* profile)
+	{
 		mod_info info{};
 		info.name = name;
 		info.description = "No description provided.";
@@ -399,6 +413,11 @@ namespace mods
 		info.description = read_string_member(document, "description", info.description);
 		info.author = read_string_member(document, "author");
 		info.version = read_string_member(document, "version");
+
+		if (profile)
+		{
+			*profile = sustained_fire::read_profile(document);
+		}
 
 		return info;
 	}

@@ -790,6 +790,17 @@ namespace game
 		const char* name;
 	}; static_assert(offsetof(LocalizeEntry, name) == 0x8);
 
+	struct XAnimParts
+	{
+		const char* name;
+		char __pad8[0xE - 0x8];
+		std::uint16_t numframes;
+		char __pad10[0x3C - 0x10];
+		float framerate;
+	};
+	static_assert(offsetof(XAnimParts, numframes) == 0xE);
+	static_assert(offsetof(XAnimParts, framerate) == 0x3C);
+
 	struct FxEffectDef
 	{
 		const char* name;
@@ -1192,6 +1203,13 @@ namespace game
 
 	namespace mp
 	{
+		struct weaponState_t
+		{
+			unsigned int weapAnim;
+			char __pad4[0x24 - 0x4];
+		};
+		static_assert(sizeof(weaponState_t) == 0x24);
+
 		struct playerState_s
 		{
 			char clientNum;
@@ -1205,6 +1223,10 @@ namespace game
 			vec3_t viewangles;
 			char __pad24C[0x2C8 - 0x24C];
 			int health;
+			char __pad2CC[0x3E8 - 0x2CC];
+			weaponState_t weaponState[2];
+			char __pad430[0x5F4 - 0x430];
+			unsigned int weapFlags;
 
 			// ... incomplete
 		};
@@ -1212,6 +1234,29 @@ namespace game
 		static_assert(offsetof(playerState_s, origin) == 0x84);
 		static_assert(offsetof(playerState_s, viewangles) == 0x240);
 		static_assert(offsetof(playerState_s, health) == 0x2C8);
+		static_assert(offsetof(playerState_s, weaponState) == 0x3E8);
+		static_assert(offsetof(playerState_s, weapFlags) == 0x5F4);
+
+		struct cg_t
+		{
+			playerState_s predictedPlayerState;
+			char __pad5F8[0x1E6B7C - sizeof(playerState_s)];
+			int time;
+			char __pad1E6B80[0x261200 - 0x1E6B80];
+			Weapon previousWeapon;
+		};
+		static_assert(offsetof(cg_t, time) == 0x1E6B7C);
+		static_assert(offsetof(cg_t, previousWeapon) == 0x261200);
+
+		struct viewModelInfo_t
+		{
+			DObj* model;
+			char __pad8[0x18 - 0x8];
+			unsigned int weapAnim;
+			char __pad1C[0x430 - 0x1C];
+		};
+		static_assert(offsetof(viewModelInfo_t, weapAnim) == 0x18);
+		static_assert(sizeof(viewModelInfo_t) == 0x430);
 
 		struct gclient_s
 		{
