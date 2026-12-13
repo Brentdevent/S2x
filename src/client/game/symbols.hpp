@@ -254,6 +254,9 @@ namespace game
 	WEAK symbol<const float*(const float* v)> Scr_AllocVector{ 0x68BDB0, 0x492590 };
 	WEAK symbol<const char*(unsigned int index)> Scr_GetString{ 0x690C00, 0x497470 };
 	WEAK symbol<void(const char* value)> Scr_AddString{ 0x68FC30, 0x496360 };
+	WEAK symbol<void(const float* value)> Scr_AddVector{ 0x68FDE0 };
+	WEAK symbol<void(const float* start, const float* end, const Trace* trace)> Scr_AddTrace{ 0x59EA00 };
+	WEAK symbol<void(unsigned int stringValue)> Scr_AddArrayStringIndexed{ 0x68F880 };
 	WEAK symbol<void(void* ent)> Scr_AddEntity{ 0x5B8290 };
 	WEAK symbol<void(int value)> Scr_AddInt{ 0x68FB50, 0x496280 };
 	WEAK symbol<scr_string_t(unsigned int index)> Scr_GetConstString{ 0x690640, 0x496E40 };
@@ -313,6 +316,7 @@ namespace game
 	WEAK symbol<void(int clearScripts)> G_ShutdownGame{ 0x562920, 0x3768C0 };
 
 	WEAK symbol<const char*()> CM_EntityString{ 0x63DC30, 0x459290 };
+	WEAK symbol<unsigned short(const Trace* trace)> Trace_GetEntityHitId{ 0x647A50 };
 	
 	WEAK symbol<void*> g_scr_func_table{ 0xAC9BE40, 0x9D1E000 };
 	WEAK symbol<void*> g_scr_meth_table{ 0xAC9DC70, 0x9D1FE30 };
@@ -393,6 +397,11 @@ namespace game
 		WEAK symbol<void(mp::gentity_s* ent, const float* origin, int toggleTeleportBit)> G_ClientMP_SetClientOrigin{ 0x548820 };
 		WEAK symbol<void(mp::gentity_s* ent, const float* angles)> G_ClientMP_SetClientViewAngles{ 0x548930 };
 
+		WEAK symbol<mp::gentity_s*(unsigned int index)> Scr_GetEntity{ 0x5B8A10 };
+		WEAK symbol<unsigned int(mp::gentity_s* ent, int handle, unsigned int paramcount)> Scr_ExecEntThread{ 0x5B8520 };
+
+		WEAK symbol<void(mp::gentity_s* ent)> G_Missile_DestroyPhysics{ 0x567700 };
+		WEAK symbol<void(mp::gentity_s* ent)> G_FreeEntity{ 0x5C07D0 };
 		WEAK symbol<Weapon(const char* name)> G_GetWeaponForName{ 0x5C4C00 };
 		WEAK symbol<void()> G_SetWeaponConfigstrings{ 0x55C7B0 };
 		WEAK symbol<void(unsigned int weaponIndex)> G_RegisterWeapon{ 0x55B380 };
@@ -439,6 +448,10 @@ namespace game
 		WEAK symbol<int> svs_time{ 0xC5FBA44 };
 		WEAK symbol<mp::client_t*> svs_clients{ 0xC5FBA58 };
 		WEAK symbol<mp::gentity_s> g_entities{ 0x9ED4430 };
+		WEAK symbol<int> level_time{ 0xA0E571C };
+		WEAK symbol<int> level_previousTime{ 0xA0E5720 };
+		WEAK symbol<const char*> scr_programBuffer{ 0xB12A070 };
+		WEAK symbol<scr_string_t> scr_const_death{ 0xA6002EC };
 		// Level object ID used by Scr_NotifyLevel (0x691560).
 		WEAK symbol<unsigned int> levelEntityId{ 0xB12A030 };
 

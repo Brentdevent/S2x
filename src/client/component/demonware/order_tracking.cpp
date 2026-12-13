@@ -324,7 +324,7 @@ namespace order_progress
 		std::uint32_t match_clock()
 		{
 			// Same server clock as the AE countdown at 0x1437E0 / 0x144390
-			return *reinterpret_cast<const std::uint32_t*>(0xA0E571C_g);
+			return static_cast<std::uint32_t>(*game::mp::level_time);
 		}
 
 		std::vector<progress::usage> current_usage()
