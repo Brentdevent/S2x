@@ -206,6 +206,7 @@ namespace game
 	WEAK symbol<void*(int localClientNum)> Lobby_GetLocalClientData{ 0x470D30 };
 	WEAK symbol<unsigned int(void* localClientData)> Lobby_GetGameSettingsIndex{ 0x470D50 };
 	WEAK symbol<PartyData*(void* localClientData)> Lobby_GetPartyDataFromLocalClient{ 0x470F20 };
+	WEAK symbol<const SessionData*(PartyData* partyData)> Lobby_GetSessionData{ 0x470F50 };
 	WEAK symbol<PartyData*()> Party_GetPrivatePartyData{ 0x47E350 };
 	WEAK symbol<PartyData*()> Live_GetGameParty{ 0x789620 };
 	WEAK symbol<std::uint8_t(PartyData* partyData, std::uint64_t xuid)> Party_FindMemberByXUID{ 0x6FDDA0 };
@@ -240,6 +241,7 @@ namespace game
 	WEAK symbol<void(PartyData* partyData, const char* gametype)> Party_SetGameType{ 0x1973A0 };
 	WEAK symbol<void(PartyData* partyData, const char* mapname)> Party_SetMapName{ 0x1973C0 };
 	WEAK symbol<SessionData*(int sessionIndex)> Session_GetData{ 0x6FDE10 };
+	WEAK symbol<int(const SessionData* session)> Session_AreInvitesBlocked{ 0x827570 };
 	WEAK symbol<void(const void* address, char* buffer)> Session_HostAddressToString{ 0x66EDD0 };
 	WEAK symbol<void(const void* key, char* buffer)> Session_KeyToString{ 0x66D970 };
 	WEAK symbol<void(std::uint64_t sessionId, char* buffer)> Session_IdToString{ 0x66D9B0 };
