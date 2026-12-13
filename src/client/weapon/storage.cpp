@@ -291,7 +291,7 @@ namespace weapon
 			return true;
 		}
 
-		console::warn("Unexpected weapon call at 0x%X. Keeping stock slots.\n", site);
+		console::warn("Unexpected weapon call at 0x%X.\n", site);
 		return false;
 	}
 

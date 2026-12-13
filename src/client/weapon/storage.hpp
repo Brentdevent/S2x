@@ -8,6 +8,7 @@ namespace weapon
 	inline constexpr unsigned int stock_configstrings = 7010;
 	inline constexpr unsigned int configstring_count = stock_configstrings + (expanded_slots - stock_slots);
 
+	const char* registered_weapon_name(unsigned int id);
 	bool check_call(std::uint32_t site, const void* target);
 	bool expand_storage(bool dedicated);
 	void set_obituary_weapon_count(unsigned int count);
