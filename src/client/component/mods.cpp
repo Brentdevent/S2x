@@ -12,11 +12,11 @@
 #include "filesystem.hpp"
 #include "mods.hpp"
 #include "scheduler.hpp"
-#include "sustained_fire.hpp"
 #include "ui_scripting.hpp"
 
 #include "console/console.hpp"
 
+#include <utils/cryptography.hpp>
 #include <utils/flags.hpp>
 #include <utils/io.hpp>
 #include <utils/nt.hpp>
@@ -25,12 +25,14 @@
 namespace mods
 {
 	static mod_info read_mod_info(const std::string& name, const std::filesystem::path& path,
-		sustained_fire::profile* profile);
+		rapidjson::Document& document, std::string& data);
 
 	namespace
 	{
 		std::string loaded_mod;
 		std::filesystem::path loaded_mod_path;
+		std::string loaded_metadata_hash;
+		std::vector<std::function<void(const rapidjson::Value*)>> mod_callbacks;
 		bool changing{};
 
 		std::filesystem::path get_mods_directory()
@@ -186,9 +188,15 @@ namespace mods
 				filesystem::register_path(loaded_mod_path);
 			}
 
-			sustained_fire::profile profile;
-			const auto info = read_mod_info(name, path, &profile);
-			sustained_fire::set_profile(std::move(profile));
+			rapidjson::Document document;
+			std::string data;
+			const auto info = read_mod_info(name, path, document, data);
+			loaded_metadata_hash = info.valid ? utils::string::to_lower(utils::cryptography::sha256::compute(data, true)) : "";
+
+			for (const auto& callback : mod_callbacks)
+			{
+				callback(info.valid ? &document : nullptr);
+			}
 
 			if (!game::environment::is_dedicated())
 			{
@@ -307,6 +315,16 @@ namespace mods
 		return loaded_mod_path;
 	}
 
+	std::string get_loaded_metadata_hash()
+	{
+		return loaded_metadata_hash;
+	}
+
+	void on_mod_changed(const std::function<void(const rapidjson::Value*)>& callback)
+	{
+		mod_callbacks.push_back(callback);
+	}
+
 	bool is_changing()
 	{
 		return changing;
@@ -379,11 +397,13 @@ namespace mods
 
 	mod_info get_mod_info(const std::string& name, const std::filesystem::path& path)
 	{
-		return read_mod_info(name, path, nullptr);
+		rapidjson::Document document;
+		std::string data;
+		return read_mod_info(name, path, document, data);
 	}
 
 	static mod_info read_mod_info(const std::string& name, const std::filesystem::path& path,
-		sustained_fire::profile* profile)
+		rapidjson::Document& document, std::string& data)
 	{
 		mod_info info{};
 		info.name = name;
@@ -394,13 +414,11 @@ namespace mods
 			return info;
 		}
 
-		std::string data;
 		if (!utils::io::read_file(path / "meta.json", &data, content::max_manifest_size))
 		{
 			return info;
 		}
 
-		rapidjson::Document document;
 		document.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag>(data.data(), data.size());
 		if (document.HasParseError() || !document.IsObject() || !parse_mode(document, info))
 		{
@@ -413,11 +431,6 @@ namespace mods
 		info.description = read_string_member(document, "description", info.description);
 		info.author = read_string_member(document, "author");
 		info.version = read_string_member(document, "version");
-
-		if (profile)
-		{
-			*profile = sustained_fire::read_profile(document);
-		}
 
 		return info;
 	}

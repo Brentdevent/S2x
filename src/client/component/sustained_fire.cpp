@@ -3,17 +3,31 @@
 
 #include "console/console.hpp"
 #include "game/game.hpp"
-#include "sustained_fire.hpp"
+#include "mods.hpp"
 #include "weapon/storage.hpp"
 
+#include <array>
 #include <atomic>
 #include <cmath>
+#include <map>
+#include <optional>
+#include <set>
 #include <shared_mutex>
 #include <span>
+#include <string>
 #include <utils/hook.hpp>
 
 namespace sustained_fire
 {
+	using asset_names = std::set<std::string, std::less<>>;
+
+	struct profile
+	{
+		std::map<std::string, std::array<std::optional<std::string>, 3>, std::less<>> surface_effects;
+		asset_names empty_reload;
+		asset_names aimed_release;
+	};
+
 	namespace
 	{
 		constexpr std::array surfaces = {"floor", "ceiling", "wall"};
@@ -155,13 +169,18 @@ namespace sustained_fire
 			}
 
 			const auto effect = game::DB_FindXAssetHeader(game::ASSET_TYPE_FX, name.c_str(), false);
-			return effect.data ? static_cast<const game::FxEffectDef*>(effect.data) : stock_effect;
+			if (!effect.data || game::DB_IsXAssetDefault(game::ASSET_TYPE_FX, name.c_str()))
+			{
+				return stock_effect;
+			}
+
+			return static_cast<const game::FxEffectDef*>(effect.data);
 		}
 
-		constexpr unsigned int reload_empty = 23;
 		constexpr unsigned int ads_rechamber = 63;
 		constexpr unsigned int ads_fire = 7;
 		constexpr unsigned int ads_lastshot = 8;
+		constexpr unsigned int aimed_rechamber_action = 9;
 		constexpr unsigned int toggle_bit = 0x80;
 
 		struct release_animation
@@ -197,13 +216,13 @@ namespace sustained_fire
 			}
 
 			const auto* name = weapon::registered_weapon_name(weapon->weaponIdx);
-			if (has_animation(active.empty_reload, name, alternate) && alternate_mode(ps) == alternate &&
-				game::mp::BG_HasWeaponAnim(ps, reload_empty, hand, false))
+			if (!has_animation(active.empty_reload, name, alternate) || alternate_mode(ps) != alternate)
 			{
-				return bullet;
+				return type;
 			}
 
-			return type;
+			const auto anim = game::mp::BG_GetReloadAnim(ps, weapon, alternate, hand, 1, false);
+			return game::mp::BG_HasWeaponAnim(ps, anim, hand, false) ? bullet : type;
 		}
 
 		double release_duration(const game::mp::playerState_s* ps, const unsigned short weapon_id,
@@ -266,6 +285,12 @@ namespace sustained_fire
 			game::mp::CG_UpdateViewmodelHand(local_client, cg, hand);
 
 			auto& release = state.release;
+			if ((viewmodel.weapAnim & ~toggle_bit) == aimed_rechamber_action)
+			{
+				release = {};
+				return;
+			}
+
 			auto* model = viewmodel.model;
 			if (release.model)
 			{
@@ -365,6 +390,14 @@ namespace sustained_fire
 	class component final : public multiplayer_component
 	{
 	public:
+		void post_load() override
+		{
+			mods::on_mod_changed([](const rapidjson::Value* metadata)
+			{
+				set_profile(metadata ? read_profile(*metadata) : profile{});
+			});
+		}
+
 		void post_unpack() override
 		{
 			constexpr std::uint8_t select[] = {0x4D, 0x85, 0xF6, 0x0F, 0x84, 0xB7, 0, 0, 0, 0x4C, 0x8D, 0xBB, 0xD0, 0, 0, 0};
@@ -373,7 +406,9 @@ namespace sustained_fire
 			const auto client = !game::environment::is_dedicated();
 			const auto surface = client && check_layout(0x158265, select) && check_layout(0x158325, contact);
 			const auto clips = weapon::check_call(0x3BFE18, game::mp::BG_HasWeaponAnim.get());
-			const auto reload = clips && weapon::check_call(0x3AECDB, game::mp::BG_GetWeaponType.get());
+			const auto reload = clips &&
+				weapon::check_call(0x3AECDB, game::mp::BG_GetWeaponType.get()) &&
+				weapon::check_call(0x3BF458, game::mp::BG_GetReloadAnim.get());
 			const auto viewmodel = client && clips &&
 				weapon::check_call(0x5D532, game::mp::CG_UpdateViewmodelHand.get()) &&
 				weapon::check_call(0xE3D4A, game::mp::XAnimSetGoalWeight.get()) &&

@@ -145,7 +145,7 @@ namespace content_server
 			if (!mod.empty())
 			{
 				const auto id = utils::string::to_lower(mod);
-				result.push_back({ "mod", content::valid_name(id) ? id : mod, { root } });
+				result.push_back({ "mod", content::valid_name(id) ? id : mod, { root }, mods::get_loaded_metadata_hash() });
 			}
 
 			const auto map_id = content::map_id_for_mode(map, game::environment::get_online_mode_info().token);

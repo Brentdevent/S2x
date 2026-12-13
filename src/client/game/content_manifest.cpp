@@ -750,6 +750,16 @@ namespace content
 					throw std::runtime_error("Unsupported downloadable mod filename: " + name);
 				}
 			}
+
+			if (source.mounted_metadata_hash)
+			{
+				const auto meta = entries.find("meta.json");
+				const auto& expected = *source.mounted_metadata_hash;
+				if (meta == entries.end() ? !expected.empty() : meta->second.hash != expected)
+				{
+					throw std::runtime_error("Mod metadata changed. Reload the mod before hosting downloads.");
+				}
+			}
 		}
 
 		rapidjson::StringBuffer buffer;

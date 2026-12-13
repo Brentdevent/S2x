@@ -409,6 +409,8 @@ namespace game
 			scr_string_t notifyName, unsigned int notifyType, int restart)> XAnimSetGoalWeight{ 0x7CACF0 };
 		WEAK symbol<const Weapon*(const mp::playerState_s* ps)> BG_GetViewmodelWeapon{ 0x3B60F0 };
 		WEAK symbol<int(const Weapon* weapon, bool isAlternate)> BG_GetWeaponType{ 0x3BDCE0 };
+		WEAK symbol<unsigned int(const mp::playerState_s* ps, const Weapon* weapon, bool isAlternate,
+			int hand, int empty, bool a6)> BG_GetReloadAnim{ 0x3C0DD0 };
 		WEAK symbol<bool(const mp::playerState_s* ps, unsigned int anim, int hand, bool a4)> BG_HasWeaponAnim{ 0x3C3E80 };
 		WEAK symbol<const XAnimParts*(const mp::playerState_s* ps, int hand, bool isAlternate,
 			unsigned int anim, bool a5)> BG_GetWeaponAnim{ 0x3C4FB0 };
