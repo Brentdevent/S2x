@@ -414,10 +414,13 @@ namespace game
 		WEAK symbol<void(int localClientNum, unsigned int weaponIndex)> CG_SetupWeaponConfigString{ 0x524A0 };
 		WEAK symbol<void()> CG_RefreshWeaponHud{ 0x4E510 };
 		WEAK symbol<void(int localClientNum, int sequence)> CG_ExecuteNewServerCommands{ 0x4350D0 };
+		WEAK symbol<void(int localClientNum)> CG_UpdateViewmodels{ 0x5D0C0 };
 		WEAK symbol<void(int localClientNum, mp::cg_t* cg, int hand)> CG_UpdateViewmodelHand{ 0x103970 };
 		WEAK symbol<mp::viewModelInfo_t> cg_viewModelInfo{ 0x8B0CBD0 };
 		WEAK symbol<int(DObj* obj, unsigned int animIndex, float weight, float goalTime, float rate,
 			scr_string_t notifyName, unsigned int notifyType, int restart)> XAnimSetGoalWeight{ 0x7CACF0 };
+		WEAK symbol<void*(const DObj* obj)> DObjGetTree{ 0x7B8620 };
+		WEAK symbol<void(void* tree, unsigned int animIndex, float time)> XAnimSetTime{ 0x7CB280 };
 		WEAK symbol<const Weapon*(const mp::playerState_s* ps)> BG_GetViewmodelWeapon{ 0x3B60F0 };
 		WEAK symbol<int(const Weapon* weapon, bool isAlternate)> BG_GetWeaponType{ 0x3BDCE0 };
 		WEAK symbol<unsigned int(const mp::playerState_s* ps, const Weapon* weapon, bool isAlternate,

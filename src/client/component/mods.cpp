@@ -533,6 +533,14 @@ namespace mods
 	class component final : public generic_component
 	{
 	public:
+		void post_load() override
+		{
+			if (game::environment::uses_multiplayer_binary() && !game::environment::is_dedicated())
+			{
+				ui_scripting::on_start(install_lua_api);
+			}
+		}
+
 		void post_unpack() override
 		{
 			if (!game::environment::uses_multiplayer_binary())
@@ -550,11 +558,6 @@ namespace mods
 				}
 			});
 			command::add("unloadmod", unload);
-
-			if (!game::environment::is_dedicated())
-			{
-				ui_scripting::on_start(install_lua_api);
-			}
 		}
 	};
 }
