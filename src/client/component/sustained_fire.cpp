@@ -365,6 +365,7 @@ namespace sustained_fire
 		{
 			unsigned int profile{};
 			bool alternate{};
+			bool updated{};
 			release_animation release{};
 			animation_state animation{};
 		};
@@ -529,16 +530,6 @@ namespace sustained_fire
 		void update_animations(hand_state& state, const int local_client, const game::mp::cg_t* cg, const int hand,
 			const game::mp::viewModelInfo_t& viewmodel, const unsigned short weapon_id, const bool reset)
 		{
-			const auto other_hand = 1 - hand;
-			auto& other = hands[local_client][other_hand];
-			if (other.profile && other.animation.model && ((other_hand == 1 && !cg->dualWield) ||
-				!game::mp::cg_viewModelInfo[2 * local_client + other_hand].model))
-			{
-				std::unique_lock lock(mutex);
-				controls[local_client][other_hand] = {};
-				other.profile = 0;
-			}
-
 			auto& animation = state.animation;
 			auto* model = viewmodel.model;
 			const auto* ps = &cg->predictedPlayerState;
@@ -703,7 +694,31 @@ namespace sustained_fire
 
 			if (sampling_available && (animations_enabled || state.animation.model))
 			{
+				state.updated = true;
 				update_animations(state, local_client, cg, hand, viewmodel, weapon_id, !same_profile || !same_mode);
+			}
+		}
+
+		void update_viewmodels(const int local_client)
+		{
+			game::mp::CG_UpdateViewmodels(local_client);
+
+			if (static_cast<unsigned int>(local_client) >= 2)
+			{
+				return;
+			}
+
+			for (int hand = 0; hand < 2; ++hand)
+			{
+				auto& state = hands[local_client][hand];
+				if (std::exchange(state.updated, false) || !state.profile || !state.animation.model)
+				{
+					continue;
+				}
+
+				std::unique_lock lock(mutex);
+				controls[local_client][hand] = {};
+				state.profile = 0;
 			}
 		}
 
@@ -905,7 +920,15 @@ namespace sustained_fire
 			if (viewmodel)
 			{
 				sampling_available = weapon::check_call(0xFC73F, game::mp::DObjGetTree.get()) &&
-					weapon::check_call(0xFC74D, game::mp::XAnimSetTime.get());
+					weapon::check_call(0xFC74D, game::mp::XAnimSetTime.get()) &&
+					weapon::check_call(0x49DE9, game::mp::CG_UpdateViewmodels.get()) &&
+					weapon::check_call(0x699F1, game::mp::CG_UpdateViewmodels.get());
+				if (sampling_available)
+				{
+					utils::hook::call(0x49DE9_g, update_viewmodels);
+					utils::hook::call(0x699F1_g, update_viewmodels);
+				}
+
 				utils::hook::call(0x5D532_g, update_viewmodel_hand);
 			}
 		}

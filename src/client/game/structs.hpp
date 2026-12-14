@@ -1244,12 +1244,9 @@ namespace game
 			int time;
 			char __pad1E6B80[0x261200 - 0x1E6B80];
 			Weapon previousWeapon;
-			char __pad26120C[0x261210 - 0x26120C];
-			int dualWield;
 		};
 		static_assert(offsetof(cg_t, time) == 0x1E6B7C);
 		static_assert(offsetof(cg_t, previousWeapon) == 0x261200);
-		static_assert(offsetof(cg_t, dualWield) == 0x261210);
 
 		struct viewModelInfo_t
 		{

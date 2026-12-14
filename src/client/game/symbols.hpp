@@ -414,6 +414,7 @@ namespace game
 		WEAK symbol<void(int localClientNum, unsigned int weaponIndex)> CG_SetupWeaponConfigString{ 0x524A0 };
 		WEAK symbol<void()> CG_RefreshWeaponHud{ 0x4E510 };
 		WEAK symbol<void(int localClientNum, int sequence)> CG_ExecuteNewServerCommands{ 0x4350D0 };
+		WEAK symbol<void(int localClientNum)> CG_UpdateViewmodels{ 0x5D0C0 };
 		WEAK symbol<void(int localClientNum, mp::cg_t* cg, int hand)> CG_UpdateViewmodelHand{ 0x103970 };
 		WEAK symbol<mp::viewModelInfo_t> cg_viewModelInfo{ 0x8B0CBD0 };
 		WEAK symbol<int(DObj* obj, unsigned int animIndex, float weight, float goalTime, float rate,
