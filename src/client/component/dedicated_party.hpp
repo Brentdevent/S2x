@@ -27,7 +27,6 @@ namespace dedicated_party
 	{
 		std::string map_name{};
 		std::string gametype{};
-		int map_index{};
 	};
 
 	struct lobby_member
@@ -56,6 +55,6 @@ namespace dedicated_party
 	std::string get_current_gametype();
 	bool set_rotation(std::vector<dedicated_match_t> rotation);
 	bool rotate();
-	bool set_next_match(const std::string& map_name, const std::string& gametype, int map_index);
+	bool set_next_match(const std::string& map_name, const std::string& gametype);
 	bool get_connect_info(party::session::connect_info& info);
 }

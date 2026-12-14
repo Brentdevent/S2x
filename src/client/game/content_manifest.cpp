@@ -558,6 +558,13 @@ namespace content
 		return std::ranges::binary_search(stock_zones, map_zone_names(zone).back());
 	}
 
+	bool is_map_metadata_source(const std::filesystem::path& directory, const std::string& map)
+	{
+		// Match arena discovery for usermaps. Mods can still provide loose
+		// metadata in a shared zone folder without supplying the map itself.
+		return is_shared_zone(directory) || utils::io::file_exists((directory / (map + ".ff")).wstring());
+	}
+
 	std::filesystem::path map_file_path(const std::filesystem::path& directory, const std::string& filename)
 	{
 		if (is_shared_zone(directory) && !filename.ends_with(".arena"))
@@ -653,6 +660,11 @@ namespace content
 				{
 					const auto name = prefix + filename;
 					if (entries.contains(name) || !allowed_file("map", source.name, name))
+					{
+						return;
+					}
+
+					if (filename.ends_with(".arena") && !is_map_metadata_source(directory, source.name))
 					{
 						return;
 					}

@@ -58,6 +58,7 @@ namespace content
 	std::array<std::string_view, 6> map_zone_names(std::string_view zone);
 	bool is_map_zone(std::string_view zone, std::string_view map);
 	bool is_stock_map_zone(std::string_view zone);
+	bool is_map_metadata_source(const std::filesystem::path& directory, const std::string& map);
 	std::filesystem::path map_file_path(const std::filesystem::path& directory, const std::string& filename);
 
 	manifest make_manifest(const package_source& source, const std::string& title,

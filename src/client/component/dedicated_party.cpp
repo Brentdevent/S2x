@@ -3,6 +3,7 @@
 #include "loader/component_loader.hpp"
 
 #include "dedicated_party.hpp"
+#include "arena.hpp"
 #include "fastfiles.hpp"
 #include "party_client.hpp"
 #include "headquarters.hpp"
@@ -13,6 +14,8 @@
 
 #include "console/console.hpp"
 
+#include "game/content.hpp"
+#include "game/content_manifest.hpp"
 #include "game/dvars.hpp"
 #include "game/game.hpp"
 
@@ -531,8 +534,18 @@ namespace dedicated_party
 		bool make_match(const std::string& map_name, const std::string& gametype,
 			dedicated_match_t& match)
 		{
-			int map_index = 0;
-			if (!party::resolve_map_index(map_name, map_index))
+			// Parsing a rotation must not displace the map in the live lobby.
+			// Only stock maps have a permanent native entry.
+			if (content::is_stock_map_zone(map_name))
+			{
+				int index = 0;
+				if (!party::resolve_map_index(map_name, index))
+				{
+					return false;
+				}
+			}
+			else if (!content::valid_map_for_mode(map_name, game::environment::get_online_mode_info().token)
+				|| !arena::can_register_map(map_name))
 			{
 				return false;
 			}
@@ -543,7 +556,7 @@ namespace dedicated_party
 				return false;
 			}
 
-			match = { map_name, gametype, map_index };
+			match = { map_name, gametype };
 			return true;
 		}
 
@@ -856,9 +869,24 @@ namespace dedicated_party
 			reset_party_launch_state();
 		}
 
+		void fail_lifecycle(const char* message)
+		{
+			console::error("Dedicated party: %s\n", message);
+			utils::nt::terminate(1);
+		}
+
 		void apply_dedicated_match_settings(const dedicated_match_t& match)
 		{
-			party::apply_map_settings(match.map_name, match.gametype, match.map_index);
+			// The MP list is sorted again when the native usermap changes.
+			// Resolve by name at use time, including the final launch settings.
+			int index = 0;
+			if (!party::resolve_map_index(match.map_name, index))
+			{
+				fail_lifecycle("could not register the selected rotation map.");
+				return;
+			}
+
+			party::apply_map_settings(match.map_name, match.gametype, index);
 
 			if (game::environment::is_zombies())
 			{
@@ -939,12 +967,6 @@ namespace dedicated_party
 			game::PartyHost_StartMatch(party_data, active_client);
 		}
 
-		void fail_lifecycle(const char* message)
-		{
-			console::error("Dedicated party: %s\n", message);
-			utils::nt::terminate(1);
-		}
-
 		bool stage_timed_out(const std::chrono::seconds timeout)
 		{
 			return std::chrono::steady_clock::now() - dedicated_party_state.stage_started >= timeout;
@@ -977,7 +999,7 @@ namespace dedicated_party
 			return dedicated_party_state.rotation[index];
 		}
 
-		dedicated_match_t take_next_match()
+		dedicated_match_t take_next_candidate()
 		{
 			if (dedicated_party_state.requested_next_match.has_value())
 			{
@@ -999,6 +1021,25 @@ namespace dedicated_party
 			}
 
 			return take_rotation_match();
+		}
+
+		dedicated_match_t take_next_match()
+		{
+			// A map can disappear between parsing the rotation and match end.
+			// Try each configured replacement at most once.
+			auto next = take_next_candidate();
+			for (auto remaining = dedicated_party_state.rotation.size(); remaining > 0; --remaining)
+			{
+				if (content::is_stock_map_zone(next.map_name) || arena::can_register_map(next.map_name))
+				{
+					break;
+				}
+
+				console::warn("Dedicated party: skipping unavailable map '%s'.\n", next.map_name.data());
+				next = take_rotation_match();
+			}
+
+			return next;
 		}
 
 		bool run_lifecycle()
@@ -1431,14 +1472,14 @@ namespace dedicated_party
 		return true;
 	}
 
-	bool set_next_match(const std::string& map_name, const std::string& gametype, const int map_index)
+	bool set_next_match(const std::string& map_name, const std::string& gametype)
 	{
 		if (!game::environment::is_dedicated() || headquarters::is_host())
 		{
 			return false;
 		}
 
-		dedicated_party_state.requested_next_match = dedicated_match_t{ map_name, gametype, map_index };
+		dedicated_party_state.requested_next_match = dedicated_match_t{ map_name, gametype };
 		console::info("%s dedicated match set to %s %s.\n",
 			is_active() ? "Next" : "Initial",
 			map_name.data(), gametype.data());

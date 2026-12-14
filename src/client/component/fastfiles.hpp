@@ -13,7 +13,7 @@ namespace fastfiles
 		int flags;
 	};
 
-	bool is_supported();
+	bool is_multiplayer_client();
 
 	void load_zones_with_optional_mod(game::XZoneInfo* zones, unsigned int count, game::DBSyncMode sync_mode);
 	bool exists(const std::string& zone);
