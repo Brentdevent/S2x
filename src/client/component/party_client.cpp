@@ -263,6 +263,16 @@ namespace party_client
 				&& result != 0;
 		}
 
+		bool is_compatible_game(const utils::info_string& info, const std::string_view mode)
+		{
+			int protocol{};
+			return info.get("gamename") == "S2"
+				&& info.get("mode") == mode
+				&& parse_integer(info.get("protocol"), 0, INT_MAX, protocol)
+				&& protocol == PROTOCOL
+				&& info.get("content_version") == content::protocol_version;
+		}
+
 		void apply_hosted_party_capacity(game::PartyData* party_data, const bool joining = false)
 		{
 			if (!joining && !party::session::is_dedicated_lobby(party_data))
@@ -1730,12 +1740,15 @@ namespace party_client
 			info.get("session_host"), info.get("session_key"), info.get("session_id")
 		};
 
-		int protocol{};
+		const auto session_matches = has_joined_session(lobby, 0, id)
+			&& session.session_id == id
+			&& party::session::valid_descriptor(session)
+			&& party::session::classify(info.get("party_session")) == kind;
+
 		int max_players{};
-		if (!has_joined_session(lobby, 0, id) || session.session_id != id || !party::session::valid_descriptor(session)
-			|| party::session::classify(info.get("party_session")) != kind || info.get("gamename") != "S2"
-			|| info.get("mode") != mode.token || !parse_integer(info.get("protocol"), 0, INT_MAX, protocol)
-			|| protocol != PROTOCOL || !parse_integer(info.get("sv_maxclients"), 1, mode.max_players, max_players))
+		if (!session_matches
+			|| !is_compatible_game(info, mode.token)
+			|| !parse_integer(info.get("sv_maxclients"), 1, mode.max_players, max_players))
 		{
 			console::warn("[party] Discarding an invalid lobby sync response.\n");
 			return true;

@@ -1511,6 +1511,11 @@ namespace download
 			set_status("", "");
 		}
 
+		if (info.get("content_version") != content::protocol_version)
+		{
+			return reject("Incompatible content protocol. Make sure both you and the host are running the latest version of S2x.");
+		}
+
 		const auto mode = info.get("mode");
 		const auto map_name = content::map_id_for_mode(info.get("mapname"), mode);
 		const auto map = content::map_id_for_mode(info.get("content_map"), mode);
@@ -1527,22 +1532,6 @@ namespace download
 			{
 				return reject("The server is running the stock map " + map_name + ". Install that map before joining.");
 			}
-		}
-
-		const auto version = info.get("content_version");
-		if (version.empty())
-		{
-			if (activated_attempt == attempt_id || status == "preparing")
-			{
-				return reject("The host's content requirements changed. Please join again.");
-			}
-
-			return restore_before_manual_join(attempt_id, info.get("session_id"), reconnect);
-		}
-
-		if (version != content::protocol_version)
-		{
-			return reject("This host uses an unsupported content download protocol. Update S2x to join.");
 		}
 
 		if (checked_attempt == attempt_id && checked_session != info.get("session_id"))
