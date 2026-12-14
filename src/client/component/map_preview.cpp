@@ -142,9 +142,15 @@ namespace map_preview
 		{
 			const auto& mode = game::environment::get_online_mode_info();
 			if (!game::mp::Sys_IsMainThread() || mods::is_changing() || name.size() >= 32 || !content::valid_name(name)
-				|| !content::valid_map_for_mode(name, mode.token) || content::is_stock_map_zone(name))
+				|| !content::valid_map_for_mode(name, mode.token))
 			{
 				return {};
+			}
+
+			// The dedicated next-map panel also passes stock maps through this binding.
+			if (content::is_stock_map_zone(name))
+			{
+				return fallback;
 			}
 
 			// Joining or leaving a server can change the active package without changing its map ID.
