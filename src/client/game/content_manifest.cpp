@@ -15,6 +15,7 @@ namespace content
 	namespace
 	{
 		constexpr std::size_t max_files = 4096;
+		constexpr std::uint64_t max_cinematic_size = 512ull * 1024 * 1024;
 
 		bool is_name_character(const char c)
 		{
@@ -105,6 +106,11 @@ namespace content
 				return max_arena_size;
 			}
 
+			if (path.ends_with(".bik"))
+			{
+				return max_cinematic_size;
+			}
+
 			return path == "meta.json" ? max_manifest_size : max_script_size;
 		}
 
@@ -136,6 +142,12 @@ namespace content
 			const auto dot = file.rfind('.');
 			const auto extension = dot == std::string_view::npos ? "" : file.substr(dot);
 			const auto stem = file.substr(0, dot);
+			if (extension == ".bik")
+			{
+				// Unlike fastfiles, movies have no language, cache or companion variants.
+				return stem.starts_with(name) && stem.substr(name.size()) == "_load";
+			}
+
 			if (extension != ".ff" && extension != ".pak" && extension != ".arena")
 			{
 				return false;
@@ -159,6 +171,74 @@ namespace content
 		{
 			// A usermap keeps localized files beside its base. Shared zone and install folders use language subfolders.
 			return _wcsicmp(directory.parent_path().filename().c_str(), L"usermaps") != 0;
+		}
+
+		// The loading movies shipped with S2 use KB2g/KB2j. BIKi uses the same
+		// 44-byte prefix and frame index. Only KB2j has an extra header word.
+		bool valid_cinematic(std::FILE* file, const std::uint64_t size)
+		{
+			struct bink_header
+			{
+				char magic[4];
+				std::uint32_t size_minus_eight;
+				std::uint32_t frames;
+				std::uint32_t largest_frame;
+				std::uint32_t frame_count;
+				std::uint32_t width;
+				std::uint32_t height;
+				std::uint32_t rate;
+				std::uint32_t rate_divisor;
+				std::uint32_t flags;
+				std::uint32_t tracks;
+			};
+
+			static_assert(sizeof(bink_header) == 44);
+			static_assert(offsetof(bink_header, tracks) == 40);
+
+			bink_header header{};
+			if (size > max_cinematic_size || std::fread(&header, sizeof(header), 1, file) != 1)
+			{
+				return false;
+			}
+
+			const std::string_view magic(header.magic, sizeof(header.magic));
+			if ((magic != "BIKi" && magic != "KB2g" && magic != "KB2j") || header.size_minus_eight != size - 8
+				|| !header.frames || header.frames > 65536 || header.frames != header.frame_count
+				|| !header.width || !header.height || header.width > 4096 || header.height > 2160
+				|| !header.rate || !header.rate_divisor || header.tracks > 64 || header.largest_frame > size)
+			{
+				return false;
+			}
+
+			// Each track adds three words. The index contains one offset per
+			// frame (low bit marks a keyframe) followed by the end of the file.
+			const auto extra = (magic == "KB2j" ? 4u : 0u) + 12u * header.tracks;
+			const auto data = sizeof(header) + extra + 4ull * (header.frames + 1);
+			if (data >= size || std::fseek(file, static_cast<long>(extra), SEEK_CUR) != 0)
+			{
+				return false;
+			}
+
+			std::vector<std::uint32_t> offsets(header.frames + 1);
+			if (std::fread(offsets.data(), sizeof(offsets[0]), offsets.size(), file) != offsets.size()
+				|| (offsets.front() & ~1u) != data)
+			{
+				return false;
+			}
+
+			auto previous = offsets.front() & ~1u;
+			for (std::size_t i = 1; i < offsets.size(); ++i)
+			{
+				const auto offset = offsets[i] & ~1u;
+				if (offset <= previous || offset - previous > header.largest_frame)
+				{
+					return false;
+				}
+
+				previous = offset;
+			}
+
+			return previous == size;
 		}
 
 		std::string mod_mirror_path(const std::string& name, std::filesystem::path directory,
@@ -565,6 +645,49 @@ namespace content
 		return is_shared_zone(directory) || utils::io::file_exists((directory / (map + ".ff")).wstring());
 	}
 
+	std::filesystem::path find_map_cinematic(const std::string& map, const std::vector<std::filesystem::path>& directories)
+	{
+		if (!valid_name(map) || is_stock_map_zone(map))
+		{
+			return {};
+		}
+
+		// A video belongs only to the package supplying the main fastfile.
+		// Never pick up an orphan, a lower-priority copy or a shared zone movie.
+		for (const auto& directory : directories)
+		{
+			std::error_code error;
+			if (!std::filesystem::is_regular_file(directory / (map + ".ff"), error))
+			{
+				continue;
+			}
+
+			const auto path = directory / (map + "_load.bik");
+			if (is_shared_zone(path.parent_path()) || !std::filesystem::is_regular_file(path, error))
+			{
+				return {};
+			}
+
+			try
+			{
+				file_stamp stamp;
+				const auto stream = open_original(path, stamp);
+				if (valid_cinematic(stream.get(), stamp.size))
+				{
+					return path;
+				}
+			}
+			catch (const std::runtime_error&)
+			{
+				// Inaccessible or linked optional content must not prevent a map load.
+			}
+
+			return {};
+		}
+
+		return {};
+	}
+
 	std::filesystem::path map_file_path(const std::filesystem::path& directory, const std::string& filename)
 	{
 		if (is_shared_zone(directory) && !filename.ends_with(".arena"))
@@ -645,6 +768,7 @@ namespace content
 		{
 			const auto prefix = "usermaps/" + source.name + "/";
 			const auto base_file = source.name + ".ff";
+			const auto cinematic = find_map_cinematic(source.name, source.directories);
 			std::string mirror_directory;
 			mirror_paths filenames;
 
@@ -665,6 +789,11 @@ namespace content
 					}
 
 					if (filename.ends_with(".arena") && !is_map_metadata_source(directory, source.name))
+					{
+						return;
+					}
+
+					if (filename.ends_with(".bik") && root / filename != cinematic)
 					{
 						return;
 					}
