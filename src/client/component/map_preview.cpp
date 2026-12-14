@@ -2,6 +2,7 @@
 #include "loader/component_loader.hpp"
 
 #include "console/console.hpp"
+#include "download.hpp"
 #include "fastfiles.hpp"
 #include "filesystem.hpp"
 #include "mods.hpp"
@@ -14,7 +15,6 @@
 #include "images/overrides.hpp"
 
 #include <utils/dds.hpp>
-#include <dxgiformat.h>
 #include <chrono>
 #include <memory>
 #include <optional>
@@ -30,6 +30,7 @@ namespace map_preview
 		{
 			std::string map;
 			std::string material;
+			std::optional<download::preview_source> session;
 			std::optional<utils::dds::image> pixels;
 			bool ready{};
 		};
@@ -76,9 +77,14 @@ namespace map_preview
 			scheduler::once([pending]
 			{
 				const auto active = pending.lock();
-				if (active && *game::hks::lui_lua_state && !mods::is_changing())
+				if (!active || !*game::hks::lui_lua_state || mods::is_changing())
 				{
-					active->ready = true;
+					return;
+				}
+
+				active->ready = true;
+				if (active->session == download::get_session_preview(active->map))
+				{
 					ui_scripting::notify("map_preview_ready",
 						{{"mapRef", active->map}, {"image", active->material}});
 				}
@@ -86,58 +92,33 @@ namespace map_preview
 			return scheduler::cond_end;
 		}
 
-		utils::dds::image read_dds(const std::filesystem::path& path)
-		{
-			content::file_stamp stamp;
-			const auto stream = content::open_original(path, stamp);
-			if (stamp.size > 1024 * 1024)
-			{
-				throw std::runtime_error("preview exceeds 1 MiB");
-			}
-
-			std::string bytes(static_cast<std::size_t>(stamp.size), '\0');
-			if (std::fread(bytes.data(), 1, bytes.size(), stream.get()) != bytes.size())
-			{
-				throw std::runtime_error("incomplete DDS read");
-			}
-
-			utils::dds::image image(std::move(bytes));
-			if (!image.matches_format(DXGI_FORMAT_BC1_UNORM) || !image.find_mip(1024, 1024, 1))
-			{
-				throw std::runtime_error("expected a 1024x1024 BC1 (DXT1) DDS");
-			}
-
-			return image;
-		}
-
 		void read_preview(const std::weak_ptr<request>& pending, const std::string& map,
-			const std::vector<std::filesystem::path>& directories)
+			const std::vector<std::filesystem::path>& directories, const std::optional<download::preview_source>& session)
 		{
 			if (pending.expired())
 			{
 				return;
 			}
 
-			// Only the first complete local installation owns this artwork.
-			std::error_code error;
-			const auto owner = std::ranges::find_if(directories, [&](const auto& directory)
-			{
-				return std::filesystem::is_regular_file(directory / (map + ".ff"), error);
-			});
-			if (owner == directories.end())
-			{
-				return;
-			}
-
-			const auto path = *owner / (map + "_preview.dds");
-			if (!std::filesystem::is_regular_file(path, error))
+			const auto path = session ? session->path : content::find_map_preview(map, directories);
+			if (path.empty())
 			{
 				return;
 			}
 
 			try
 			{
-				auto image = read_dds(path);
+				content::file_stamp stamp;
+				const auto stream = content::open_original(path, stamp);
+				std::string hash;
+				auto image = content::read_map_preview(stream.get(), stamp.size, session ? &hash : nullptr);
+
+				// Another session can replace the optional file for the same gameplay package.
+				if (session && hash != session->hash)
+				{
+					return;
+				}
+
 				if (const auto active = pending.lock())
 				{
 					active->pixels.emplace(std::move(image));
@@ -166,20 +147,29 @@ namespace map_preview
 				return {};
 			}
 
+			// Joining or leaving a server can change the active package without changing its map ID.
+			const auto session = download::get_session_preview(name);
 			auto& slot = browser ? slots.browser : slots.lobby;
-			if (!slot || slot->map != name)
+			if (!slot || slot->map != name || slot->session != session)
 			{
 				slot = std::make_shared<request>();
 				slot->map = name;
 				slot->material = browser ? browser_material : lobby_material;
+				slot->session = session;
 
-				// Session downloads contain gameplay files only. Resolve local
-				// artwork separately, with the engine search paths captured here.
-				auto paths = fastfiles::get_usermap_directories(name, filesystem::get_search_paths());
-				scheduler::once([pending = std::weak_ptr{slot}, name, paths = std::move(paths)]
+				if (!session || !session->path.empty())
 				{
-					read_preview(pending, name, paths);
-				}, scheduler::async);
+					std::vector<std::filesystem::path> paths;
+					if (!session)
+					{
+						paths = fastfiles::get_usermap_directories(name, filesystem::get_search_paths());
+					}
+
+					scheduler::once([pending = std::weak_ptr{slot}, name, paths = std::move(paths), session]
+					{
+						read_preview(pending, name, paths, session);
+					}, scheduler::async);
+				}
 			}
 
 			if (slot->ready)

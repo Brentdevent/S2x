@@ -6,6 +6,8 @@
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 
+#include <charconv>
+#include <dxgiformat.h>
 #include <set>
 #include <io.h>
 #include <share.h>
@@ -15,6 +17,7 @@ namespace content
 	namespace
 	{
 		constexpr std::size_t max_files = 4096;
+		constexpr std::uint64_t max_preview_size = 1024 * 1024;
 		constexpr std::uint64_t max_cinematic_size = 512ull * 1024 * 1024;
 
 		bool is_name_character(const char c)
@@ -643,6 +646,131 @@ namespace content
 		// Match arena discovery for usermaps. Mods can still provide loose
 		// metadata in a shared zone folder without supplying the map itself.
 		return is_shared_zone(directory) || utils::io::file_exists((directory / (map + ".ff")).wstring());
+	}
+
+	std::filesystem::path find_map_preview(const std::string& map, const std::vector<std::filesystem::path>& directories)
+	{
+		if (!valid_name(map) || is_stock_map_zone(map))
+		{
+			return {};
+		}
+
+		// The package containing the first matching fastfile owns the artwork.
+		for (const auto& directory : directories)
+		{
+			std::error_code error;
+			if (std::filesystem::is_regular_file(directory / (map + ".ff"), error))
+			{
+				const auto path = directory / (map + "_preview.dds");
+				return std::filesystem::is_regular_file(path, error) ? path : std::filesystem::path{};
+			}
+		}
+
+		return {};
+	}
+
+	utils::dds::image read_map_preview(std::FILE* file, const std::uint64_t size, std::string* hash)
+	{
+		if (size > max_preview_size)
+		{
+			throw std::runtime_error("preview exceeds 1 MiB");
+		}
+
+		std::string bytes(static_cast<std::size_t>(size), '\0');
+		if (std::fread(bytes.data(), 1, bytes.size(), file) != bytes.size())
+		{
+			throw std::runtime_error("incomplete DDS read");
+		}
+
+		if (hash)
+		{
+			*hash = utils::string::to_lower(utils::cryptography::sha256::compute(bytes, true));
+		}
+
+		utils::dds::image image(std::move(bytes));
+		if (!image.matches_format(DXGI_FORMAT_BC1_UNORM) || !image.find_mip(1024, 1024, 1))
+		{
+			throw std::runtime_error("expected a 1024x1024 BC1 (DXT1) DDS");
+		}
+
+		return image;
+	}
+
+	file parse_map_preview(const std::string& map, const std::string_view offer)
+	{
+		// The host supplies only a SHA-256 and a byte count. Derive the path from the validated map ID.
+		const auto separator = offer.find(':');
+		const auto hash = offer.substr(0, separator);
+		if (separator == std::string_view::npos || !valid_hash(hash) || !valid_name(map) || is_stock_map_zone(map))
+		{
+			return {};
+		}
+
+		const auto length = offer.substr(separator + 1);
+		if (length.empty() || length.front() == '0')
+		{
+			return {};
+		}
+
+		std::uint64_t size{};
+		const auto end = length.data() + length.size();
+		const auto parsed = std::from_chars(length.data(), end, size);
+		if (parsed.ec != std::errc{} || parsed.ptr != end || size > max_preview_size)
+		{
+			return {};
+		}
+
+		return {"usermaps/" + map + "/" + map + "_preview.dds", std::string{hash}, size};
+	}
+
+	file prepare_map_preview(const package_source& source, const file_index& previous, file_index& files, mirror_paths* paths)
+	{
+		const auto path = find_map_preview(source.name, source.directories);
+		if (path.empty())
+		{
+			return {};
+		}
+
+		try
+		{
+			file_version version;
+			std::filesystem::path original;
+			const auto stream = open_original(path, version.stamp, &original);
+			const auto old = previous.find(original);
+			if (old != previous.end() && old->second.stamp == version.stamp)
+			{
+				version.hash = old->second.hash;
+			}
+			else
+			{
+				read_map_preview(stream.get(), version.stamp.size, &version.hash);
+			}
+
+			const auto base = "usermaps/" + source.name + "/" + source.name;
+			const auto name = base + "_preview.dds";
+			if (paths)
+			{
+				const auto main = mirror_file_path(*paths, "map", source.name, base + ".ff");
+				const auto location = main.substr(0, main.rfind('/') + 1) + utils::io::path_to_utf8(original.filename());
+				if (location != name)
+				{
+					if (paths->size() >= max_files)
+					{
+						return {};
+					}
+
+					paths->emplace(name, location);
+				}
+			}
+
+			files.emplace(original, version);
+			return {name, version.hash, version.stamp.size};
+		}
+		catch (const std::runtime_error&)
+		{
+			// A missing, linked or invalid DDS never affects the required manifest.
+			return {};
+		}
 	}
 
 	std::filesystem::path find_map_cinematic(const std::string& map, const std::vector<std::filesystem::path>& directories)

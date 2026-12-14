@@ -393,10 +393,10 @@ namespace content_storage
 				// Either copy must match the package hash before it can establish ownership.
 				if (verified || read_manifest(approval, hash, data))
 				{
-					std::vector<content::file> files;
+					content::package parsed;
 					try
 					{
-						files = content::parse_manifest(data).files;
+						parsed = content::parse_manifest(data);
 					}
 					catch (const std::runtime_error&)
 					{
@@ -404,8 +404,14 @@ namespace content_storage
 						result.damaged = true;
 					}
 
+					if (parsed.kind == "map")
+					{
+						result.add_file(folder / "preview.dds");
+						result.add_file(folder / "preview.dds.part");
+					}
+
 					std::unordered_set<std::string> partials;
-					for (const auto& asset : files)
+					for (const auto& asset : parsed.files)
 					{
 						auto path = asset.path_in(files_root);
 						result.add_file(path);

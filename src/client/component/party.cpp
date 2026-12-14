@@ -1313,6 +1313,13 @@ namespace party
 				body = info.build();
 			}
 
+			if (body.size() > limit && !info.get("content_map_preview").empty())
+			{
+				// Artwork must never crowd out the connection descriptor.
+				info.remove("content_map_preview");
+				body = info.build();
+			}
+
 			if (body.size() > limit)
 			{
 				info.remove("sv_hostname");
