@@ -13,9 +13,6 @@
 
 #include <utils/hook.hpp>
 
-#include <bit>
-#include <mutex>
-
 namespace voice
 {
 	namespace

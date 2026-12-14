@@ -2,7 +2,8 @@
 #include "interface.hpp"
 
 #include <utils/memory.hpp>
-#include <utils/nt.hpp>
+
+#include <udis86.h>
 
 namespace steam
 {

@@ -8,10 +8,6 @@
 #include <utils/flags.hpp>
 #include <utils/string.hpp>
 #include <utils/finally.hpp>
-#include <utils/concurrency.hpp>
-#include <utils/binary_resource.hpp>
-
-#include "resource.hpp"
 
 #include "game/game.hpp"
 

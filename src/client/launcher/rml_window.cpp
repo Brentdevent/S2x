@@ -3,11 +3,14 @@
 #include "resources.hpp"
 #include "window.hpp"
 
+// Include ATL before RmlUi_Platform_Win32.h defines UNICODE.
+#include <atlbase.h>
+#include <wincodec.h>
+#include <shlwapi.h>
+
 #include <RmlUi/Core.h>
 #include <RmlUi_Platform_Win32.h>
 #include <RmlUi_Renderer_DX11.h>
-#include <wincodec.h>
-#include <shlwapi.h>
 
 namespace
 {

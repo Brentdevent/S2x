@@ -2,9 +2,6 @@
 
 #include "product.hpp"
 
-#include <algorithm>
-#include <utility>
-
 namespace demonware::marketplace_product
 {
 	bool parse_request(byte_buffer* buffer, request& output)

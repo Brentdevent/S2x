@@ -5,6 +5,8 @@
 
 #include <utils/string.hpp>
 
+#include <cfloat>
+
 namespace dvars
 {
 	game::dvar_t* con_inputBoxColor = nullptr;

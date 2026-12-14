@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
+
 #include <tomcrypt.h>
 
 namespace utils::cryptography

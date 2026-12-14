@@ -12,14 +12,6 @@
 #include <utils/cryptography.hpp>
 #include <utils/nt.hpp>
 
-#include <rapidjson/document.h>
-
-#include <array>
-#include <cctype>
-#include <limits>
-#include <mutex>
-#include <unordered_set>
-
 namespace demonware::marketplace_catalog
 {
 	struct catalog_builder

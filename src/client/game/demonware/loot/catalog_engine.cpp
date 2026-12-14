@@ -8,10 +8,6 @@
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
 
-#include <charconv>
-#include <unordered_map>
-#include <unordered_set>
-
 namespace demonware::loot_catalog_engine
 {
 	using namespace loot_catalog;

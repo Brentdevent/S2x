@@ -1,13 +1,11 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
-#include "scheduler.hpp"
 #include "command.hpp"
 #include "console/console.hpp"
 
 #include "game/game.hpp"
 #include "game/content.hpp"
-#include "game/dvars.hpp"
 #include "game/ui_scripting/execution.hpp"
 #include "game/ui_scripting/debug.hpp"
 

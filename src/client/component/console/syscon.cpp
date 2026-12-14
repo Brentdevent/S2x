@@ -10,7 +10,11 @@
 
 #include "component/scheduler.hpp"
 
+#include <utils/nt.hpp>
 #include <utils/thread.hpp>
+
+#include <fcntl.h>
+#include <io.h>
 
 namespace
 {

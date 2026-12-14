@@ -2,8 +2,6 @@
 
 #include "sku.hpp"
 
-#include <utility>
-
 namespace demonware::marketplace_sku
 {
 	bool parse_request(byte_buffer* buffer, request& output)

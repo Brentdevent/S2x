@@ -9,7 +9,6 @@
 #include "game/types/rendering.hpp"
 
 #include <utils/hook.hpp>
-#include <utils/string.hpp>
 
 namespace material_picker::dynamic_geometry
 {

@@ -15,7 +15,7 @@
 
 #include <utils/hook.hpp>
 
-#include <charconv>
+#include <iphlpapi.h>
 
 namespace upnp
 {

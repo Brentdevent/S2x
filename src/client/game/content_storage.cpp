@@ -11,7 +11,6 @@
 
 #include <Aclapi.h>
 #include <winioctl.h>
-#include <format>
 #include <io.h>
 
 namespace content_storage

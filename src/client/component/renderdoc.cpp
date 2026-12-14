@@ -2,6 +2,9 @@
 #include "loader/component_loader.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/nt.hpp>
+
+#include <d3d11.h>
 
 namespace renderdoc
 {

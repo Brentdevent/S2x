@@ -2,8 +2,6 @@
 
 #include "geometry.hpp"
 #include "game/types/rendering.hpp"
-#include <algorithm>
-#include <cmath>
 
 namespace material_picker::geometry
 {

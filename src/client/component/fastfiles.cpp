@@ -19,8 +19,6 @@
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
 
-#include <span>
-
 namespace fastfiles
 {
 	namespace

@@ -1,11 +1,12 @@
 #include "hook.hpp"
+#include "concurrency.hpp"
+#include "nt.hpp"
+#include "string.hpp"
 
-#include <map>
 #include <MinHook.h>
 
-#include "concurrency.hpp"
-#include "string.hpp"
-#include "nt.hpp"
+#include <cstring>
+#include <stdexcept>
 
 #ifdef max
 #undef max

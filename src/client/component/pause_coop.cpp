@@ -15,9 +15,6 @@
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 
-#include <bit>
-#include <charconv>
-#include <deque>
 #include <powrprof.h>
 
 #pragma comment(lib, "Powrprof.lib")

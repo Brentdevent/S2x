@@ -6,8 +6,6 @@
 #include "game/demonware/marketplace/pawn_catalog.hpp"
 #include "supply_drop_inventory.hpp"
 
-#include <cmath>
-
 namespace demonware::loot_policy
 {
 	using namespace loot_catalog;

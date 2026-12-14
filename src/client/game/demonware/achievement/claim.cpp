@@ -11,7 +11,6 @@
 #include "game/game.hpp"
 
 #include <ranges>
-#include <set>
 
 namespace demonware::achievement_claim
 {

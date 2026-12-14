@@ -7,13 +7,13 @@
 #include <game/game.hpp>
 #include <game/player_profile.hpp>
 
-#include <utils/nt.hpp>
 #include <utils/hook.hpp>
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 #include <utils/smbios.hpp>
-#include <utils/info_string.hpp>
 #include <utils/cryptography.hpp>
+
+#include <wincrypt.h>
 
 namespace auth
 {

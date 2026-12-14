@@ -1,7 +1,7 @@
 #include <std_include.hpp>
 #include "collection_catalog.hpp"
 
-#include <utils/cryptography.hpp>
+#include <tomcrypt.h>
 
 namespace demonware::collection_catalog
 {

@@ -1,10 +1,7 @@
 #include <std_include.hpp>
 #include "protocol.hpp"
 
-#include <algorithm>
-#include <charconv>
-#include <cctype>
-#include <optional>
+#include <atlbase.h>
 #include <shlwapi.h>
 #include <xmllite.h>
 

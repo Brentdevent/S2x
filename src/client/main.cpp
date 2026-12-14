@@ -18,6 +18,8 @@
 #include "component/updater.hpp"
 #include "component/mode_switch.hpp"
 
+#include <shellscalingapi.h>
+
 namespace
 {
 	volatile bool g_call_tls_callbacks = false;

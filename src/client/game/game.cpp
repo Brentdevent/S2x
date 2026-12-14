@@ -1,11 +1,12 @@
 #include <std_include.hpp>
 
-#include "loader/component_loader.hpp"
 #include "game.hpp"
 
 #include <utils/finally.hpp>
 #include <utils/hook.hpp>
 #include <utils/io.hpp>
+
+#include <ShlObj.h>
 
 namespace game
 {

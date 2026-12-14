@@ -9,7 +9,6 @@
 #include <utils/finally.hpp>
 
 #include <ranges>
-#include <atomic>
 
 namespace demonware
 {

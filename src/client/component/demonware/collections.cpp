@@ -7,9 +7,6 @@
 #include "game/demonware/loot/compatibility.hpp"
 #include "game/game.hpp"
 
-#include <charconv>
-#include <unordered_map>
-
 namespace demonware_collections
 {
 	namespace

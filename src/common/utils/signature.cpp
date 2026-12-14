@@ -1,6 +1,11 @@
 #include "signature.hpp"
-#include <thread>
+
+#include <algorithm>
+#include <cstdlib>
 #include <mutex>
+#include <stdexcept>
+#include <thread>
+#include <utility>
 
 #include <intrin.h>
 

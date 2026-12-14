@@ -9,6 +9,8 @@
 
 #include <utils/hook.hpp>
 
+#include <d3d11.h>
+
 namespace patches
 {
 	namespace

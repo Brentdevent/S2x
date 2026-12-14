@@ -1,6 +1,8 @@
 #include "info_string.hpp"
 #include "string.hpp"
 
+#include <cstddef>
+
 namespace utils
 {
 	info_string::info_string(const std::string& buffer)

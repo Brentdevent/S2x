@@ -4,7 +4,6 @@
 
 #include "game/scripting/functions.hpp"
 
-#include "scheduler.hpp"
 #include "scripting.hpp"
 
 #include "gsc/script_loading.hpp"

@@ -1,8 +1,14 @@
 #pragma once
 #include "signature.hpp"
 
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <asmjit/core/jit_runtime.h>
 #include <asmjit/x86/x86_assembler.h>

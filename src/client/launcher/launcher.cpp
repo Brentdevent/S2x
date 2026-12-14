@@ -10,7 +10,7 @@
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 
-#include <format>
+#include <shellapi.h>
 
 namespace
 {

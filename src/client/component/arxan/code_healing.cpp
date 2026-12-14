@@ -11,9 +11,6 @@
 #include "utils/hook.hpp"
 #include "utils/string.hpp"
 
-#include <algorithm>
-#include <span>
-
 #define PRECOMPUTED
 
 namespace arxan::code_healing

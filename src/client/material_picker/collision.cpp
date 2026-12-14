@@ -4,7 +4,6 @@
 #include "game/types/collision.hpp"
 #include "game/game.hpp"
 #include <utils/hook.hpp>
-#include <cmath>
 
 namespace material_picker::collision
 {

@@ -15,11 +15,11 @@
 #include "game/content.hpp"
 
 #include <utils/cryptography.hpp>
+#include <utils/download.hpp>
 #include <utils/finally.hpp>
 #include <utils/string.hpp>
 #include <utils/thread.hpp>
 
-#include <condition_variable>
 #include <httplib.h>
 #include <semaphore>
 

@@ -11,7 +11,6 @@
 #include "game/lookup/dvars.hpp"
 
 #include <utils/string.hpp>
-#include <utils/hook.hpp>
 #include <utils/concurrency.hpp>
 
 #include "version.hpp"

@@ -1,6 +1,11 @@
 #pragma once
-#include <thread>
 #include "nt.hpp"
+
+#include <functional>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
 
 namespace utils::thread
 {

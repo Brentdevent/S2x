@@ -2,6 +2,8 @@
 #include "window.hpp"
 #include "resource.hpp"
 
+#include <dwmapi.h>
+
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif

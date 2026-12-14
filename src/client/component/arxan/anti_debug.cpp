@@ -5,8 +5,8 @@
 #include "anti_debug_locations.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/nt.hpp>
 #include <utils/string.hpp>
-#include <mutex>
 
 #include <process.h>
 

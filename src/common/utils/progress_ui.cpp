@@ -1,6 +1,7 @@
 #include "progress_ui.hpp"
+#include "string.hpp"
 
-#include <utils/string.hpp>
+#include <stdexcept>
 
 namespace utils
 {

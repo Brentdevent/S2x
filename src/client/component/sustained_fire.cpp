@@ -8,19 +8,9 @@
 #include "ui_scripting.hpp"
 #include "weapon/storage.hpp"
 
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <cmath>
-#include <map>
-#include <memory>
-#include <optional>
-#include <set>
-#include <shared_mutex>
-#include <span>
-#include <string>
-#include <string_view>
 #include <utils/hook.hpp>
+
+#include <shared_mutex>
 
 namespace sustained_fire
 {

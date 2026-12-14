@@ -5,6 +5,7 @@
 #include "game/game.hpp"
 
 #include "utils/hook.hpp"
+#include "utils/nt.hpp"
 #include "utils/string.hpp"
 
 #define PRECOMPUTED

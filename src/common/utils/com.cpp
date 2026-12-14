@@ -1,12 +1,10 @@
 #include "com.hpp"
-#include "nt.hpp"
 #include "string.hpp"
 #include "finally.hpp"
 
 #include <stdexcept>
 
 #include <ShlObj.h>
-
 
 namespace utils::com
 {

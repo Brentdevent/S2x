@@ -5,11 +5,6 @@
 #include "game/demonware/reward/json.hpp"
 #include "game/player_profile.hpp"
 
-#include <algorithm>
-#include <fstream>
-#include <set>
-#include <string_view>
-
 namespace demonware::marketplace_store::detail
 {
 	bool is_safe_text(const std::string& value, const std::size_t maximum_length, const bool allow_space)

@@ -1,12 +1,13 @@
 #include "flags.hpp"
-#include "string.hpp"
+#include "finally.hpp"
 #include "nt.hpp"
+#include "string.hpp"
 
 #include <shellapi.h>
+
 #include <mutex>
 #include <unordered_set>
-
-#include "finally.hpp"
+#include <vector>
 
 namespace utils::flags
 {

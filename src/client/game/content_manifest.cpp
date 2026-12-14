@@ -6,7 +6,6 @@
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 
-#include <set>
 #include <io.h>
 #include <share.h>
 

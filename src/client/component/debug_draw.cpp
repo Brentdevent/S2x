@@ -7,10 +7,6 @@
 
 #include <utils/string.hpp>
 
-#include <algorithm>
-#include <cmath>
-#include <vector>
-
 namespace debug_draw
 {
 	namespace

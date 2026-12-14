@@ -1,6 +1,10 @@
 #include "memory.hpp"
 #include "nt.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+
 namespace utils
 {
 	memory::allocator memory::mem_allocator_;

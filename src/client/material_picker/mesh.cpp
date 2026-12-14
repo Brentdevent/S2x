@@ -1,7 +1,6 @@
 #include <std_include.hpp>
 
 #include "mesh.hpp"
-#include <cmath>
 
 namespace material_picker::mesh_geometry
 {
