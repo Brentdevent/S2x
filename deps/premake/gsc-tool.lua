@@ -33,6 +33,11 @@ function gsc_tool.project()
 		kind "StaticLib"
 		language "C++"
 
+		-- The engine sources include stdinc.hpp indirectly through s2.hpp.
+		pchheader "stdinc.hpp"
+		pchsource(path.join(gsc_tool.source, "src/gsc/common/asset.cpp"))
+		forceincludes { "stdinc.hpp" }
+
 		filter "action:vs*"
 			buildoptions "/Zc:__cplusplus"
 		filter {}
@@ -56,6 +61,7 @@ function gsc_tool.project()
 
 		includedirs {
 			path.join(gsc_tool.source, "include"),
+			path.join(gsc_tool.source, "include/xsk"),
 		}
 end
 

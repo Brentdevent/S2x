@@ -2,10 +2,6 @@ freetype = {
 	source = path.join(dependencies.basePath, "freetype"),
 }
 
-function freetype.import()
-	-- Only the launcher uses FreeType, through RmlUi.
-end
-
 function freetype.includes()
 	includedirs { path.join(freetype.source, "include") }
 end

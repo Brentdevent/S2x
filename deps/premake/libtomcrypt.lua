@@ -29,6 +29,14 @@ function libtomcrypt.project()
 		libtomcrypt.includes()
 		libtommath.import()
 
+		pchheader "tomcrypt_private.h"
+		pchsource(path.join(libtomcrypt.source, "src/misc/burn_stack.c"))
+
+		-- These sources set DESC_DEF_ONLY or include other headers first.
+		filter "files:**/math/*_desc.c or **/misc/hkdf/hkdf.c or **/xsalsa20_setup.c"
+			enablepch "Off"
+		filter {}
+
 		files {
 			path.join(libtomcrypt.source, "src/**.c"),
 		}

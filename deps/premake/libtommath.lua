@@ -28,6 +28,9 @@ function libtommath.project()
 
 		libtommath.includes()
 
+		pchheader "tommath_private.h"
+		pchsource(path.join(libtommath.source, "mp_init.c"))
+
 		files {
 			path.join(libtommath.source, "*.c"),
 		}
