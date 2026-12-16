@@ -349,7 +349,7 @@ namespace fastfiles
 		void append_mod_zones(std::vector<game::XZoneInfo>& zones)
 		{
 			const auto has_mod = !mods::get_loaded_mod().empty();
-			if (!has_mod && user_zones.empty())
+			if (!is_multiplayer_client() && !has_mod && user_zones.empty())
 			{
 				return;
 			}
@@ -382,6 +382,13 @@ namespace fastfiles
 					console::info("[Fastfiles] Loading zone '%s'\n", name);
 				}
 			};
+
+			// Two blank 2D materials, shared by every map. Dedicated servers
+			// never need UI textures or the optional local preview files.
+			if (is_multiplayer_client())
+			{
+				append("map_previews");
+			}
 
 			if (has_mod)
 			{
@@ -459,7 +466,7 @@ namespace fastfiles
 		}
 	}
 
-	bool is_supported()
+	bool is_multiplayer_client()
 	{
 		return game::environment::uses_multiplayer_binary() && !game::environment::is_dedicated();
 	}

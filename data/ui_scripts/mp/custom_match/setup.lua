@@ -1,20 +1,15 @@
 local custom = CustomMatch
 
--- These are frontend/training sessions, not private MP game modes. All game
--- modes and maps themselves come from the installed stock definitions.
+-- Keep frontend, training and Zombies sessions out of private MP setup.
 local nonMatchModes = { hub = true, vlobby = true, zombies = true, scorestreak_training = true }
 local catalog
 local modes, maps, explicitlySupported
 
-local function HasToken( text, token )
-	return (" " .. (text or "") .. " "):find( " " .. token .. " ", 1, true ) ~= nil
-end
-
 function custom.RefreshCatalog()
-	if not Lobby.GetCustomMatchCatalog then
+	catalog = custom.ReadCatalog()
+	if not catalog then
 		return false
 	end
-	catalog = Lobby.GetCustomMatchCatalog()
 	modes, maps, explicitlySupported = {}, {}, {}
 	for _, ref in ipairs( catalog.gametypes ) do
 		if not nonMatchModes[ref] then
@@ -23,8 +18,11 @@ function custom.RefreshCatalog()
 	end
 	for _, map in ipairs( catalog.maps ) do
 		maps[map.map] = map
-		for token in (map.gametype or ""):gmatch( "%S+" ) do
-			explicitlySupported[token] = true
+		-- An explicit custom mode must not narrow support on stock arenas.
+		if not map.userMap then
+			for token in (map.gametype or ""):gmatch( "%S+" ) do
+				explicitlySupported[token] = true
+			end
 		end
 	end
 	-- private_lobby also validates its current mode against this list on entry.
@@ -43,6 +41,9 @@ function custom.Supports( mapName, ref )
 	if not map or not map.available or not modes[ref] then
 		return false
 	end
+	if map.userMap then
+		return custom.HasGameType( map, ref )
+	end
 	-- Stock MapCheck separates these map families before testing standard maps.
 	-- Dogfight's arena gametype field incorrectly contains ordinary MP modes.
 	if mapName:match( "_dogfight$" ) then
@@ -54,7 +55,7 @@ function custom.Supports( mapName, ref )
 	elseif ref == "raid" then
 		return false
 	end
-	if not HasToken( map.gametype, "dm" ) or not HasToken( map.gametype, "war" ) then
+	if not custom.HasGameType( map, "dm" ) or not custom.HasGameType( map, "war" ) then
 		return false -- hub, training and other non-gameplay arenas
 	end
 	-- This is a promotional alias of mp_wolfslair, not an extra arena. Stock
@@ -66,7 +67,7 @@ function custom.Supports( mapName, ref )
 	-- The old arena catalog predates several shipped modes (including CTF and
 	-- Hordepoint). Stock MapCheck allows these on standard maps. When a mode
 	-- does have explicit arena support (e.g. control), honor that restriction.
-	return not explicitlySupported[ref] or HasToken( map.gametype, ref )
+	return not explicitlySupported[ref] or custom.HasGameType( map, ref )
 end
 
 function custom.GetMaps( ref )
@@ -129,6 +130,15 @@ BotButtonRightLimit12 = function ( ... )
 	return stockBotRight( ... )
 end
 
+local function SelectMap( name )
+	local map = maps[name]
+	if map and map.userMap and not Lobby.RegisterCustomMap( name ) then
+		return false
+	end
+	Engine.SetPartyMapName( name )
+	return true
+end
+
 local function EnsureMap( ref, preferred )
 	if not Lobby.IsGameHost() then
 		-- Stock PostLoad also resets Dogfight for guests. Preserve the received
@@ -149,25 +159,22 @@ local function EnsureMap( ref, preferred )
 			-- The native rotation selects the next map on return to the lobby.
 			-- Rebuilding setup must not rewind that selection to the first entry.
 			if custom.Supports( preferred, ref ) and Lobby.IsMapInRotation( preferred ) then
-				Engine.SetPartyMapName( preferred )
-			else
-				-- Repair the native cursor as well as the visible party map.
-				Lobby.IncludeMapInRotation( Lobby.GetMapInRotation( 0 ), true )
+				return SelectMap( preferred )
 			end
+			-- Repair the native cursor as well as the visible party map.
+			Lobby.IncludeMapInRotation( Lobby.GetMapInRotation( 0 ), true )
 			return true
 		end
 		MatchRules.SetUsingCustomMapRotation( false )
 	end
 	if custom.Supports( preferred, ref ) then
-		Engine.SetPartyMapName( preferred )
-		return true
+		return SelectMap( preferred )
 	end
 	local available = custom.GetMaps( ref )
 	if #available == 0 then
 		return false
 	end
-	Engine.SetPartyMapName( available[1].map )
-	return true
+	return SelectMap( available[1].map )
 end
 
 local function RefreshMenu( menu, controller )
@@ -255,7 +262,9 @@ local function MapButtons( menu, controller )
 				end
 			},
 			focusFunc = function ()
-				Preview( menu, map.mapimage, map.longname, map.description )
+				local image = map.userMap and custom.MapPreview( map, nil, true ) or map.mapimage
+				Preview( menu, image, map.longname, map.description )
+				menu.ShowcaseImage.customMap = map.userMap and map.map or nil
 				if ref ~= "raid" and Lobby.IsInPrivateParty() and Lobby.IsPrivatePartyHost() then
 					menu.ButtonHelperBar:ShowButtonsWithTag( "game setup menu map button" )
 				end
@@ -269,8 +278,8 @@ local function MapButtons( menu, controller )
 						-- Native rotation updates both its cursor and the party map.
 						-- Overwriting the map here would leave those out of sync.
 						Lobby.IncludeMapInRotation( map.map, not Lobby.IsMapInRotation( map.map ) )
-					else
-						Engine.SetPartyMapName( map.map )
+					elseif not SelectMap( map.map ) then
+						return
 					end
 					Engine.ExecNow( "xupdatepartystate" )
 					if ref == "raid" then ApplyRaidRecipeOverrides() end
@@ -293,6 +302,15 @@ builders.MP_Game_Setup_Menu = function ( builder, properties )
 	end
 	local preferred = Engine.GetPartyMapName()
 	local menu = stockBuilder( builder, properties )
+	-- Stock setup also writes to this showcase when leaving the map list.
+	local image = menu.ShowcaseImage
+	local setImage = image.setImage
+	image.setImage = function ( element, ... )
+		element.customMap = nil
+		return setImage( element, ... )
+	end
+	custom.WatchPreview( image, function () return image.customMap end, true )
+
 	local controller = properties and properties.controllerIndex or Engine.GetFirstActiveController()
 	-- Stock PostLoad rejects Dogfight outside development builds. Restore the
 	-- validated selection without reloading stock modules or enabling dev UI.

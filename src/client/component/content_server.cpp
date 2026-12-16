@@ -111,6 +111,7 @@ namespace content_server
 		struct hosted_package
 		{
 			content::manifest manifest;
+			content::file preview{};
 			std::string mirror_paths;
 			std::string mirror_paths_hash;
 		};
@@ -282,7 +283,13 @@ namespace content_server
 			for (const auto& source : active.packages)
 			{
 				const auto* package = published_package(source);
-				if (package && (json ? package->manifest.hash == hash : package->manifest.file_hashes.contains(hash)))
+				if (!package)
+				{
+					continue;
+				}
+
+				if (json ? package->manifest.hash == hash
+					: package->manifest.file_hashes.contains(hash) || package->preview.hash == hash)
 				{
 					return &package->manifest;
 				}
@@ -480,6 +487,13 @@ namespace content_server
 				{
 					auto& package = result->packages[source.kind];
 					package.manifest = std::move(manifest);
+
+					// Offer artwork alongside the map, outside its mandatory files and launch revision.
+					if (source.kind == "map")
+					{
+						package.preview = content::prepare_map_preview(source, previous, files, next.bind.port ? nullptr : &paths);
+					}
+
 					if (!paths.empty())
 					{
 						package.mirror_paths = content::encode_mirror_paths(paths);
@@ -672,6 +686,12 @@ namespace content_server
 				if (!package.mirror_paths_hash.empty())
 				{
 					info.set(key + "_paths", package.mirror_paths_hash);
+				}
+
+				if (!package.preview.hash.empty())
+				{
+					info.set("content_map_preview", package.preview.hash + ":" + std::to_string(package.preview.size));
+					size += package.preview.size;
 				}
 
 				size += package.manifest.download_size;

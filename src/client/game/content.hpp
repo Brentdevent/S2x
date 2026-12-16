@@ -9,7 +9,7 @@
 
 namespace content
 {
-	inline constexpr char protocol_version[] = "1";
+	inline constexpr char protocol_version[] = "2";
 
 	constexpr std::size_t max_manifest_size = 1024 * 1024;
 	// Scripts are read in full, and arena text shares the native UI arena buffer.

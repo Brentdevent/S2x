@@ -109,7 +109,6 @@ namespace party
 		{
 			std::string map_name{};
 			std::string gametype{};
-			int map_index{};
 			bool set_gametype{};
 		};
 
@@ -607,6 +606,14 @@ namespace party
 			auto map_start = std::move(*queued_map_start);
 			queued_map_start.reset();
 
+			int map_index = 0;
+			if (!get_map_index(map_start.map_name, map_index))
+			{
+				client_map_session_active = false;
+				listen_map_phase = listen_map_transition_phase::none;
+				return;
+			}
+
 			*game::sv_migrate = 0;
 			party_client::reset();
 
@@ -625,7 +632,7 @@ namespace party
 			set_party_map_settings(map_start.map_name, map_start.gametype);
 			set_map_dvars(
 				map_start.map_name, map_start.gametype,
-				map_start.map_index, map_start.set_gametype);
+				map_index, map_start.set_gametype);
 
 			game::UI_StartServer(0);
 
@@ -639,12 +646,11 @@ namespace party
 		}
 
 		void queue_start_server_ui(const std::string& map_name,
-			const std::string& gametype, const int map_index, const bool set_gametype)
+			const std::string& gametype, const bool set_gametype)
 		{
 			queued_map_start = queued_map_start_t{
 				map_name,
 				gametype,
-				map_index,
 				set_gametype,
 			};
 
@@ -722,12 +728,11 @@ namespace party
 			// Engine.StartServer in the stock LUI flow queues UI_StartServer rather
 			// than invoking it in the xstartprivatematch command's frame. UI_StartServer
 			// subsequently queues UI_Map, preserving the two-stage stock transition.
-			queue_start_server_ui(map_name, gametype, map_index, set_gametype);
+			queue_start_server_ui(map_name, gametype, set_gametype);
 			client_map_session_active = true;
 		}
 
-		void change_listen_map(const std::string& map_name, const std::string& gametype,
-			const int map_index, const bool set_gametype)
+		void change_listen_map(const std::string& map_name, const std::string& gametype, const bool set_gametype)
 		{
 			auto* game_lobby = game::Lobby_GetPartyData(0);
 			// The game party sleeps during gameplay but still owns the hosted session.
@@ -746,7 +751,7 @@ namespace party
 			// starts host migration and separates the party before the next map.
 			game::PartyHost_EndMatch();
 
-			scheduler::schedule([map_name, gametype, map_index, set_gametype, attempt_id, start_time]
+			scheduler::schedule([map_name, gametype, set_gametype, attempt_id, start_time]
 			{
 				if (!is_connection_attempt_current(attempt_id)
 					|| listen_map_phase == listen_map_transition_phase::none)
@@ -769,6 +774,13 @@ namespace party
 					&& game::virtual_lobby_loaded() && game::CL_IsLocalClientInGame(0)
 					&& is_party_host_ready(game::Lobby_GetPartyData(0)))
 				{
+					int map_index = 0;
+					if (!get_map_index(map_name, map_index))
+					{
+						listen_map_phase = listen_map_transition_phase::none;
+						return scheduler::cond_end;
+					}
+
 					listen_map_phase = listen_map_transition_phase::starting;
 					start_online_private_map(map_name, gametype, map_index, set_gametype);
 
@@ -1069,7 +1081,7 @@ namespace party
 			auto gametype = get_gametype_or_default(params, map_name, set_gametype);
 			const bool has_gametype = params.size() >= 3;
 
-			// A generated arena entry is only kept once the map is actually started or queued
+			// A dedicated override retains its name only. Keep the current match registered until the switch.
 			arena::map_registration_scope registration;
 
 			if (!validate_map_and_gametype(map_name, gametype))
@@ -1098,13 +1110,12 @@ namespace party
 
 			if (is_dedicated && (server_running || dedicated_party::is_active()))
 			{
-				if (!dedicated_party::set_next_match(map_name, gametype, map_index))
+				if (!dedicated_party::set_next_match(map_name, gametype))
 				{
 					console::error("Dedicated party lifecycle is not active.\n");
 					return;
 				}
 
-				registration.keep();
 				return;
 			}
 
@@ -1123,19 +1134,17 @@ namespace party
 
 			if (!is_dedicated && server_running)
 			{
-				change_listen_map(map_name, gametype, map_index, set_gametype);
+				change_listen_map(map_name, gametype, set_gametype);
 				return;
 			}
 
 			if (is_dedicated)
 			{
-				if (!dedicated_party::set_next_match(map_name, gametype, map_index))
+				if (!dedicated_party::set_next_match(map_name, gametype))
 				{
 					console::error("Unable to queue the dedicated match override.\n");
 					return;
 				}
-
-				registration.keep();
 
 				if (!game::virtual_lobby_loaded())
 				{
@@ -1295,6 +1304,13 @@ namespace party
 				info.set("sv_wwwBaseUrl", deferred_download_url);
 				info.remove("content_mod_paths");
 				info.remove("content_map_paths");
+				body = info.build();
+			}
+
+			if (body.size() > limit && !info.get("content_map_preview").empty())
+			{
+				// Artwork must never crowd out the connection descriptor.
+				info.remove("content_map_preview");
 				body = info.build();
 			}
 

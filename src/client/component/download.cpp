@@ -41,6 +41,9 @@ namespace download
 			std::string name;
 			std::string hash;
 			std::string mirror_paths_hash;
+			content::file preview{};
+			std::filesystem::path preview_path;
+			bool download_preview{};
 			content::package manifest;
 			std::string manifest_json;
 			std::vector<std::filesystem::path> local_roots;
@@ -105,6 +108,7 @@ namespace download
 			std::string map;
 			std::filesystem::path map_path;
 			std::string map_hash;
+			preview_source preview;
 			std::string session_id;
 		};
 
@@ -151,7 +155,8 @@ namespace download
 		{
 			const auto package_key = [](const required_package& package)
 			{
-				return std::tie(package.kind, package.name, package.hash, package.mirror_paths_hash);
+				return std::tie(package.kind, package.name, package.hash, package.mirror_paths_hash,
+					package.preview.hash, package.preview.size);
 			};
 
 			return previous.base_url == current.base_url && previous.external == current.external
@@ -404,7 +409,7 @@ namespace download
 
 		void set_selection(content_selection next)
 		{
-			// A downloaded map supplies zones and an arena, never a loose UI search path.
+			// Keep map assets, including previews, scoped to this session without adding a loose UI search path.
 			fastfiles::set_session_usermap(next.map, next.map_path, next.mod_path);
 			selected = std::move(next);
 		}
@@ -576,6 +581,7 @@ namespace download
 				{
 					next.map_hash = package.hash;
 					next.map_path = package_root(package);
+					next.preview = {package.preview_path, package.preview.hash};
 				}
 			}
 
@@ -684,6 +690,36 @@ namespace download
 				content::mirror_paths paths;
 				auto paths_hash = package.mirror_paths_hash;
 				const auto root = package_root(package);
+
+				const auto fetch = [&](const content::file& file, const std::filesystem::path& path,
+					const std::filesystem::path& partial, const std::optional<std::chrono::steady_clock::time_point> deadline = {})
+				{
+					request->current_file.access([&](std::string& name)
+					{
+						name = std::filesystem::path(file.path).filename().string();
+					});
+
+					auto remote_path = file.hash;
+					if (request->external)
+					{
+						if (!paths_hash.empty())
+						{
+							paths = content::parse_mirror_paths(content_query::fetch(request->host, paths_hash, request->cancelled));
+							paths_hash.clear();
+						}
+
+						remote_path = content::mirror_file_path(paths, package.kind, package.name, file.path);
+						remote_path = utils::string::replace(std::move(remote_path), " ", "%20");
+					}
+
+					return utils::download::fetch(request->base_url + "/" + remote_path, path, file.size,
+						file.hash, true, request->host.addr, [request, completed, deadline](const std::uint64_t progress)
+						{
+							request->progress = completed + progress;
+							return !request->cancelled && (!deadline || std::chrono::steady_clock::now() < *deadline);
+						}, partial, log_download);
+				};
+
 				for (const auto& file : package.manifest.files)
 				{
 					if (request->cancelled)
@@ -733,34 +769,33 @@ namespace download
 					}
 
 					check_disk_space(file.size - std::min(file.size, replaceable_size(partial)));
-					request->current_file.access([&](std::string& name) { name = path.filename().string(); });
-
-					auto remote_path = file.hash;
-					if (request->external)
-					{
-						if (!paths_hash.empty())
-						{
-							paths = content::parse_mirror_paths(content_query::fetch(request->host, paths_hash, request->cancelled));
-							paths_hash.clear();
-						}
-
-						remote_path = content::mirror_file_path(paths, package.kind, package.name, file.path);
-						remote_path = utils::string::replace(std::move(remote_path), " ", "%20");
-					}
-
-					auto handle = utils::download::fetch(request->base_url + "/" + remote_path, path, file.size,
-						file.hash, true, request->host.addr, [request, completed](const std::uint64_t progress)
-						{
-							request->progress = completed + progress;
-							return !request->cancelled;
-						}, partial, log_download);
-
+					auto handle = fetch(file, path, partial);
 					if (handle)
 					{
 						installed.emplace(path, std::move(handle));
 					}
 
 					completed += file.size;
+				}
+
+				if (package.download_preview && request->download_accepted && !request->cancelled)
+				{
+					try
+					{
+						const auto path = root.parent_path() / "preview.dds";
+						check_disk_space(package.preview.size);
+						fetch(package.preview, path, {}, std::chrono::steady_clock::now() + 10s);
+						package.preview_path = path;
+					}
+					catch (const std::runtime_error& error)
+					{
+						if (request->cancelled)
+						{
+							return;
+						}
+
+						console::warn("[Download] Skipping optional preview: %s\n", error.what());
+					}
 				}
 			}
 
@@ -893,6 +928,32 @@ namespace download
 			}
 
 			return false;
+		}
+
+		std::filesystem::path find_verified_preview(const required_package& package,
+			const utils::download::progress_callback& progress)
+		{
+			const auto& preview = package.preview;
+			try
+			{
+				const auto cached = package_root(package).parent_path() / "preview.dds";
+				if (utils::download::matches(cached, preview.size, preview.hash, progress))
+				{
+					return cached;
+				}
+
+				const auto local = content::find_map_preview(package.name, package.local_roots);
+				if (!local.empty() && utils::download::matches(local, preview.size, preview.hash, progress))
+				{
+					return local;
+				}
+			}
+			catch (const std::runtime_error&)
+			{
+				// Artwork is optional even if the cached file is inaccessible.
+			}
+
+			return {};
 		}
 
 		void check_files(const std::shared_ptr<join_request>& request)
@@ -1042,6 +1103,26 @@ namespace download
 			}
 
 			check_disk_space(peak_space);
+
+			// Include artwork only within the budget for an existing download.
+			// Missing artwork alone must never trigger a download prompt.
+			for (auto& package : request->packages)
+			{
+				if (package.preview.hash.empty())
+				{
+					continue;
+				}
+
+				package.preview_path = find_verified_preview(package, check_cancel);
+				const auto downloading = needs_download || request->download_accepted;
+				if (downloading && package.cache_index == 0 && package.preview_path.empty()
+					&& missing + package.preview.size <= request->advertised_size.value_or(0))
+				{
+					package.download_preview = true;
+					missing += package.preview.size;
+					needs_download = true;
+				}
+			}
 
 			scheduler::once([request, approved, needs_download, missing]
 			{
@@ -1488,6 +1569,16 @@ namespace download
 		}
 	}
 
+	std::optional<preview_source> get_session_preview(const std::string& map)
+	{
+		if (selected.map != map || selected.map_path.empty())
+		{
+			return std::nullopt;
+		}
+
+		return selected.preview;
+	}
+
 	bool prepare_join(const utils::info_string& info, const std::uint64_t attempt_id,
 		const game::netadr_s& host, const std::function<void()>& reconnect)
 	{
@@ -1506,6 +1597,11 @@ namespace download
 			set_status("", "");
 		}
 
+		if (info.get("content_version") != content::protocol_version)
+		{
+			return reject("Incompatible content protocol. Make sure both you and the host are running the latest version of S2x.");
+		}
+
 		const auto mode = info.get("mode");
 		const auto map_name = content::map_id_for_mode(info.get("mapname"), mode);
 		const auto map = content::map_id_for_mode(info.get("content_map"), mode);
@@ -1522,22 +1618,6 @@ namespace download
 			{
 				return reject("The server is running the stock map " + map_name + ". Install that map before joining.");
 			}
-		}
-
-		const auto version = info.get("content_version");
-		if (version.empty())
-		{
-			if (activated_attempt == attempt_id || status == "preparing")
-			{
-				return reject("The host's content requirements changed. Please join again.");
-			}
-
-			return restore_before_manual_join(attempt_id, info.get("session_id"), reconnect);
-		}
-
-		if (version != content::protocol_version)
-		{
-			return reject("This host uses an unsupported content download protocol. Update S2x to join.");
 		}
 
 		if (checked_attempt == attempt_id && checked_session != info.get("session_id"))
@@ -1600,7 +1680,11 @@ namespace download
 				return reject("The host supplied invalid content requirements.");
 			}
 
-			request->packages.push_back({ kind, name, hash, paths_hash });
+			auto& package = request->packages.emplace_back(kind, name, hash, paths_hash);
+			if (kind == "map")
+			{
+				package.preview = content::parse_map_preview(name, info.get("content_map_preview"));
+			}
 		}
 
 		request->attempt_id = attempt_id;
@@ -1807,6 +1891,7 @@ namespace download
 			next.map = map_name;
 			next.map_hash.clear();
 			next.map_path.clear();
+			next.preview = {};
 			set_selection(std::move(next));
 			return true;
 		}

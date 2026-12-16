@@ -2,11 +2,15 @@
 #include "loader/component_loader.hpp"
 
 #include "custom_match.hpp"
+#include "arena.hpp"
+#include "console/console.hpp"
 #include "content_server.hpp"
+#include "fastfiles.hpp"
 #include "party.hpp"
+#include "game/content.hpp"
+#include "game/content_manifest.hpp"
 #include "game/game.hpp"
 #include "game/ui_scripting/execution.hpp"
-#include "console/console.hpp"
 #include "scheduler.hpp"
 #include "scripting.hpp"
 #include "ui_scripting.hpp"
@@ -174,17 +178,36 @@ namespace custom_match
 			return is_custom_match(party) && game::Party_AreWeHost(party);
 		}
 
+		void register_rotation_map(const char* map)
+		{
+			// The native rotation stores up to 16 names (0x924A30-0x924A87).
+			// Resolve only the name it actually publishes, including removal
+			// and match end. The sorted UI index can change on each switch.
+			if (map && *map && game::mp::Sys_IsMainThread() && !content::is_stock_map_zone(map))
+			{
+				int index = 0;
+				party::resolve_map_index(map, index);
+			}
+		}
+
 		void rotation_set_map_stub(game::PartyData* party, const char* map)
 		{
 			// Stock rotation resolves the current frontend mode's party (HQ in
 			// the virtual lobby). The hosted Custom Match belongs to game party 0.
-			game::Party_SetMapName(is_custom_match_host() ? game::Lobby_GetPartyData(0) : party, map);
+			if (is_custom_match_host())
+			{
+				register_rotation_map(map);
+				party = game::Lobby_GetPartyData(0);
+			}
+
+			game::Party_SetMapName(party, map);
 		}
 
 		void rotation_set_settings_map_stub(game::PartySettings* settings, const char* map)
 		{
 			if (is_custom_match_host())
 			{
+				register_rotation_map(map);
 				settings = &game::Lobby_GetPartyData(0)->settings;
 			}
 
@@ -504,19 +527,9 @@ namespace custom_match
 			return tokens;
 		}
 
-		ui_scripting::table get_catalog()
+		int add_stock_maps(const ui_scripting::table& gametypes, const ui_scripting::table& maps,
+			std::unordered_set<std::string>& names)
 		{
-			ui_scripting::table catalog, gametypes, maps;
-
-			catalog["gametypes"] = gametypes;
-			catalog["maps"] = maps;
-			catalog["playerLimit"] = get_player_limit();
-
-			if (!game::environment::is_multiplayer())
-			{
-				return catalog;
-			}
-
 			int index = 0;
 
 			for (auto ref : read_tokens("maps/mp/gametypes/_gametypes.txt"))
@@ -550,18 +563,70 @@ namespace custom_match
 					const auto key = tokens[i++];
 					const auto value = tokens[i++];
 					map[key] = value;
-					if (key == "map") name = value;
-					if (key == "mappack") pack = std::atoi(value.data());
+					if (key == "map")
+					{
+						name = value;
+					}
+					else if (key == "mappack")
+					{
+						pack = std::atoi(value.data());
+					}
 				}
+
 				if (i >= tokens.size() || tokens[i++] != "}")
 				{
 					break;
 				}
+
+				if (name.empty() || !names.insert(utils::string::to_lower(name)).second)
+				{
+					continue;
+				}
+
 				// Use the same file/content checks as SV_StartMap and the stock
 				// feeder. StreamingInstallIsMapInstalled is a no-op in the PC binary.
-				map["available"] = !name.empty() && pack >= 0
+				map["available"] = pack >= 0
 					&& game::DB_FastfileExists(name.data(), 0)
 					&& (pack == 0 || game::Content_IsPackAvailable(pack + 1));
+				maps[++index] = map;
+			}
+
+			return index;
+		}
+
+		ui_scripting::table get_catalog()
+		{
+			ui_scripting::table catalog, gametypes, maps, loose;
+			catalog["loose"] = loose;
+			catalog["gametypes"] = gametypes;
+			catalog["maps"] = maps;
+			catalog["playerLimit"] = get_player_limit();
+
+			// Stock Zombies rows come from zm_select_map_uc, including its unlock
+			// and DLC rules. Only MP needs the stock recipe/arena catalog here.
+			std::unordered_set<std::string> names;
+			int index = 0;
+			if (game::environment::is_multiplayer())
+			{
+				index = add_stock_maps(gametypes, maps, names);
+			}
+
+			for (const auto& entry : arena::get_custom_maps())
+			{
+				loose[entry.name] = true;
+				if (!entry.available || !names.insert(entry.name).second)
+				{
+					continue;
+				}
+
+				ui_scripting::table map;
+				map["map"] = entry.name;
+				map["longname"] = entry.longname;
+				map["description"] = entry.description;
+				map["mapimage"] = entry.image;
+				map["gametype"] = entry.gametypes;
+				map["userMap"] = true;
+				map["available"] = true;
 				maps[++index] = map;
 			}
 
@@ -571,11 +636,23 @@ namespace custom_match
 		void install_lui_functions()
 		{
 			const auto lobby = ui_scripting::get_globals()["Lobby"].as<ui_scripting::table>();
+			lobby["GetCustomMatchCatalog"] = get_catalog;
+			lobby["RegisterCustomMap"] = [](const std::string& name)
+			{
+				int index = 0;
+				return game::mp::Sys_IsMainThread() && name.size() < 32 && content::valid_name(name)
+					&& !content::is_stock_map_zone(name) && fastfiles::map_exists(name)
+					&& party::resolve_map_index(name, index);
+			};
+
+			if (!game::environment::is_multiplayer())
+			{
+				return;
+			}
 
 			lobby["IsCustomMatch"] = [] { return is_custom_match(game::Lobby_GetPartyData(0)); };
 			lobby["GetCustomMatchProgression"] = [] { return has_progression(game::Lobby_GetPartyData(0)); };
 			lobby["SetCustomMatchProgression"] = set_progression;
-			lobby["GetCustomMatchCatalog"] = get_catalog;
 			lobby["GetCustomMatchPlayerLimit"] = get_player_limit;
 			lobby["ApplyCustomMatchPlayerLimit"] = apply_player_limit;
 
@@ -632,7 +709,13 @@ namespace custom_match
 			// PartyHost formats the reliable game launch here in both Multiplayer and Zombies.
 			utils::hook::call(0x48F92E_g, format_go_stub);
 
-			if (!game::environment::is_multiplayer() || game::environment::is_dedicated())
+			if (game::environment::is_dedicated())
+			{
+				return;
+			}
+
+			ui_scripting::on_start(install_lui_functions);
+			if (!game::environment::is_multiplayer())
 			{
 				return;
 			}
@@ -681,8 +764,6 @@ namespace custom_match
 			utils::hook::call(0x924E46_g, rotation_set_settings_map_stub);
 			utils::hook::call(0x924C55_g, rotation_set_map_stub);
 			utils::hook::call(0x924DE3_g, rotation_set_map_stub);
-
-			ui_scripting::on_start(install_lui_functions);
 		}
 	};
 }
