@@ -273,10 +273,8 @@ namespace utils::hook
 
 		detour& operator=(detour&& other) noexcept
 		{
-			if (this != &other)
+			if (this != &other && this->try_clear())
 			{
-				this->clear();
-
 				this->place_ = other.place_;
 				this->original_ = other.original_;
 				this->moved_data_ = other.moved_data_;
@@ -322,6 +320,7 @@ namespace utils::hook
 		void* place_{};
 		void* original_{};
 
+		bool try_clear();
 		void un_move();
 	};
 

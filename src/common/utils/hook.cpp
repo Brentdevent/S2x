@@ -291,14 +291,17 @@ namespace utils::hook
 
 	void detour::create(void* place, void* target)
 	{
-		this->clear();
-		this->place_ = place;
-
-		if (MH_CreateHook(this->place_, target, &this->original_) != MH_OK)
+		if (!this->try_clear())
 		{
-			throw std::runtime_error(string::va("Unable to create hook at location: %p", this->place_));
+			throw std::runtime_error(string::va("Unable to remove hook at location: %p", this->place_));
 		}
 
+		if (MH_CreateHook(place, target, &this->original_) != MH_OK)
+		{
+			throw std::runtime_error(string::va("Unable to create hook at location: %p", place));
+		}
+
+		this->place_ = place;
 		this->enable();
 	}
 
@@ -309,15 +312,26 @@ namespace utils::hook
 
 	void detour::clear()
 	{
+		this->try_clear();
+	}
+
+	bool detour::try_clear()
+	{
 		if (this->place_)
 		{
 			this->un_move();
-			MH_RemoveHook(this->place_);
+			const auto status = MH_RemoveHook(this->place_);
+			if (status != MH_OK && status != MH_ERROR_NOT_CREATED && status != MH_ERROR_NOT_INITIALIZED)
+			{
+				// The target may still dispatch to this detour.
+				return false;
+			}
 		}
 
 		this->place_ = nullptr;
 		this->original_ = nullptr;
 		this->moved_data_ = {};
+		return true;
 	}
 
 	void detour::move()
