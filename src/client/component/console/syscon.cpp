@@ -76,6 +76,7 @@ namespace syscon
 			bool dropped{};
 			bool accepting{true};
 			std::optional<std::string> title;
+			HANDLE wake_event{};
 		};
 
 		constexpr std::size_t maximum_queued_output = 1024 * 1024;
@@ -311,6 +312,11 @@ namespace syscon
 
 		pending_output.messages.push(std::move(text));
 		pending_output.bytes += pending_output.messages.back().size();
+
+		if (pending_output.wake_event && pending_output.messages.size() == 1)
+		{
+			SetEvent(pending_output.wake_event);
+		}
 	}
 
 	void drain_console_output()
@@ -612,6 +618,7 @@ namespace syscon
 
 	private:
 		std::atomic_bool terminate_runner_{ false };
+		const utils::nt::handle<> wake_event_{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
 
 		std::thread console_runner_;
 		std::thread console_thread_;
@@ -620,6 +627,11 @@ namespace syscon
 
 		void initialize()
 		{
+			{
+				std::lock_guard lock{output_mutex};
+				pending_output.wake_event = this->wake_event_;
+			}
+
 			this->console_thread_ = utils::thread::create_named_thread("Console", [this]()
 			{
 				syscon::Sys_ShowConsole();
@@ -630,6 +642,7 @@ namespace syscon
 					ShowWindow(syscon::s_wcd.hWnd, SW_MINIMIZE);
 				}
 
+				const HANDLE wake_event = this->wake_event_;
 				MSG msg;
 				while (!this->terminate_runner_.load())
 				{
@@ -641,7 +654,13 @@ namespace syscon
 					else
 					{
 						drain_console_output();
-						std::this_thread::sleep_for(1ms);
+
+						// Auto-reset preserves a producer's wake between draining and waiting.
+						if (!wake_event || MsgWaitForMultipleObjectsEx(1, &wake_event, INFINITE,
+							QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_FAILED)
+						{
+							std::this_thread::sleep_for(1ms);
+						}
 					}
 				}
 
@@ -654,12 +673,17 @@ namespace syscon
 			{
 				std::lock_guard lock{output_mutex};
 				pending_output.accepting = false;
+				pending_output.wake_event = nullptr;
 				pending_output.messages = {};
 				pending_output.bytes = 0;
 				pending_output.title.reset();
 			}
 
 			this->terminate_runner_.store(true);
+			if (this->wake_event_)
+			{
+				SetEvent(this->wake_event_);
+			}
 
 			// Wake the blocking _read()
 			if (this->handles_[1])
@@ -714,6 +738,10 @@ namespace syscon
 		if (pending_output.accepting)
 		{
 			pending_output.title = title;
+			if (pending_output.wake_event)
+			{
+				SetEvent(pending_output.wake_event);
+			}
 		}
 	}
 }
