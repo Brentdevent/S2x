@@ -41,26 +41,25 @@ namespace demonware::loot_compatibility
 		});
 	}
 
-	// Inventory_IsItemGuidHidden formats an unpadded lowercase "0x%x" key and compares it case-insensitively
-	inline bool matches_stock_item_guid_key(const std::string_view value, const std::uint32_t item_guid)
+	// Inventory_IsItemGuidHidden compares an unpadded "0x%x" key ignoring case.
+	// Reject zero and leading zeroes before parsing so no format round trip is needed.
+	inline std::optional<std::uint32_t> parse_stock_item_guid_key(const std::string_view value)
 	{
-		if (!item_guid)
+		if (value.size() < 3 || value.size() > 10 || value[0] != '0' ||
+			(value[1] != 'x' && value[1] != 'X') || value[2] == '0')
 		{
-			return false;
+			return std::nullopt;
 		}
 
-		std::array<char, 10> formatted{'0', 'x'};
-		const auto result = std::to_chars(formatted.data() + 2, formatted.data() + formatted.size(), item_guid, 16);
-		if (result.ec != std::errc{})
+		std::uint32_t id{};
+		const auto end = value.data() + value.size();
+		const auto parsed = std::from_chars(value.data() + 2, end, id, 16);
+		if (parsed.ec != std::errc{} || parsed.ptr != end)
 		{
-			return false;
+			return std::nullopt;
 		}
 
-		const std::string_view expected{formatted.data(), result.ptr};
-		return std::ranges::equal(value, expected, [](const char left, const char right)
-		{
-			return std::tolower(static_cast<unsigned char>(left)) == right;
-		});
+		return id;
 	}
 
 	// Mirrors the final atoi(cell) > 0 test at S2 MP 0x27525D

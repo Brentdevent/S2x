@@ -51,24 +51,12 @@ namespace demonware_pawning
 				table->columnCount >= min_table_columns && table->columnCount <= max_table_columns;
 		}
 
-		bool parse_item_id(std::string_view key, std::uint32_t& id)
-		{
-			if (key.starts_with("0x") || key.starts_with("0X"))
-			{
-				key.remove_prefix(2);
-			}
-
-			const auto end = key.data() + key.size();
-			const auto parsed = std::from_chars(key.data(), end, id, 16);
-			return parsed.ec == std::errc{} && parsed.ptr == end;
-		}
-
 		void read_item_row(const game::StringTable* table, const int row, table_copy& copy)
 		{
 			const auto key = cell(table, row, key_column);
 
-			std::uint32_t id{};
-			if (!parse_item_id(key, id) || !demonware::loot_compatibility::matches_stock_item_guid_key(key, id))
+			const auto id = demonware::loot_compatibility::parse_stock_item_guid_key(key);
+			if (!id)
 			{
 				return;
 			}
@@ -80,7 +68,7 @@ namespace demonware_pawning
 				inventory |= cell(table, row, column) == "1";
 			}
 
-			copy.items[id] = inventory && atoi(std::string{cell(table, row, hidden_column)}.c_str()) <= 0;
+			copy.items[*id] = inventory && atoi(std::string{cell(table, row, hidden_column)}.c_str()) <= 0;
 		}
 
 		void copy_items(const game::XAssetHeader header, void* context)

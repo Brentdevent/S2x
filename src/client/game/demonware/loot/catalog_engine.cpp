@@ -8,6 +8,9 @@
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
 
+#include <unordered_map>
+#include <unordered_set>
+
 namespace demonware::loot_catalog_engine
 {
 	using namespace loot_catalog;
@@ -189,27 +192,6 @@ namespace demonware::loot_catalog_engine
 			return std::string_view{value, terminator};
 		}
 
-		std::optional<std::uint32_t> parse_stock_item_guid_key(const std::string_view value)
-		{
-			if (value.size() < 3 || value[0] != '0' || (value[1] != 'x' && value[1] != 'X'))
-			{
-				return std::nullopt;
-			}
-
-			std::uint32_t item_guid{};
-
-			const auto end = value.data() + value.size();
-			const auto parsed = std::from_chars(value.data() + 2, end, item_guid, 16);
-
-			if (parsed.ec != std::errc{} || parsed.ptr != end ||
-				!loot_compatibility::matches_stock_item_guid_key(value, item_guid))
-			{
-				return std::nullopt;
-			}
-
-			return item_guid;
-		}
-
 		std::unordered_set<std::uint32_t> read_premade_emblems()
 		{
 			std::unordered_set<std::uint32_t> emblems{};
@@ -227,7 +209,7 @@ namespace demonware::loot_catalog_engine
 				const auto file = get_cell(table, row, 3);
 				if (guid && file && !file->empty())
 				{
-					if (const auto item_id = parse_stock_item_guid_key(*guid))
+					if (const auto item_id = loot_compatibility::parse_stock_item_guid_key(*guid))
 					{
 						emblems.insert(*item_id);
 					}
@@ -480,7 +462,7 @@ namespace demonware::loot_catalog_engine
 				}
 
 				// S2 searches backward, so the last matching row wins
-				if (const auto item_guid = parse_stock_item_guid_key(*guid))
+				if (const auto item_guid = loot_compatibility::parse_stock_item_guid_key(*guid))
 				{
 					hidden_items[*item_guid] = loot_compatibility::stock_hidden_item_cell_is_true(*hidden);
 				}
@@ -569,7 +551,7 @@ namespace demonware::loot_catalog_engine
 			}
 
 			// Weapon grades share a reference, so each row keeps its own GUID instead of BG_GetItemGUIDFromReference
-			item.item_id = parse_stock_item_guid_key(cell<stats_guid_column>(cells)).value_or(0);
+			item.item_id = loot_compatibility::parse_stock_item_guid_key(cell<stats_guid_column>(cells)).value_or(0);
 			definition.presentation_available = !name.empty() && (!cell<stats_image_column>(cells).empty() ||
 				(item.group == "playercard_icon" && premade_emblems.contains(item.item_id))) &&
 				(item.group != "playercard_title" || calling_cards.contains(item.reference));
