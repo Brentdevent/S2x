@@ -8,6 +8,7 @@
 #include "game/demonware/marketplace/collection_catalog.hpp"
 #include "game/demonware/loot/compatibility.hpp"
 
+#include <map>
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 
@@ -22,14 +23,31 @@ namespace demonware_pawning
 
 		constexpr int key_column = 18;
 		constexpr int hidden_column = 24;
+		constexpr int rarity_column = 29;
+		constexpr int pawnable_column = 30;
 		constexpr int inventory_first_column = 35;
 		constexpr int inventory_last_column = 38;
 
 		constexpr std::uint32_t pawn_currency = 6;
 
+		struct price_key
+		{
+			std::uint32_t category;
+			int rarity;
+			bool pawnable;
+
+			auto operator<=>(const price_key&) const = default;
+		};
+
+		struct item_row
+		{
+			bool eligible{};
+			std::optional<price_key> price;
+		};
+
 		struct table_copy
 		{
-			std::unordered_map<std::uint32_t, bool> items;
+			std::unordered_map<std::uint32_t, item_row> items;
 			bool found{};
 			bool invalid{};
 		};
@@ -51,6 +69,34 @@ namespace demonware_pawning
 				table->columnCount >= min_table_columns && table->columnCount <= max_table_columns;
 		}
 
+		std::optional<price_key> get_price_key(const game::StringTable* table, const int row,
+			const std::string_view key, const std::uint32_t id)
+		{
+			const auto* cells = table->values + row * table->columnCount;
+
+			// The native reverse lookup (0x763560) checks the lowercase hash (0x763AF0)
+			// before comparing the GUID. Leave inconsistent rows to the engine.
+			std::uint32_t hash{};
+			for (const unsigned char c : key)
+			{
+				hash = hash * 31 + std::tolower(c);
+			}
+
+			const auto* rarity = cells[rarity_column].string;
+			const auto* pawnable = cells[pawnable_column].string;
+			if (hash != static_cast<std::uint32_t>(cells[key_column].hash) ||
+				!rarity || !pawnable || strnlen_s(rarity, max_cell_length + 1) > max_cell_length ||
+				strnlen_s(pawnable, max_cell_length + 1) > max_cell_length)
+			{
+				return {};
+			}
+
+			// S2 MP 0x274CF0 gates on StatsTable[30] > 0, selects a pawnValues.csv
+			// row by type/subtype (all in bits 16..26), then a column by rarity
+			// (0x652330 reads StatsTable[29]). Keep the native lookup for each group.
+			return price_key{id >> 16, std::atoi(rarity), std::atoi(pawnable) > 0};
+		}
+
 		void read_item_row(const game::StringTable* table, const int row, table_copy& copy)
 		{
 			const auto key = cell(table, row, key_column);
@@ -68,7 +114,12 @@ namespace demonware_pawning
 				inventory |= cell(table, row, column) == "1";
 			}
 
-			copy.items[*id] = inventory && atoi(std::string{cell(table, row, hidden_column)}.c_str()) <= 0;
+			auto [it, inserted] = copy.items.try_emplace(*id);
+			auto& item = it->second;
+			item.eligible = inventory && std::atoi(cell(table, row, hidden_column).data()) <= 0;
+
+			// Preserve last-row eligibility and query ambiguous GUIDs individually.
+			item.price = item.eligible && inserted ? get_price_key(table, row, key, *id) : std::nullopt;
 		}
 
 		void copy_items(const game::XAssetHeader header, void* context)
@@ -88,6 +139,7 @@ namespace demonware_pawning
 				}
 
 				copy.found = true;
+				copy.items.reserve(table->rowCount);
 
 				for (int row = 0; row < table->rowCount; ++row)
 				{
@@ -103,6 +155,25 @@ namespace demonware_pawning
 		bool is_uniform_item(const std::uint32_t id)
 		{
 			return ((id >> 24) & 7) == 6 && ((id >> 20) & 15) == 0;
+		}
+
+		std::uint64_t get_pawn_value(const std::uint32_t id, const std::optional<price_key>& key,
+			std::map<price_key, std::uint64_t>& prices)
+		{
+			// Inventory_GetItemPawnValue must run on main, outside the DB enumeration lock.
+			const auto lookup = [id] { return utils::hook::invoke<std::uint64_t>(0x274CF0_g, id); };
+			if (!key)
+			{
+				return lookup();
+			}
+
+			const auto [it, inserted] = prices.try_emplace(*key);
+			if (inserted)
+			{
+				it->second = lookup();
+			}
+
+			return it->second;
 		}
 
 		void refresh()
@@ -129,15 +200,16 @@ namespace demonware_pawning
 			pawn_catalog::catalog result;
 			result.source = source;
 
-			for (const auto& [id, eligible] : copy.items)
+			// No prices survive a database revision or a mod change.
+			std::map<price_key, std::uint64_t> prices;
+			for (const auto& [id, row] : copy.items)
 			{
-				if (!eligible)
+				if (!row.eligible)
 				{
 					continue;
 				}
 
-				// Inventory_GetItemPawnValue must run on main, after the DB enumeration lock is released
-				const auto value = utils::hook::invoke<std::uint64_t>(0x274CF0_g, id);
+				const auto value = get_pawn_value(id, row.price, prices);
 				const auto currency = static_cast<std::uint32_t>(value);
 				const auto amount = static_cast<std::uint32_t>(value >> 32);
 				if (currency != pawn_currency || !amount || amount > INT32_MAX)
