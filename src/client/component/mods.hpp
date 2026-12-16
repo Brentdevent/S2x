@@ -1,5 +1,6 @@
 #pragma once
 
+#include <rapidjson/fwd.h>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -23,6 +24,7 @@ namespace mods
 	std::string get_loaded_mod();
 	bool is_loaded(const std::string& name);
 	std::filesystem::path get_loaded_mod_path();
+	std::string get_loaded_metadata_hash();
 	bool is_changing();
 
 	bool activate(const std::string& name, const std::filesystem::path& path,
@@ -32,6 +34,7 @@ namespace mods
 	mod_info get_mod_info(const std::string& name);
 	mod_info get_mod_info(const std::string& name, const std::filesystem::path& path);
 
+	void on_mod_changed(const std::function<void(const rapidjson::Value*)>& callback);
 	void load(const std::string& name);
 	void unload();
 }

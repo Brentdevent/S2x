@@ -8,10 +8,6 @@
 #include <utils/flags.hpp>
 #include <utils/string.hpp>
 #include <utils/finally.hpp>
-#include <utils/concurrency.hpp>
-#include <utils/binary_resource.hpp>
-
-#include "resource.hpp"
 
 #include "game/game.hpp"
 
@@ -252,6 +248,8 @@ namespace steam_proxy
 
 		void clean_up_on_error()
 		{
+			// Steam connection checks can block on IPC. Poll at the presence update
+			// interval while leaving the callback pump and shutdown path independent.
 			scheduler::schedule([]
 			{
 				if (perform_cleanup_if_needed())
@@ -260,7 +258,7 @@ namespace steam_proxy
 				}
 
 				return scheduler::cond_continue;
-			}, scheduler::main);
+			}, scheduler::main, 250ms);
 		}
 
 		ownership_state start_mod_unsafe(const std::string& title, size_t app_id)

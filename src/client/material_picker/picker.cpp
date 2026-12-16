@@ -10,7 +10,6 @@
 #include "component/console/console.hpp"
 #include "component/scheduler.hpp"
 #include <utils/string.hpp>
-#include <cmath>
 
 namespace material_picker
 {

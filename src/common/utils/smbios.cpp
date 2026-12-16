@@ -5,6 +5,10 @@
 #include <Windows.h>
 #include <intrin.h>
 
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
 namespace utils::smbios
 {
 	namespace

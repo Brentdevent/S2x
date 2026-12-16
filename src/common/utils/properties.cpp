@@ -1,16 +1,20 @@
 #include "properties.hpp"
 
 #include "finally.hpp"
+#include "io.hpp"
+#include "nt.hpp"
+
+#include <cstdio>
+#include <stdexcept>
+#include <system_error>
+
+#include <ShlObj.h>
 
 #include <rapidjson/document.h>
-#include <rapidjson/prettywriter.h>
-#include "rapidjson/filereadstream.h"
-#include "rapidjson/filewritestream.h"
-#include "rapidjson/encodedstream.h"
-
-#include "io.hpp"
-#include "com.hpp"
-#include "string.hpp"
+#include <rapidjson/encodedstream.h>
+#include <rapidjson/filereadstream.h>
+#include <rapidjson/filewritestream.h>
+#include <rapidjson/writer.h>
 
 namespace utils::properties
 {

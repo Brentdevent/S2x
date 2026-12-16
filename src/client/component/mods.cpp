@@ -16,6 +16,7 @@
 
 #include "console/console.hpp"
 
+#include <utils/cryptography.hpp>
 #include <utils/flags.hpp>
 #include <utils/io.hpp>
 #include <utils/nt.hpp>
@@ -23,10 +24,15 @@
 
 namespace mods
 {
+	static mod_info read_mod_info(const std::string& name, const std::filesystem::path& path,
+		rapidjson::Document& document, std::string& data);
+
 	namespace
 	{
 		std::string loaded_mod;
 		std::filesystem::path loaded_mod_path;
+		std::string loaded_metadata_hash;
+		std::vector<std::function<void(const rapidjson::Value*)>> mod_callbacks;
 		bool changing{};
 
 		std::filesystem::path get_mods_directory()
@@ -182,9 +188,19 @@ namespace mods
 				filesystem::register_path(loaded_mod_path);
 			}
 
+			rapidjson::Document document;
+			std::string data;
+			const auto info = read_mod_info(name, path, document, data);
+			loaded_metadata_hash = info.valid ? utils::string::to_lower(utils::cryptography::sha256::compute(data, true)) : "";
+
+			for (const auto& callback : mod_callbacks)
+			{
+				callback(info.valid ? &document : nullptr);
+			}
+
 			if (!game::environment::is_dedicated())
 			{
-				branding::set_mod_name(name.empty() ? "" : get_mod_info(name, path).name);
+				branding::set_mod_name(info.name);
 			}
 		}
 
@@ -299,6 +315,16 @@ namespace mods
 		return loaded_mod_path;
 	}
 
+	std::string get_loaded_metadata_hash()
+	{
+		return loaded_metadata_hash;
+	}
+
+	void on_mod_changed(const std::function<void(const rapidjson::Value*)>& callback)
+	{
+		mod_callbacks.push_back(callback);
+	}
+
 	bool is_changing()
 	{
 		return changing;
@@ -371,6 +397,14 @@ namespace mods
 
 	mod_info get_mod_info(const std::string& name, const std::filesystem::path& path)
 	{
+		rapidjson::Document document;
+		std::string data;
+		return read_mod_info(name, path, document, data);
+	}
+
+	static mod_info read_mod_info(const std::string& name, const std::filesystem::path& path,
+		rapidjson::Document& document, std::string& data)
+	{
 		mod_info info{};
 		info.name = name;
 		info.description = "No description provided.";
@@ -380,13 +414,11 @@ namespace mods
 			return info;
 		}
 
-		std::string data;
 		if (!utils::io::read_file(path / "meta.json", &data, content::max_manifest_size))
 		{
 			return info;
 		}
 
-		rapidjson::Document document;
 		document.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag>(data.data(), data.size());
 		if (document.HasParseError() || !document.IsObject() || !parse_mode(document, info))
 		{
@@ -501,6 +533,14 @@ namespace mods
 	class component final : public generic_component
 	{
 	public:
+		void post_load() override
+		{
+			if (game::environment::uses_multiplayer_binary() && !game::environment::is_dedicated())
+			{
+				ui_scripting::on_start(install_lua_api);
+			}
+		}
+
 		void post_unpack() override
 		{
 			if (!game::environment::uses_multiplayer_binary())
@@ -518,11 +558,6 @@ namespace mods
 				}
 			});
 			command::add("unloadmod", unload);
-
-			if (!game::environment::is_dedicated())
-			{
-				ui_scripting::on_start(install_lua_api);
-			}
 		}
 	};
 }

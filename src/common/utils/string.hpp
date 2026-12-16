@@ -1,6 +1,13 @@
 #pragma once
 #include "memory.hpp"
 
+#include <cstdarg>
+#include <cstddef>
+#include <cstdio>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
 template <class Type, size_t n>
 constexpr auto ARRAY_COUNT(Type (&)[n]) { return n; }
 

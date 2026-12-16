@@ -12,8 +12,7 @@
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
 
-#include <charconv>
-#include <system_error>
+#include <shellapi.h>
 
 namespace mode_switch
 {

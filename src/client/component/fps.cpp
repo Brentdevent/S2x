@@ -7,11 +7,6 @@
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 
-#include <array>
-#include <atomic>
-#include <chrono>
-#include <cmath>
-
 namespace fps
 {
 	namespace

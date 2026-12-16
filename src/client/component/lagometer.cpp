@@ -6,10 +6,6 @@
 
 #include <utils/hook.hpp>
 
-#include <array>
-#include <cmath>
-#include <mutex>
-
 namespace lagometer
 {
 	namespace

@@ -1,6 +1,10 @@
 #pragma once
 #include "nt.hpp"
+
+#include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace utils::hook
 {

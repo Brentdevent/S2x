@@ -15,7 +15,7 @@
 
 #include <utils/hook.hpp>
 
-#include <charconv>
+#include <iphlpapi.h>
 
 namespace upnp
 {
@@ -1230,12 +1230,15 @@ namespace upnp
 				public_address = game::Dvar_RegisterString("net_public_address", "", game::DVAR_FLAG_SAVED);
 			}, scheduler::main);
 
-			start_hook.create(0xA98220_g, start_stub);
-			destroy_hook.create(0xA97BF0_g, destroy_stub);
-			soap_hook.create(0xA99650_g, soap_stub);
-			receive_hook.create(0xA9A2B0_g, receive_stub);
-			http_success_hook.create(0xA98E60_g, http_success_stub);
-			discovery_hook.create(0xA987B0_g, discovery_stub);
+			utils::hook::detour::create_batch({
+				{start_hook, 0xA98220_g, start_stub},
+				{destroy_hook, 0xA97BF0_g, destroy_stub},
+				{soap_hook, 0xA99650_g, soap_stub},
+				{receive_hook, 0xA9A2B0_g, receive_stub},
+				{http_success_hook, 0xA98E60_g, http_success_stub},
+				{discovery_hook, 0xA987B0_g, discovery_stub}
+			});
+
 			// A98EB2 passes the socket, blocking flag and both buffer sizes.
 			utils::hook::call(0xA98EB2_g, create_socket_stub);
 

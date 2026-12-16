@@ -7,9 +7,6 @@
 #include "game/string_table.hpp"
 #include "game/demonware/achievement/store.hpp"
 
-#include <unordered_set>
-#include <vector>
-
 namespace unlock_zombies
 {
 	namespace

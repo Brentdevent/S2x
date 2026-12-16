@@ -7,7 +7,7 @@
 #include "component/console/console.hpp"
 
 #include <utils/cryptography.hpp>
-#include <utils/flags.hpp>
+#include <utils/string.hpp>
 
 namespace demonware
 {

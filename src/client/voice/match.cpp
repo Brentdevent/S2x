@@ -10,10 +10,6 @@
 
 #include <utils/hook.hpp>
 
-#include <bit>
-#include <charconv>
-#include <mutex>
-
 namespace voice::match
 {
 	namespace

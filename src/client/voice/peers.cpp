@@ -6,8 +6,6 @@
 
 #include <utils/hook.hpp>
 
-#include <bit>
-
 namespace voice::peers
 {
 	namespace

@@ -1,8 +1,11 @@
 #pragma once
 
 #include "nt.hpp"
+
 #include <ShlObj.h>
 #include <atlbase.h>
+
+#include <string>
 
 namespace utils::com
 {

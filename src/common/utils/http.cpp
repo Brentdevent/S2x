@@ -1,8 +1,13 @@
 #include "http.hpp"
-#include <chrono>
-#include <curl/curl.h>
-#include <thread>
 #include "finally.hpp"
+
+#include <curl/curl.h>
+
+#include <chrono>
+#include <exception>
+#include <stdexcept>
+#include <thread>
+#include <utility>
 
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "Secur32.lib")

@@ -8,6 +8,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
@@ -19,6 +20,7 @@ namespace content
 		std::string kind;
 		std::string name;
 		std::vector<std::filesystem::path> directories;
+		std::optional<std::string> mounted_metadata_hash;
 
 		bool operator==(const package_source&) const = default;
 	};

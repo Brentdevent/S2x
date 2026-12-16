@@ -1,8 +1,10 @@
 #include "io.hpp"
 #include "nt.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
+#include <system_error>
 
 namespace utils::io
 {

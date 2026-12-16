@@ -9,8 +9,6 @@
 #include "imagefiles.hpp"
 
 #include <utils/hook.hpp>
-#include <utils/string.hpp>
-#include <utils/concurrency.hpp>
 
 namespace logger
 {

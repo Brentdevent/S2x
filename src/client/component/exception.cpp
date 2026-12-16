@@ -4,7 +4,7 @@
 #include "game/game.hpp"
 
 #include <utils/hook.hpp>
-#include <utils/io.hpp>
+#include <utils/nt.hpp>
 #include <utils/string.hpp>
 #include <utils/thread.hpp>
 #include <utils/compression.hpp>

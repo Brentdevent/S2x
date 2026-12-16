@@ -206,6 +206,7 @@ namespace game
 	WEAK symbol<void*(int localClientNum)> Lobby_GetLocalClientData{ 0x470D30 };
 	WEAK symbol<unsigned int(void* localClientData)> Lobby_GetGameSettingsIndex{ 0x470D50 };
 	WEAK symbol<PartyData*(void* localClientData)> Lobby_GetPartyDataFromLocalClient{ 0x470F20 };
+	WEAK symbol<const SessionData*(PartyData* partyData)> Lobby_GetSessionData{ 0x470F50 };
 	WEAK symbol<PartyData*()> Party_GetPrivatePartyData{ 0x47E350 };
 	WEAK symbol<PartyData*()> Live_GetGameParty{ 0x789620 };
 	WEAK symbol<std::uint8_t(PartyData* partyData, std::uint64_t xuid)> Party_FindMemberByXUID{ 0x6FDDA0 };
@@ -240,6 +241,7 @@ namespace game
 	WEAK symbol<void(PartyData* partyData, const char* gametype)> Party_SetGameType{ 0x1973A0 };
 	WEAK symbol<void(PartyData* partyData, const char* mapname)> Party_SetMapName{ 0x1973C0 };
 	WEAK symbol<SessionData*(int sessionIndex)> Session_GetData{ 0x6FDE10 };
+	WEAK symbol<int(const SessionData* session)> Session_AreInvitesBlocked{ 0x827570 };
 	WEAK symbol<void(const void* address, char* buffer)> Session_HostAddressToString{ 0x66EDD0 };
 	WEAK symbol<void(const void* key, char* buffer)> Session_KeyToString{ 0x66D970 };
 	WEAK symbol<void(std::uint64_t sessionId, char* buffer)> Session_IdToString{ 0x66D9B0 };
@@ -412,6 +414,20 @@ namespace game
 		WEAK symbol<void(int localClientNum, unsigned int weaponIndex)> CG_SetupWeaponConfigString{ 0x524A0 };
 		WEAK symbol<void()> CG_RefreshWeaponHud{ 0x4E510 };
 		WEAK symbol<void(int localClientNum, int sequence)> CG_ExecuteNewServerCommands{ 0x4350D0 };
+		WEAK symbol<void(int localClientNum)> CG_UpdateViewmodels{ 0x5D0C0 };
+		WEAK symbol<void(int localClientNum, mp::cg_t* cg, int hand)> CG_UpdateViewmodelHand{ 0x103970 };
+		WEAK symbol<mp::viewModelInfo_t> cg_viewModelInfo{ 0x8B0CBD0 };
+		WEAK symbol<int(DObj* obj, unsigned int animIndex, float weight, float goalTime, float rate,
+			scr_string_t notifyName, unsigned int notifyType, int restart)> XAnimSetGoalWeight{ 0x7CACF0 };
+		WEAK symbol<void*(const DObj* obj)> DObjGetTree{ 0x7B8620 };
+		WEAK symbol<void(void* tree, unsigned int animIndex, float time)> XAnimSetTime{ 0x7CB280 };
+		WEAK symbol<const Weapon*(const mp::playerState_s* ps)> BG_GetViewmodelWeapon{ 0x3B60F0 };
+		WEAK symbol<int(const Weapon* weapon, bool isAlternate)> BG_GetWeaponType{ 0x3BDCE0 };
+		WEAK symbol<unsigned int(const mp::playerState_s* ps, const Weapon* weapon, bool isAlternate,
+			int hand, int empty, bool a6)> BG_GetReloadAnim{ 0x3C0DD0 };
+		WEAK symbol<bool(const mp::playerState_s* ps, unsigned int anim, int hand, bool a4)> BG_HasWeaponAnim{ 0x3C3E80 };
+		WEAK symbol<const XAnimParts*(const mp::playerState_s* ps, int hand, bool isAlternate,
+			unsigned int anim, bool a5)> BG_GetWeaponAnim{ 0x3C4FB0 };
 		WEAK symbol<unsigned int()> BG_GetNumWeapons{ 0x3B5F90 };
 		WEAK symbol<const XAssetHeader> bg_weaponCompleteDefs{ 0x8A9C660 };
 		WEAK symbol<int(mp::playerState_s* ps, const Weapon* weapon, int dualWield, int startAlt,

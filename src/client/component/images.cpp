@@ -88,16 +88,18 @@ namespace images
 				return;
 			}
 
-			load_texture_hook.create(game::select(0x897A70, 0x616BE0), load_texture_stub);
-			upload_stream_hook.create(game::select(0x8973A0, 0x616510), upload_stream_stub);
+			utils::hook::detour::create_batch({
+				{load_texture_hook, game::select(0x897A70, 0x616BE0), load_texture_stub},
+				{upload_stream_hook, game::select(0x8973A0, 0x616510), upload_stream_stub},
 
-			// These paths release resources independently. Retire tracking before native
-			// teardown so imageReload cannot visit an unloaded texture.
-			release_texture_hook.create(game::select(0x897300, 0x616470), release_texture_stub);
-			release_image_hook.create(game::select(0x897210, 0x616380), release_image_stub);
-			release_image_reference_hook.create(game::select(0x897060, 0x6161F0), release_image_reference_stub);
+				// These paths release resources independently. Retire tracking before native
+				// teardown so imageReload cannot visit an unloaded texture.
+				{release_texture_hook, game::select(0x897300, 0x616470), release_texture_stub},
+				{release_image_hook, game::select(0x897210, 0x616380), release_image_stub},
+				{release_image_reference_hook, game::select(0x897060, 0x6161F0), release_image_reference_stub},
 
-			copy_texture_hook.create(game::select(0x896580, 0x615700), copy_texture_stub);
+				{copy_texture_hook, game::select(0x896580, 0x615700), copy_texture_stub}
+			});
 			overrides::initialize();
 			exports::register_commands();
 		}

@@ -20,7 +20,6 @@
 #pragma warning(disable: 6386)
 #pragma warning(disable: 6387)
 #pragma warning(disable: 26110)
-#pragma warning(disable: 26451)
 #pragma warning(disable: 26444)
 #pragma warning(disable: 26451)
 #pragma warning(disable: 26489)
@@ -34,21 +33,7 @@
 #include <Windows.h>
 #include <WinSock2.h>
 #include <WS2tcpip.h>
-#include <corecrt_io.h>
-#include <fcntl.h>
-#include <shellapi.h>
-#include <csetjmp>
-#include <ShlObj.h>
 #include <winternl.h>
-#include <VersionHelpers.h>
-#include <Psapi.h>
-#include <atlbase.h>
-#include <iphlpapi.h>
-#include <wincrypt.h>
-#include <dwmapi.h>
-#include <shellscalingapi.h>
-#include <d3d11.h>
-#include <dxgi1_6.h>
 
 // min and max is required by gdi, therefore NOMINMAX won't work
 #ifdef max
@@ -60,32 +45,55 @@
 #endif
 
 #include <cassert>
-#include <cstring>
 #include <cctype>
+#include <climits>
+#include <cmath>
+#include <cstdarg>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
+#include <charconv>
 #include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <exception>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
-#include <iostream>
+#include <initializer_list>
+#include <iterator>
 #include <limits>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <queue>
 #include <random>
 #include <regex>
+#include <set>
+#include <span>
 #include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
 #include <thread>
+#include <tuple>
+#include <type_traits>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <variant>
 #include <vector>
 
-#include <udis86.h>
-#include <MinHook.h>
 #include <asmjit/core/jit_runtime.h>
 #include <asmjit/x86/x86_assembler.h>
 
@@ -93,8 +101,8 @@
 #define RAPIDJSON_ASSERT(cond) if (cond); else throw std::runtime_error("rapidjson assert fail");
 
 #include <rapidjson/document.h>
-#include <rapidjson/prettywriter.h>
 #include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
 #pragma warning(pop)
 #pragma warning(disable: 4100)

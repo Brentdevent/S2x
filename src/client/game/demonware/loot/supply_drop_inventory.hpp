@@ -1,7 +1,9 @@
 #pragma once
 
 #include "game/demonware/marketplace/store.hpp"
-#include <limits>
+
+#include <cstdint>
+#include <string>
 
 namespace demonware::supply_drop_inventory
 {

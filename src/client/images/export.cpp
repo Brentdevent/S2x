@@ -9,9 +9,11 @@
 #include "component/command.hpp"
 #include "component/console/console.hpp"
 #include "component/scheduler.hpp"
+
+#include <utils/dds.hpp>
 #include <utils/string.hpp>
 
-#include <memory>
+#include <rapidjson/prettywriter.h>
 
 namespace images::exports
 {

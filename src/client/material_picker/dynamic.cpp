@@ -9,7 +9,6 @@
 #include "game/types/rendering.hpp"
 
 #include <utils/hook.hpp>
-#include <utils/string.hpp>
 
 namespace material_picker::dynamic_geometry
 {
@@ -265,11 +264,13 @@ namespace material_picker::dynamic_geometry
 	void install()
 	{
 		// Capture while the native caller owns the geometry.
-		skin_object_hook.create(game::select(0x874060, 0x5F39F0), skin_object_stub);
-		skin_surface_hook.create(game::select(0x873E60, 0x5F37F0), skin_surface_stub);
-		mark_world_hook.create(game::select(0x507110, 0x2EBCB0), mark_world_stub);
-		mark_animated_hook.create(game::select(0x505B50, 0x2EA6F0), mark_animated_stub);
-		mark_glass_hook.create(game::select(0x500C50, 0x2E57F0), mark_glass_stub);
+		utils::hook::detour::create_batch({
+			{skin_object_hook, game::select(0x874060, 0x5F39F0), skin_object_stub},
+			{skin_surface_hook, game::select(0x873E60, 0x5F37F0), skin_surface_stub},
+			{mark_world_hook, game::select(0x507110, 0x2EBCB0), mark_world_stub},
+			{mark_animated_hook, game::select(0x505B50, 0x2EA6F0), mark_animated_stub},
+			{mark_glass_hook, game::select(0x500C50, 0x2E57F0), mark_glass_stub}
+		});
 	}
 
 	void clear()

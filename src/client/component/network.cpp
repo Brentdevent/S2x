@@ -7,7 +7,6 @@
 #include "game/packet_routing.hpp"
 
 #include "console/console.hpp"
-#include "master_server.hpp"
 #include "party.hpp"
 #include "voice.hpp"
 

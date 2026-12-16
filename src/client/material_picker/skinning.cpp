@@ -1,7 +1,6 @@
 #include <std_include.hpp>
 
 #include "skinning.hpp"
-#include <cmath>
 
 namespace material_picker::skinning
 {

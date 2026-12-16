@@ -170,17 +170,22 @@ namespace dvars
 	public:
 		void post_unpack() override
 		{
-			dvar_find_malleable_var_hook.create(game::Dvar_FindMalleableVar, dvar_find_malleable_var_stub);
-			dvar_register_float_hook.create(game::Dvar_RegisterFloat, dvar_register_float_stub);
+			utils::hook::detour::create_batch({
+				{dvar_find_malleable_var_hook, game::Dvar_FindMalleableVar, dvar_find_malleable_var_stub},
+				{dvar_register_float_hook, game::Dvar_RegisterFloat, dvar_register_float_stub}
+			});
+
 			if (game::environment::is_singleplayer())
 			{
 				dvar_register_hook.create(game::Dvar_RegisterVariant, dvar_register_variant_stub);
 			}
 			else
 			{
-				dvar_register_hook.create(game::Dvar_RegisterString, dvar_register_string_stub);
-				dvar_register_float_protected_hook.create(game::Dvar_RegisterFloatProtected, dvar_register_float_protected_stub);
-				dvar_command_hook.create(game::Dvar_Command, dvar_command_stub);
+				utils::hook::detour::create_batch({
+					{dvar_register_hook, game::Dvar_RegisterString, dvar_register_string_stub},
+					{dvar_register_float_protected_hook, game::Dvar_RegisterFloatProtected, dvar_register_float_protected_stub},
+					{dvar_command_hook, game::Dvar_Command, dvar_command_stub}
+				});
 			}
 
 			command::add("dvarDump", [](const command::params& argument)

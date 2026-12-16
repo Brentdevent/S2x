@@ -16,8 +16,6 @@
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
 
-#include <algorithm>
-
 namespace bots
 {
 	namespace

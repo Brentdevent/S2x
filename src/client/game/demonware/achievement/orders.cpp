@@ -10,8 +10,6 @@
 
 #include <utils/nt.hpp>
 
-#include <set>
-
 namespace demonware::achievement_orders
 {
 	namespace

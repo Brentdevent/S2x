@@ -6,9 +6,7 @@
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 
-#include <charconv>
 #include <dxgiformat.h>
-#include <set>
 #include <io.h>
 #include <share.h>
 
@@ -1017,6 +1015,16 @@ namespace content
 				else if (is_mod_asset(name))
 				{
 					throw std::runtime_error("Unsupported downloadable mod filename: " + name);
+				}
+			}
+
+			if (source.mounted_metadata_hash)
+			{
+				const auto meta = entries.find("meta.json");
+				const auto& expected = *source.mounted_metadata_hash;
+				if (meta == entries.end() ? !expected.empty() : meta->second.hash != expected)
+				{
+					throw std::runtime_error("Mod metadata changed. Reload the mod before hosting downloads.");
 				}
 			}
 		}

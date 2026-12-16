@@ -17,14 +17,8 @@
 
 #include <utils/finally.hpp>
 #include <utils/hook.hpp>
+#include <utils/info_string.hpp>
 #include <utils/string.hpp>
-
-#include <cstddef>
-#include <cstdint>
-#include <optional>
-#include <span>
-#include <string_view>
-#include <unordered_set>
 
 namespace custom_match
 {

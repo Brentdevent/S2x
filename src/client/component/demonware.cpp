@@ -3,7 +3,10 @@
 
 #include <tomcrypt.h>
 
+#include <utils/concurrency.hpp>
 #include <utils/hook.hpp>
+#include <utils/memory.hpp>
+#include <utils/nt.hpp>
 #include <utils/thread.hpp>
 
 #include "component/console/console.hpp"

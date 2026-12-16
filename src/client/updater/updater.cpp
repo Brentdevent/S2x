@@ -10,7 +10,6 @@
 #include <utils/http.hpp>
 #include <utils/nt.hpp>
 #include <utils/io.hpp>
-#include <utils/string.hpp>
 
 namespace updater
 {

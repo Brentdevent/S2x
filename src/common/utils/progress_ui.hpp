@@ -2,6 +2,9 @@
 
 #include "com.hpp"
 
+#include <cstddef>
+#include <string>
+
 namespace utils
 {
 	class progress_ui

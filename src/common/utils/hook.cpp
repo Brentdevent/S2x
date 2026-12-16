@@ -1,11 +1,12 @@
 #include "hook.hpp"
+#include "concurrency.hpp"
+#include "nt.hpp"
+#include "string.hpp"
 
-#include <map>
 #include <MinHook.h>
 
-#include "concurrency.hpp"
-#include "string.hpp"
-#include "nt.hpp"
+#include <cstring>
+#include <stdexcept>
 
 #ifdef max
 #undef max
@@ -288,16 +289,84 @@ namespace utils::hook
 		MH_DisableHook(this->place_);
 	}
 
-	void detour::create(void* place, void* target)
+	void detour::prepare(void* place, void* target)
 	{
-		this->clear();
-		this->place_ = place;
-
-		if (MH_CreateHook(this->place_, target, &this->original_) != MH_OK)
+		if (!this->try_clear())
 		{
-			throw std::runtime_error(string::va("Unable to create hook at location: %p", this->place_));
+			throw std::runtime_error(string::va("Unable to remove hook at location: %p", this->place_));
 		}
 
+		if (MH_CreateHook(place, target, &this->original_) != MH_OK)
+		{
+			throw std::runtime_error(string::va("Unable to create hook at location: %p", place));
+		}
+
+		this->place_ = place;
+	}
+
+	void detour::create_batch(const std::initializer_list<entry> hooks)
+	{
+		// MinHook pauses threads once per apply. The queue is process-wide,
+		// so only use it here, during serial component startup.
+		auto prepared = hooks.begin();
+		try
+		{
+			for (const auto& item : hooks)
+			{
+				if (item.hook.place_)
+				{
+					throw std::runtime_error("Cannot replace an active hook in a batch");
+				}
+
+				item.hook.prepare(item.place, item.target);
+				++prepared;
+
+				if (MH_QueueEnableHook(item.place) != MH_OK)
+				{
+					throw std::runtime_error(string::va("Unable to queue hook at location: %p", item.place));
+				}
+			}
+		}
+		catch (...)
+		{
+			while (prepared != hooks.begin())
+			{
+				(--prepared)->hook.clear();
+			}
+
+			throw;
+		}
+
+		const auto status = MH_ApplyQueued();
+		if (status != MH_OK)
+		{
+			// A partial apply resumes threads that may already be in a stub or
+			// trampoline. Restore the targets, but keep every original callable
+			// until the component loader terminates the failed startup.
+			bool restored = true;
+			for (const auto& item : hooks)
+			{
+				auto result = MH_DisableHook(item.place);
+				if (result == MH_ERROR_DISABLED)
+				{
+					// An entry that was never enabled still has its enable queued.
+					result = MH_QueueDisableHook(item.place);
+				}
+
+				if (result != MH_OK)
+				{
+					restored = false;
+				}
+			}
+
+			throw std::runtime_error(string::va("Unable to enable hooks (%s)%s", MH_StatusToString(status),
+				restored ? "" : ". Some hooks could not be restored."));
+		}
+	}
+
+	void detour::create(void* place, void* target)
+	{
+		this->prepare(place, target);
 		this->enable();
 	}
 
@@ -308,15 +377,26 @@ namespace utils::hook
 
 	void detour::clear()
 	{
+		this->try_clear();
+	}
+
+	bool detour::try_clear()
+	{
 		if (this->place_)
 		{
 			this->un_move();
-			MH_RemoveHook(this->place_);
+			const auto status = MH_RemoveHook(this->place_);
+			if (status != MH_OK && status != MH_ERROR_NOT_CREATED && status != MH_ERROR_NOT_INITIALIZED)
+			{
+				// The target may still dispatch to this detour.
+				return false;
+			}
 		}
 
 		this->place_ = nullptr;
 		this->original_ = nullptr;
 		this->moved_data_ = {};
+		return true;
 	}
 
 	void detour::move()

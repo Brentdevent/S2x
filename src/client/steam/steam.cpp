@@ -1,9 +1,6 @@
 #include <std_include.hpp>
 #include "steam.hpp"
 
-#include <utils/nt.hpp>
-#include <utils/io.hpp>
-
 #include "../component/steam_proxy.hpp"
 
 namespace steam

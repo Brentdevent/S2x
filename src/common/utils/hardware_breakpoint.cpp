@@ -1,6 +1,8 @@
 #include "hardware_breakpoint.hpp"
 #include "thread.hpp"
 
+#include <stdexcept>
+
 namespace utils::hardware_breakpoint
 {
 	namespace

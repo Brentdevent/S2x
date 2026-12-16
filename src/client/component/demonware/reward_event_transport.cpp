@@ -15,10 +15,6 @@
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 
-#include <charconv>
-#include <deque>
-#include <mutex>
-
 namespace reward_event_relay
 {
 	namespace

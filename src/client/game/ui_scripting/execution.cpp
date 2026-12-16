@@ -3,7 +3,6 @@
 #include "component/ui_scripting.hpp"
 #include "component/console/console.hpp"
 
-#include <utils/string.hpp>
 #include <utils/finally.hpp>
 
 namespace ui_scripting

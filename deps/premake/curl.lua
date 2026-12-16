@@ -48,6 +48,11 @@ function curl.project()
 		language "C"
 
 		curl.includes()
+
+		-- Some curlx sources reach curl_setup.h through their own header.
+		pchheader "curl_setup.h"
+		pchsource(path.join(curl.source, "lib/version.c"))
+		forceincludes { "curl_setup.h" }
 		
 		includedirs {
 			path.join(curl.source, "lib"),

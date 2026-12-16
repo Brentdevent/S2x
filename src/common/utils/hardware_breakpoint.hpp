@@ -1,6 +1,7 @@
 #pragma once
-#include <thread>
 #include "nt.hpp"
+
+#include <cstdint>
 
 namespace utils::hardware_breakpoint
 {

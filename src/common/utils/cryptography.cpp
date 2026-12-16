@@ -1,10 +1,15 @@
-#include "string.hpp"
 #include "cryptography.hpp"
-
-#include <random>
-
-#include "nt.hpp"
 #include "finally.hpp"
+#include "memory.hpp"
+#include "nt.hpp"
+#include "string.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <memory>
+#include <random>
+#include <stdexcept>
+#include <utility>
 
 #undef max
 using namespace std::string_literals;

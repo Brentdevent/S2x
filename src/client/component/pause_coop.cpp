@@ -15,9 +15,6 @@
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 
-#include <bit>
-#include <charconv>
-#include <deque>
 #include <powrprof.h>
 
 #pragma comment(lib, "Powrprof.lib")
@@ -1345,10 +1342,12 @@ namespace pause::coop
 			accepting = true;
 			install_pause_branches();
 
-			shutdown_hook.create(0x6DBF50_g, shutdown_stub);
-			restart_hook.create(0x6D6F60_g, restart_stub);
-			spawn_hook.create(0x6DC350_g, spawn_stub);
-			party_frame_hook.create(0x47C7B0_g, party_frame_stub);
+			utils::hook::detour::create_batch({
+				{shutdown_hook, 0x6DBF50_g, shutdown_stub},
+				{restart_hook, 0x6D6F60_g, restart_stub},
+				{spawn_hook, 0x6DC350_g, spawn_stub},
+				{party_frame_hook, 0x47C7B0_g, party_frame_stub}
+			});
 
 			utils::hook::call(0x4615D9_g, session_timeout_stub);
 			utils::hook::call(0x788D00_g, check_network_stub);

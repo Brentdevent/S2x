@@ -7,7 +7,6 @@
 #include "pause_coop.hpp"
 
 #include <utils/hook.hpp>
-#include <utils/string.hpp>
 
 namespace input
 {

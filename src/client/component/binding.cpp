@@ -363,12 +363,14 @@ namespace binding
 				return;
 			}
 
-			bind_hook.create(game::select(0x45F310, 0x266310), bind_stub);
-			set_binding_hook.create(game::select(0x45FBC0, 0x266980), set_binding_stub);
-			binding_to_string_hook.create(game::select(0x64B4E0, 0x465A10), binding_to_string_stub);
-			get_binding_hook.create(game::select(0x45F720, 0x2664E0), get_binding_stub);
-			unbind_all_hook.create(game::select(0x460030, 0x266F00), unbind_all_stub);
-			swap_bindings_hook.create(game::select(0x45FE80, 0x266CF0), swap_bindings_stub);
+			utils::hook::detour::create_batch({
+				{bind_hook, game::select(0x45F310, 0x266310), bind_stub},
+				{set_binding_hook, game::select(0x45FBC0, 0x266980), set_binding_stub},
+				{binding_to_string_hook, game::select(0x64B4E0, 0x465A10), binding_to_string_stub},
+				{get_binding_hook, game::select(0x45F720, 0x2664E0), get_binding_stub},
+				{unbind_all_hook, game::select(0x460030, 0x266F00), unbind_all_stub},
+				{swap_bindings_hook, game::select(0x45FE80, 0x266CF0), swap_bindings_stub}
+			});
 
 			// Only the accepted key-down call in CL_KeyEvent. Override setup can
 			// replay held actions through CL_ExecuteKey; it must not run console commands.

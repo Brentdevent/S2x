@@ -4,6 +4,7 @@
 #include "game/game.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/nt.hpp>
 
 namespace game_window
 {

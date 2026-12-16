@@ -1,10 +1,11 @@
 #include "string.hpp"
+#include "nt.hpp"
+
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cstdarg>
 #include <sstream>
-
-#include "nt.hpp"
 
 namespace utils::string
 {

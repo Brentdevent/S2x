@@ -2,6 +2,7 @@
 
 #include "nt.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>

@@ -1,4 +1,7 @@
 #pragma once
+
+#include "game/structs.hpp"
+
 #include <xsk/gsc/engine/s2.hpp>
 
 namespace gsc

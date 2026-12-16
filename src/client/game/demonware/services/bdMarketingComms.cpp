@@ -1,8 +1,6 @@
 #include <std_include.hpp>
 #include "../dw_include.hpp"
 
-#include "game/game.hpp"
-
 namespace demonware
 {
 	bdMarketingComms::bdMarketingComms() : service(104, "bdMarketingComms")

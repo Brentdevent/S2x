@@ -1,5 +1,4 @@
 #include <std_include.hpp>
-#include <span>
 #include "loader/component_loader.hpp"
 
 #include "dedicated_party.hpp"
@@ -16,7 +15,6 @@
 
 #include "game/content.hpp"
 #include "game/content_manifest.hpp"
-#include "game/dvars.hpp"
 #include "game/game.hpp"
 
 #include <utils/finally.hpp>

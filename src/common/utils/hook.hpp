@@ -1,8 +1,15 @@
 #pragma once
 #include "signature.hpp"
 
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <initializer_list>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <asmjit/core/jit_runtime.h>
 #include <asmjit/x86/x86_assembler.h>
@@ -267,10 +274,8 @@ namespace utils::hook
 
 		detour& operator=(detour&& other) noexcept
 		{
-			if (this != &other)
+			if (this != &other && this->try_clear())
 			{
-				this->clear();
-
 				this->place_ = other.place_;
 				this->original_ = other.original_;
 				this->moved_data_ = other.moved_data_;
@@ -288,6 +293,27 @@ namespace utils::hook
 
 		void enable();
 		void disable();
+
+		struct entry
+		{
+			detour& hook;
+			void* place;
+			void* target;
+
+			entry(detour& instance, void* address, void* stub)
+				: hook(instance), place(address), target(stub)
+			{
+			}
+
+			entry(detour& instance, size_t address, void* stub)
+				: entry(instance, reinterpret_cast<void*>(address), stub)
+			{
+			}
+		};
+
+		// Startup only. Use independent, process-lifetime detours. An apply failure
+		// retains the trampolines and must propagate to the component loader.
+		static void create_batch(std::initializer_list<entry> hooks);
 
 		void create(void* place, void* target);
 		void create(size_t place, void* target);
@@ -316,6 +342,8 @@ namespace utils::hook
 		void* place_{};
 		void* original_{};
 
+		void prepare(void* place, void* target);
+		bool try_clear();
 		void un_move();
 	};
 

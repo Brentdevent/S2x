@@ -4,6 +4,9 @@
 #include "game/game.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/nt.hpp>
+
+#include <objbase.h>
 
 namespace wmi
 {

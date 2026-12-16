@@ -12,9 +12,6 @@
 #include "game/demonware/achievement/store.hpp"
 #include "game/demonware/reward/game_event.hpp"
 
-#include <mutex>
-#include <unordered_map>
-
 namespace hidden_challenges
 {
 	using reward_game_event = demonware::reward_game_events::event;

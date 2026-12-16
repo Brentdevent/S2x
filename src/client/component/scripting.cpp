@@ -4,7 +4,6 @@
 
 #include "game/scripting/functions.hpp"
 
-#include "scheduler.hpp"
 #include "scripting.hpp"
 
 #include "gsc/script_loading.hpp"
@@ -190,13 +189,15 @@ namespace scripting
 	public:
 		void post_unpack() override
 		{
-			scr_load_level_hook.create(game::Scr_LoadLevel, &scr_load_level_stub);
-			g_shutdown_game_hook.create(game::G_ShutdownGame, &g_shutdown_game_stub);
-			scr_free_scripts_hook.create(game::select(0x685890, 0x48C090), &scr_free_scripts_stub);
+			utils::hook::detour::create_batch({
+				{scr_load_level_hook, game::Scr_LoadLevel, &scr_load_level_stub},
+				{g_shutdown_game_hook, game::G_ShutdownGame, &g_shutdown_game_stub},
+				{scr_free_scripts_hook, game::select(0x685890, 0x48C090), &scr_free_scripts_stub},
 
-			scr_set_thread_position_hook.create(game::Scr_SetThreadPosition, &scr_set_thread_position_stub);
-			process_script_hook.create(game::ProcessScript, &process_script_stub);
-			sl_get_canonical_string_hook.create(game::SL_GetCanonicalString, &sl_get_canonical_string_stub);
+				{scr_set_thread_position_hook, game::Scr_SetThreadPosition, &scr_set_thread_position_stub},
+				{process_script_hook, game::ProcessScript, &process_script_stub},
+				{sl_get_canonical_string_hook, game::SL_GetCanonicalString, &sl_get_canonical_string_stub}
+			});
 		}
 	};
 }

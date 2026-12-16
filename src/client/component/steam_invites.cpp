@@ -49,7 +49,6 @@ namespace steam_invites
 		// Native Social > Friends helpers, shared by MP and Zombies.
 		const game::symbol<bool(int)> friends_available{0x7869B0};
 		const game::symbol<int(int, std::uint64_t)> friend_index{0x84BBE0};
-		const game::symbol<int(const game::SessionData*)> invites_blocked{0x827570};
 		const game::symbol<int(const game::SessionData*)> invite_only{0x8275A0};
 
 		std::uint64_t unix_time()
@@ -144,9 +143,10 @@ namespace steam_invites
 				return utils::hook::invoke<bool>(0x84B830_g, controller, guid);
 			}
 
-			const auto* session = utils::hook::invoke<const game::SessionData*>(0x470F50_g, party_data);
+			const auto* session = game::Lobby_GetSessionData(party_data);
 
-			if (!enabled() || !session || invites_blocked(session) || info.session.session_id != invite_session)
+			if (!enabled() || !session || game::Session_AreInvitesBlocked(session)
+				|| info.session.session_id != invite_session)
 			{
 				return false;
 			}
@@ -165,10 +165,9 @@ namespace steam_invites
 		{
 			party::session::connect_info info{};
 			auto* party_data = party::get_invite_connect_info(info);
-			const auto* session = party_data
-				? utils::hook::invoke<const game::SessionData*>(0x470F50_g, party_data) : nullptr;
+			const auto* session = party_data ? game::Lobby_GetSessionData(party_data) : nullptr;
 
-			if (!enabled() || !session || invites_blocked(session)
+			if (!enabled() || !session || game::Session_AreInvitesBlocked(session)
 				|| info.session.session_id != invite_session)
 			{
 				invite_session.clear();
@@ -203,11 +202,11 @@ namespace steam_invites
 				return {};
 			}
 
-			const auto* session = utils::hook::invoke<const game::SessionData*>(0x470F50_g, party_data);
+			const auto* session = game::Lobby_GetSessionData(party_data);
 
 			// Check the session's invite-only flag directly: lobby_privacy returns
 			// a public-match value for map sessions with privateMatch cleared.
-			if (!session || invites_blocked(session) || (advertise && invite_only(session)))
+			if (!session || game::Session_AreInvitesBlocked(session) || (advertise && invite_only(session)))
 			{
 				return {};
 			}

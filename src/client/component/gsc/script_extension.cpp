@@ -6,7 +6,6 @@
 
 #include "game/scripting/functions.hpp"
 
-#include "component/command.hpp"
 #include "component/console/console.hpp"
 #include "component/scripting.hpp"
 

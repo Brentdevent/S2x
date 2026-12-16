@@ -12,11 +12,15 @@
 #include <array>
 #include <chrono>
 #include <cstring>
+#include <exception>
 #include <format>
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
+#include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifdef min

@@ -1,13 +1,11 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
-#include "scheduler.hpp"
 #include "command.hpp"
 #include "console/console.hpp"
 
 #include "game/game.hpp"
 #include "game/content.hpp"
-#include "game/dvars.hpp"
 #include "game/ui_scripting/execution.hpp"
 #include "game/ui_scripting/debug.hpp"
 
@@ -812,9 +810,11 @@ namespace ui_scripting
 
 			utils::hook::call(game::select(0x2BA4B7, 0x12E877), hks_base_printf_stub);
 
-			hks_package_require_hook.create(game::hks::package_require, hks_package_require_stub);
-			hks_start_hook.create(game::LUI_CoD_Init, hks_start_stub);
-			hks_shutdown_hook.create(game::LUI_CoD_Shutdown, hks_shutdown_stub);
+			utils::hook::detour::create_batch({
+				{hks_package_require_hook, game::hks::package_require, hks_package_require_stub},
+				{hks_start_hook, game::LUI_CoD_Init, hks_start_stub},
+				{hks_shutdown_hook, game::LUI_CoD_Shutdown, hks_shutdown_stub}
+			});
 
 			command::add("lui_restart", []()
 			{

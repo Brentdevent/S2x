@@ -11,9 +11,6 @@
 
 #include <utils/hook.hpp>
 
-#include <atomic>
-#include <mutex>
-
 namespace voice::ingress
 {
 	namespace

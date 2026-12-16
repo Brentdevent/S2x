@@ -1,12 +1,17 @@
-#include "memory.hpp"
 #include "compression.hpp"
+#include "finally.hpp"
+#include "io.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <optional>
+#include <utility>
 
 #include <zlib.h>
 #include <zip.h>
 #include <unzip.h>
-
-#include "io.hpp"
-#include "finally.hpp"
 
 namespace utils::compression
 {

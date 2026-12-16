@@ -17,6 +17,8 @@
 #include "script_loading.hpp"
 #include "script_memory.hpp"
 
+#include <new>
+
 namespace gsc
 {
 	std::unique_ptr<xsk::gsc::s2::context> gsc_ctx;

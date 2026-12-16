@@ -1,12 +1,48 @@
-gitVersioningCommand = "git describe --tags --dirty --always"
-gitCurrentBranchCommand = "git symbolic-ref -q --short HEAD"
+local function git(args)
+	local command = "git " .. args
+	local output, code = os.outputof(command)
+	if not output then
+		error(command .. " failed (exit " .. tostring(code) .. "). Check Git and the repository checkout.", 0)
+	end
+
+	return output
+end
+
+local function git_version()
+	-- The long form always includes a distance for tagged commits, even at a tag.
+	local description = git("describe --tags --dirty --always --long")
+	local clean, dirty = description:gsub("%-dirty$", "")
+	local tag, distance = clean:match("^(.+)%-(%d+)%-g%x+$")
+	if distance == "0" then
+		description = tag .. (dirty == 1 and "-dirty" or "")
+	end
+
+	return description, tag or "", dirty == 1
+end
+
+local function git_branch()
+	local branch = git("branch --show-current")
+	if branch == "" then
+		-- GitHub Actions can check out a detached commit.
+		branch = os.getenv("GITHUB_HEAD_REF") or ""
+		if branch == "" then
+			branch = os.getenv("GITHUB_REF_NAME") or ""
+		end
+	end
+
+	return branch ~= "" and branch or "HEAD"
+end
+
+local function write_if_changed(filename, content)
+	content = content:gsub("\n", "\r\n")
+	if io.readfile(filename) ~= content then
+		assert(io.writefile(filename, content), "Could not write " .. filename)
+	end
+end
 
 -- Quote the given string input as a C string
-function cstrquote(value)
-	if value == nil then
-		return "\"\""
-	end
-	result = value:gsub("\\", "\\\\")
+local function cstrquote(value)
+	local result = value:gsub("\\", "\\\\")
 	result = result:gsub("\"", "\\\"")
 	result = result:gsub("\n", "\\n")
 	result = result:gsub("\t", "\\t")
@@ -17,23 +53,22 @@ function cstrquote(value)
 	return result
 end
 
--- Converts tags in "vX.X.X" format and given revision number Y to an array of numbers {X,X,X,Y}.
--- In the case where the format does not work fall back to padding with zeroes and just ending with the revision number.
--- partscount can be either 3 or 4.
-function vertonumarr(value, vernumber, partscount)
-	vernum = {}
-	for num in string.gmatch(value or "", "%d+") do
-		if #vernum < 3 then
-			table.insert(vernum, tonumber(num))
+-- Windows file versions contain three product fields and the Git revision count.
+local function version_numbers(tag, revision)
+	local numbers = {}
+	for number in tag:gmatch("%d+") do
+		table.insert(numbers, tonumber(number))
+		if #numbers == 3 then
+			break
 		end
 	end
-	while #vernum < 3 do
-		table.insert(vernum, 0)
+
+	while #numbers < 3 do
+		table.insert(numbers, 0)
 	end
-	if #vernum < partscount then
-		table.insert(vernum, tonumber(vernumber))
-	end
-	return vernum
+
+	numbers[4] = assert(tonumber(revision), "Invalid Git revision count")
+	return numbers
 end
 
 dependencies = {
@@ -41,28 +76,21 @@ dependencies = {
 }
 
 function dependencies.load()
-	dir = path.join(dependencies.basePath, "premake/*.lua")
-	deps = os.matchfiles(dir)
-
-	for i, dep in pairs(deps) do
-		dep = dep:gsub(".lua", "")
-		require(dep)
+	local files = os.matchfiles(path.join(dependencies.basePath, "premake/*.lua"))
+	for _, file in ipairs(files) do
+		require(path.removeextension(file))
 	end
 end
 
-function dependencies.imports()
-	for i, proj in pairs(dependencies) do
-		if type(i) == 'number' then
-			proj.import()
-		end
+function dependencies.imports(list)
+	for _, dependency in ipairs(list) do
+		dependency.import()
 	end
 end
 
 function dependencies.projects()
-	for i, proj in pairs(dependencies) do
-		if type(i) == 'number' then
-			proj.project()
-		end
+	for _, dependency in ipairs(dependencies) do
+		dependency.project()
 	end
 end
 
@@ -70,6 +98,11 @@ newoption {
 	trigger = "copy-to",
 	description = "Optional, copy the EXE to a custom folder after build, define the path here if wanted.",
 	value = "PATH"
+}
+
+newoption {
+	trigger = "incremental-ltcg",
+	description = "Reuse link-time code generation for local Release builds."
 }
 
 newoption {
@@ -87,20 +120,10 @@ newaction {
 	trigger = "version",
 	description = "Returns the version string for the current commit of the source code.",
 	onWorkspace = function(wks)
-		-- get current version via git
-		local proc = assert(io.popen(gitVersioningCommand, "r"))
-		local gitDescribeOutput = assert(proc:read('*a')):gsub("%s+", "")
-		proc:close()
-		local version = gitDescribeOutput
-
-		proc = assert(io.popen(gitCurrentBranchCommand, "r"))
-		local gitCurrentBranchOutput = assert(proc:read('*a')):gsub("%s+", "")
-		local gitCurrentBranchSuccess = proc:close()
-		if gitCurrentBranchSuccess then
-			-- We got a branch name, check if it is a feature branch
-			if gitCurrentBranchOutput ~= "develop" and gitCurrentBranchOutput ~= "master" and gitCurrentBranchOutput ~= "main" then
-				version = version .. "-" .. gitCurrentBranchOutput
-			end
+		local version = git_version()
+		local branch = git_branch()
+		if branch ~= "HEAD" and branch ~= "develop" and branch ~= "master" and branch ~= "main" then
+			version = version .. "-" .. branch
 		end
 
 		print(version)
@@ -110,128 +133,64 @@ newaction {
 
 newaction {
 	trigger = "generate-buildinfo",
-	description = "Sets up build information file like version.h.",
+	description = "Generates the version files for the client and resource compiler.",
 	onWorkspace = function(wks)
-		-- get old version number from version.hpp if any
-		local oldVersion = "(none)"
-		local oldVersionHeader = io.open(wks.location .. "/src/version.h", "r")
-		if oldVersionHeader ~= nil then
-			local oldVersionHeaderContent = assert(oldVersionHeader:read('*l'))
-			while oldVersionHeaderContent do
-				m = string.match(oldVersionHeaderContent, "#define GIT_DESCRIBE (.+)%s*$")
-				if m ~= nil then
-						oldVersion = m
-				end
+		local version, tag, modified = git_version()
+		local hash = git("rev-parse --verify HEAD")
+		local branch = git_branch()
+		-- git describe already checks tracked files. Only check for untracked files if needed.
+		local dirty = modified or git("status --porcelain") ~= ""
+		local revision = git("rev-list --count HEAD")
 
-				oldVersionHeaderContent = oldVersionHeader:read('*l')
-			end
-		end
+		local numbers = version_numbers(tag, revision)
 
-		-- get current version via git
-		local proc = assert(io.popen(gitVersioningCommand, "r"))
-		local gitDescribeOutput = assert(proc:read('*a')):gsub("%s+", "")
-		proc:close()
+		local header = string.format([[
+/*
+ * Automatically generated by premake5.
+ * Do not touch!
+ */
 
-		-- generate version.hpp with a revision number if not equal
-		gitDescribeOutputQuoted = cstrquote(gitDescribeOutput)
-		if oldVersion ~= gitDescribeOutputQuoted then
-			-- get current git hash and write to version.txt (used by the preliminary updater)
-			-- TODO - remove once proper updater and release versioning exists
-			local proc = assert(io.popen("git rev-parse HEAD", "r"))
-			local gitCommitHash = assert(proc:read('*a')):gsub("%s+", "")
-			proc:close()
+#define GIT_DESCRIBE %s
+#define GIT_DIRTY %d
+#define GIT_HASH %s
+#define GIT_TAG %s
+#define GIT_BRANCH %s
 
-			-- get whether this is a clean revision (no uncommitted changes)
-			proc = assert(io.popen("git status --porcelain", "r"))
-			local revDirty = (assert(proc:read('*a')) ~= "")
-			if revDirty then revDirty = 1 else revDirty = 0 end
-			proc:close()
+// Version transformed for RC files
+#define VERSION_PRODUCT_RC %s
+#define VERSION_PRODUCT "%s"
+#define VERSION_FILE_RC %s
+#define VERSION_FILE "%s"
 
-			-- get current tag name
-			proc = assert(io.popen("git describe --tags --abbrev=0"))
-			local tagName = proc:read('*l')
+// Alias definitions
+#define VERSION GIT_DESCRIBE
+#define SHORTVERSION VERSION_PRODUCT
+]], cstrquote(version), dirty and 1 or 0, cstrquote(hash), cstrquote(tag), cstrquote(branch),
+			table.concat(numbers, ",", 1, 3), table.concat(numbers, ".", 1, 3),
+			table.concat(numbers, ","), table.concat(numbers, "."))
 
-			-- get current branch name
-			proc = assert(io.popen("git branch --show-current"))
-			local branchName = proc:read('*l')
-
-			-- branch for ci
-			if branchName == nil or branchName == '' then
-				proc = assert(io.popen("git show -s --pretty=%d HEAD"))
-				local branchInfo = proc:read('*l')
-				m = string.match(branchInfo, ".+,.+, ([^)]+)")
-				if m ~= nil then
-					branchName = m
-				end
-			end
-
-			if branchName == nil then
-				branchName = "develop"
-			end
-
-			print("Detected branch: " .. branchName)
-
-			-- get revision number via git
-			local proc = assert(io.popen("git rev-list --count HEAD", "r"))
-			local revNumber = assert(proc:read('*a')):gsub("%s+", "")
-
-			print ("Update " .. oldVersion .. " -> " .. gitDescribeOutputQuoted)
-
-			-- write to version.txt for preliminary updater
-			-- NOTE - remove this once we have a proper updater and proper release versioning
-			local versionFile = assert(io.open(wks.location .. "/version.txt", "w"))
-			versionFile:write(gitCommitHash)
-			versionFile:close()
-
-			-- write version header
-			local versionHeader = assert(io.open(wks.location .. "/src/version.h", "w"))
-			versionHeader:write("/*\n")
-			versionHeader:write(" * Automatically generated by premake5.\n")
-			versionHeader:write(" * Do not touch!\n")
-			versionHeader:write(" */\n")
-			versionHeader:write("\n")
-			versionHeader:write("#define GIT_DESCRIBE " .. gitDescribeOutputQuoted .. "\n")
-			versionHeader:write("#define GIT_DIRTY " .. revDirty .. "\n")
-			versionHeader:write("#define GIT_HASH " .. cstrquote(gitCommitHash) .. "\n")
-			versionHeader:write("#define GIT_TAG " .. cstrquote(tagName) .. "\n")
-			versionHeader:write("#define GIT_BRANCH " .. cstrquote(branchName) .. "\n")
-			versionHeader:write("\n")
-			versionHeader:write("// Version transformed for RC files\n")
-			versionHeader:write("#define VERSION_PRODUCT_RC " .. table.concat(vertonumarr(tagName, revNumber, 3), ",") .. "\n")
-			versionHeader:write("#define VERSION_PRODUCT " .. cstrquote(table.concat(vertonumarr(tagName, revNumber, 3), ".")) .. "\n")
-			versionHeader:write("#define VERSION_FILE_RC " .. table.concat(vertonumarr(tagName, revNumber, 4), ",") .. "\n")
-			versionHeader:write("#define VERSION_FILE " .. cstrquote(table.concat(vertonumarr(tagName, revNumber, 4), ".")) .. "\n")
-			versionHeader:write("\n")
-			versionHeader:write("// Alias definitions\n")
-			versionHeader:write("#define VERSION GIT_DESCRIBE\n")
-			versionHeader:write("#define SHORTVERSION VERSION_PRODUCT\n")
-			versionHeader:close()
-			local versionHeader = assert(io.open(wks.location .. "/src/version.hpp", "w"))
-			versionHeader:write("/*\n")
-			versionHeader:write(" * Automatically generated by premake5.\n")
-			versionHeader:write(" * Do not touch!\n")
-			versionHeader:write(" *\n")
-			versionHeader:write(" * This file exists for reasons of complying with our coding standards.\n")
-			versionHeader:write(" *\n")
-			versionHeader:write(" * The Resource Compiler will ignore any content from C++ header files if they're not from STDInclude.hpp.\n")
-			versionHeader:write(" * That's the reason why we now place all version info in version.h instead.\n")
-			versionHeader:write(" */\n")
-			versionHeader:write("\n")
-			versionHeader:write("#include \".\\version.h\"\n")
-			versionHeader:close()
-		end
+		local source = path.join(wks.location, "src")
+		assert(os.mkdir(source))
+		write_if_changed(path.join(wks.location, "version.txt"), hash)
+		write_if_changed(path.join(source, "version.h"), header)
+		write_if_changed(path.join(source, "version.hpp"), [[// Automatically generated by premake5.
+#include "version.h"
+]])
 	end
 }
 
-dependencies.load()
-
 workspace "s2x"
-	startproject "client"
 	location "./build"
+	configurations {"Debug", "Release"}
+
+	-- Skip project and dependency scans when only generating version information.
+	if _ACTION == "version" or _ACTION == "generate-buildinfo" then
+		return
+	end
+
+	startproject "client"
 	objdir "%{wks.location}/obj"
 	targetdir "%{wks.location}/bin/%{cfg.platform}/%{cfg.buildcfg}"
-
-	configurations {"Debug", "Release"}
 
 	language "C++"
 	cppdialect "C++20"
@@ -280,6 +239,8 @@ workspace "s2x"
 		defines {"DEBUG", "_DEBUG"}
 	filter {}
 
+dependencies.load()
+
 project "common"
 	kind "StaticLib"
 	language "C++"
@@ -290,13 +251,23 @@ project "common"
 
 	resincludedirs {"$(ProjectDir)src"}
 
-	dependencies.imports()
+	dependencies.imports { asmjit, curl, libtomcrypt, libtommath, minhook, minizip, rapidjson }
 
 project "client"
 	kind "WindowedApp"
 	language "C++"
 
 	targetname "s2x"
+
+	-- Passing /BASE on the command line lets MSVC reuse the previous link.
+	linkoptions {"/BASE:0x170000000"}
+
+	filter "configurations:Debug"
+		incrementallink "On"
+	filter { "configurations:Release", "options:incremental-ltcg" }
+		removelinkoptions {"/LTCG"}
+		linkoptions {"/LTCG:INCREMENTAL", '/LTCGOUT:"$(IntDir)$(TargetName).iobj"'}
+	filter {}
 
 	pchheader "std_include.hpp"
 	pchsource "src/client/std_include.cpp"
@@ -311,15 +282,13 @@ project "client"
 	dependson {"tlsdll"}
 
 	links {"common"}
-	rmlui.link()
+	dependencies.imports { asmjit, gsc_tool, libtomcrypt, libtommath, rapidjson, rmlui, udis86 }
 
-	prebuildcommands {"pushd %{_MAIN_SCRIPT_DIR}", "tools\\premake5 generate-buildinfo", "popd"}
+	prebuildcommands {'pushd "%{_MAIN_SCRIPT_DIR}" && tools\\premake5.exe generate-buildinfo && popd'}
 
 	if _OPTIONS["copy-to"] then
 		postbuildcommands {"copy /y \"$(TargetPath)\" \"" .. _OPTIONS["copy-to"] .. "\""}
 	end
-
-	dependencies.imports()
 
 project "tlsdll"
 	kind "SharedLib"
@@ -341,8 +310,6 @@ project "tlsdll"
 	files {"./src/tlsdll/**.rc", "./src/tlsdll/**.hpp", "./src/tlsdll/**.cpp", "./src/tlsdll/resources/**.*"}
 
 	includedirs {"./src/tlsdll", "%{prj.location}/src"}
-
-	links {"common"}
 
 	resincludedirs {"$(ProjectDir)src"}
 

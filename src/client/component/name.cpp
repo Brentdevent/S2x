@@ -128,12 +128,12 @@ namespace name
 	public:
 		void post_unpack() override
 		{
-			com_init_dvars_hook.create(game::Com_InitDvars, com_init_dvars_stub);
+			utils::hook::detour::create_batch({
+				{com_init_dvars_hook, game::Com_InitDvars, com_init_dvars_stub},
 
-			cl_get_username_for_local_client_hook.create(game::CL_GetUsernameForLocalClient,
-				cl_get_username_for_local_client_stub);
-			live_get_local_client_name_hook.create(game::Live_GetLocalClientName,
-				live_get_local_client_name_stub);
+				{cl_get_username_for_local_client_hook, game::CL_GetUsernameForLocalClient, cl_get_username_for_local_client_stub},
+				{live_get_local_client_name_hook, game::Live_GetLocalClientName, live_get_local_client_name_stub}
+			});
 		}
 
 		component_priority priority() const override

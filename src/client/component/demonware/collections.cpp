@@ -7,9 +7,6 @@
 #include "game/demonware/loot/compatibility.hpp"
 #include "game/game.hpp"
 
-#include <charconv>
-#include <unordered_map>
-
 namespace demonware_collections
 {
 	namespace
@@ -123,9 +120,8 @@ namespace demonware_collections
 
 		void read_item_row(const game::StringTable* table, const int row, table_copy& copy)
 		{
-			std::uint32_t id{};
-			const auto key = cell(table, row, stats_key_column);
-			if (!number(key, id, 16) || !loot_compatibility::matches_stock_item_guid_key(key, id))
+			const auto id = loot_compatibility::parse_stock_item_guid_key(cell(table, row, stats_key_column));
+			if (!id)
 			{
 				return;
 			}
@@ -140,7 +136,7 @@ namespace demonware_collections
 				item.inventory |= cell(table, row, column) == "1";
 			}
 
-			copy.items[id] = item;
+			copy.items[*id] = item;
 		}
 
 		void copy_table(const game::XAssetHeader header, void* context)
