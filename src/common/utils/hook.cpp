@@ -289,7 +289,7 @@ namespace utils::hook
 		MH_DisableHook(this->place_);
 	}
 
-	void detour::create(void* place, void* target)
+	void detour::prepare(void* place, void* target)
 	{
 		if (!this->try_clear())
 		{
@@ -302,6 +302,71 @@ namespace utils::hook
 		}
 
 		this->place_ = place;
+	}
+
+	void detour::create_batch(const std::initializer_list<entry> hooks)
+	{
+		// MinHook pauses threads once per apply. The queue is process-wide,
+		// so only use it here, during serial component startup.
+		auto prepared = hooks.begin();
+		try
+		{
+			for (const auto& item : hooks)
+			{
+				if (item.hook.place_)
+				{
+					throw std::runtime_error("Cannot replace an active hook in a batch");
+				}
+
+				item.hook.prepare(item.place, item.target);
+				++prepared;
+
+				if (MH_QueueEnableHook(item.place) != MH_OK)
+				{
+					throw std::runtime_error(string::va("Unable to queue hook at location: %p", item.place));
+				}
+			}
+		}
+		catch (...)
+		{
+			while (prepared != hooks.begin())
+			{
+				(--prepared)->hook.clear();
+			}
+
+			throw;
+		}
+
+		const auto status = MH_ApplyQueued();
+		if (status != MH_OK)
+		{
+			// A partial apply resumes threads that may already be in a stub or
+			// trampoline. Restore the targets, but keep every original callable
+			// until the component loader terminates the failed startup.
+			bool restored = true;
+			for (const auto& item : hooks)
+			{
+				auto result = MH_DisableHook(item.place);
+				if (result == MH_ERROR_DISABLED)
+				{
+					// An entry that was never enabled still has its enable queued.
+					result = MH_QueueDisableHook(item.place);
+				}
+
+				if (result != MH_OK)
+				{
+					restored = false;
+				}
+			}
+
+			throw std::runtime_error(string::va("Unable to enable hooks (%s)%s", MH_StatusToString(status),
+				restored ? "" : ". Some hooks could not be restored."));
+		}
+	}
+
+	void detour::create(void* place, void* target)
+	{
+		this->prepare(place, target);
 		this->enable();
 	}
 

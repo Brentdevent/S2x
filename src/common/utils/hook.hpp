@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <initializer_list>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -293,6 +294,27 @@ namespace utils::hook
 		void enable();
 		void disable();
 
+		struct entry
+		{
+			detour& hook;
+			void* place;
+			void* target;
+
+			entry(detour& instance, void* address, void* stub)
+				: hook(instance), place(address), target(stub)
+			{
+			}
+
+			entry(detour& instance, size_t address, void* stub)
+				: entry(instance, reinterpret_cast<void*>(address), stub)
+			{
+			}
+		};
+
+		// Startup only. Use independent, process-lifetime detours. An apply failure
+		// retains the trampolines and must propagate to the component loader.
+		static void create_batch(std::initializer_list<entry> hooks);
+
 		void create(void* place, void* target);
 		void create(size_t place, void* target);
 		void clear();
@@ -320,6 +342,7 @@ namespace utils::hook
 		void* place_{};
 		void* original_{};
 
+		void prepare(void* place, void* target);
 		bool try_clear();
 		void un_move();
 	};
