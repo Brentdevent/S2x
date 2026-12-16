@@ -16,8 +16,17 @@ namespace sustained_fire
 {
 	using asset_names = std::set<std::string, std::less<>>;
 
+	struct animation_layer
+	{
+		unsigned int slot{};
+		std::string clip;
+		std::set<unsigned int> tracks;
+		std::vector<std::pair<double, double>> rate_scale;
+	};
+
 	struct viewmodel_animations
 	{
+		std::map<unsigned int, animation_layer> layers;
 		std::array<std::string, 2> idle;
 		std::map<unsigned int, std::string> tracks;
 	};
@@ -32,6 +41,8 @@ namespace sustained_fire
 
 	namespace
 	{
+		using layer_settings = std::map<std::string_view, const rapidjson::Value*>;
+
 		constexpr unsigned int rechamber = 6;
 		constexpr unsigned int rechamber_alt = 7;
 		constexpr unsigned int reload_start_alt = 8;
@@ -49,6 +60,7 @@ namespace sustained_fire
 		std::shared_mutex mutex;
 		std::atomic_uint viewmodel_profile{};
 		std::atomic_bool animations_enabled{};
+		bool layers_available{};
 		bool sampling_available{};
 
 		bool is_asset_name(const rapidjson::Value& value)
@@ -193,6 +205,7 @@ namespace sustained_fire
 			return static_cast<const game::FxEffectDef*>(effect.data);
 		}
 
+		constexpr double max_track_rate = 64.0;
 		constexpr unsigned int ads_fire = 7;
 		constexpr unsigned int ads_lastshot = 8;
 		constexpr unsigned int aimed_rechamber_action = 9;
@@ -287,7 +300,147 @@ namespace sustained_fire
 			return !clips.empty() && count == object.MemberCount();
 		}
 
-		bool read_viewmodels(const rapidjson::Value& section, profile& result)
+		bool read_layer(const rapidjson::Value& object, const viewmodel_animations& config, animation_layer& result)
+		{
+			if (!object.IsObject())
+			{
+				return false;
+			}
+
+			const auto clip = object.FindMember("clip");
+			const auto tracks = object.FindMember("tracks");
+			if (clip == object.MemberEnd() || !is_asset_name(clip->value) || tracks == object.MemberEnd() ||
+				!tracks->value.IsArray() || tracks->value.Empty() || tracks->value.Size() > config.tracks.size())
+			{
+				return false;
+			}
+
+			asset_names names;
+			if (!read_names(object, "tracks", names))
+			{
+				return false;
+			}
+
+			result.clip = clip->value.GetString();
+			for (const auto& [slot, name] : config.tracks)
+			{
+				if (name == result.clip)
+				{
+					return false;
+				}
+
+				if (names.contains(name))
+				{
+					result.tracks.emplace(slot);
+				}
+			}
+
+			if (result.tracks.size() != tracks->value.Size())
+			{
+				return false;
+			}
+
+			const auto curve = object.FindMember("rateScale");
+			if (curve == object.MemberEnd())
+			{
+				return object.MemberCount() == 2;
+			}
+
+			if (object.MemberCount() != 3 || !curve->value.IsArray() || curve->value.Empty() || curve->value.Size() > 16)
+			{
+				return false;
+			}
+
+			for (const auto& key : curve->value.GetArray())
+			{
+				if (!key.IsArray() || key.Size() != 2 || !key[0].IsNumber() || !key[1].IsNumber())
+				{
+					return false;
+				}
+
+				const auto time = key[0].GetDouble();
+				const auto scale = key[1].GetDouble();
+				if (!(time >= 0 && time <= 1 && scale >= 0 && scale <= max_track_rate) ||
+					(!result.rate_scale.empty() && time <= result.rate_scale.back().first))
+				{
+					return false;
+				}
+
+				result.rate_scale.emplace_back(time, scale);
+			}
+
+			return true;
+		}
+
+		bool read_layers(const rapidjson::Value& object, viewmodel_animations& config)
+		{
+			if (!object.IsObject() || object.MemberCount() == 0)
+			{
+				return false;
+			}
+
+			// The MP dispatcher at 0x3BF870 maps player actions to different animation slots.
+			static const std::map<std::string_view, std::pair<unsigned int, unsigned int>> actions =
+			{
+				{"RAISE", {24, 36}},
+				{"FIRST_RAISE", {25, 37}},
+				{"INSPECTION", {26, 40}},
+				{"QUICK_RAISE", {37, 44}},
+				{"EMPTY_RAISE", {39, 46}}
+			};
+
+			for (auto it = object.MemberBegin(); it != object.MemberEnd(); ++it)
+			{
+				const auto action = actions.find({it->name.GetString(), it->name.GetStringLength()});
+				if (action == actions.end())
+				{
+					return false;
+				}
+
+				const auto [id, slot] = action->second;
+				const auto [layer, inserted] = config.layers.try_emplace(id);
+				if (!inserted || !read_layer(it->value, config, layer->second))
+				{
+					return false;
+				}
+
+				layer->second.slot = slot;
+			}
+
+			return true;
+		}
+
+		// A separate section lets older clients keep using the reservations.
+		layer_settings read_layer_settings(const rapidjson::Value& metadata)
+		{
+			const auto settings = metadata.FindMember("viewmodelLayers");
+			if (settings == metadata.MemberEnd())
+			{
+				return {};
+			}
+
+			if (!settings->value.IsObject())
+			{
+				console::warn("[Mods] Invalid viewmodelLayers settings in meta.json.\n");
+				return {};
+			}
+
+			layer_settings layers;
+			const auto& section = settings->value;
+			for (auto it = section.MemberBegin(); it != section.MemberEnd(); ++it)
+			{
+				const std::string_view name(it->name.GetString(), it->name.GetStringLength());
+				const auto [layer, inserted] = layers.emplace(name, &it->value);
+				if (!inserted)
+				{
+					layer->second = nullptr;
+				}
+			}
+
+			return layers;
+		}
+
+		bool read_viewmodels(const rapidjson::Value& section, profile& result, layer_settings& layers)
 		{
 			if (!section.IsObject())
 			{
@@ -303,8 +456,19 @@ namespace sustained_fire
 
 				const auto* name = it->name.GetString();
 				auto config = std::make_shared<viewmodel_animations>();
-				if (!read_viewmodel(it->value, *config, result.aimed_release.contains(name)) ||
-					!result.viewmodels.emplace(name, std::move(config)).second)
+				if (!read_viewmodel(it->value, *config, result.aimed_release.contains(name)))
+				{
+					return false;
+				}
+
+				const auto layer = layers.extract(name);
+				if (!layer.empty() && (!layer.mapped() || !read_layers(*layer.mapped(), *config)))
+				{
+					console::warn("[Mods] Invalid animation layers for %s.\n", name);
+					config->layers.clear();
+				}
+
+				if (!result.viewmodels.emplace(name, std::move(config)).second)
 				{
 					return false;
 				}
@@ -490,8 +654,84 @@ namespace sustained_fire
 			return it == active.viewmodels.end() ? nullptr : it->second;
 		}
 
+		// Integrate each smooth transition over the upcoming clip interval. The engine advances
+		// the native clip after the hand update, so a long frame must use the same step as the base rate.
+		double layer_scale(const animation_layer& settings, const double time, const double step, const double limit)
+		{
+			if (settings.rate_scale.empty() || step <= 0)
+			{
+				return 1.0;
+			}
+
+			auto [start, value] = settings.rate_scale.front();
+			value = std::min(value, limit);
+			const auto end_time = std::min(1.0, time + step);
+			double extra = (value - 1.0) * (end_time - time);
+			for (std::size_t i = 1; i < settings.rate_scale.size(); ++i)
+			{
+				const auto end = settings.rate_scale[i].first;
+				const auto next = std::min(settings.rate_scale[i].second, limit);
+
+				// Integral of smoothstep, including the constant part after the transition.
+				const auto integral = [start, end](const double x)
+				{
+					const auto t = std::clamp((x - start) / (end - start), 0.0, 1.0);
+					return (end - start) * t * t * t * (1.0 - 0.5 * t) + std::max(0.0, x - end);
+				};
+
+				extra += (next - value) * (integral(end_time) - integral(time));
+				start = end;
+				value = next;
+			}
+
+			return std::clamp(1.0 + extra / step, 0.0, limit);
+		}
+
+		struct layer_interval
+		{
+			const animation_layer* layer;
+			double time;
+			double step;
+		};
+
+		std::optional<layer_interval> layer_playback(const game::mp::playerState_s* ps, const int hand,
+			const void* tree, const animation_layer& settings, const std::int64_t elapsed)
+		{
+			const auto* clip = get_clip(ps, hand, settings.slot);
+			if (!matches_clip(clip, settings.clip) || !std::isfinite(clip->framerate) || clip->framerate <= 0)
+			{
+				return {};
+			}
+
+			const auto rate = game::mp::XAnimGetRate(tree, settings.slot);
+			const auto time = game::mp::XAnimGetTime(tree, settings.slot);
+			if (!std::isfinite(rate) || rate <= 0 || !(time >= 0 && time < 1))
+			{
+				return {};
+			}
+
+			const auto step = static_cast<double>(elapsed) * rate * clip->framerate / (1000.0 * clip->numframes);
+			return layer_interval{&settings, time, step};
+		}
+
+		// Limit the keys together before integrating to preserve relative rates across frame sizes.
+		double track_scale(const playback_controls& input, const animation_clips& clips, const layer_interval& interval)
+		{
+			const auto& settings = *interval.layer;
+			double fastest = 1.0;
+			for (const auto& [name, track] : input.tracks)
+			{
+				if (track.controlled && track.clip == clips[track.slot] && settings.tracks.contains(track.slot))
+				{
+					fastest = std::max(fastest, std::abs(static_cast<double>(track.rate)));
+				}
+			}
+
+			return layer_scale(settings, interval.time, interval.step, max_track_rate / fastest);
+		}
+
 		void sample_tracks(playback_controls& input, animation_clips& clips, const std::int64_t elapsed,
-			animation_times& times)
+			animation_times& times, const animation_layer* layer, const double scale)
 		{
 			for (auto& [name, track] : input.tracks)
 			{
@@ -507,10 +747,17 @@ namespace sustained_fire
 					continue;
 				}
 
+				const bool visible = !layer || layer->tracks.contains(track.slot);
 				if (track.rate && elapsed > 0)
 				{
-					track.position += static_cast<double>(elapsed) * track.rate / 1000.0;
+					const auto rate = visible ? track.rate * scale : track.rate;
+					track.position += static_cast<double>(elapsed) * rate / 1000.0;
 					track.position -= std::floor(track.position);
+				}
+
+				if (!visible)
+				{
+					clips[track.slot] = nullptr;
 				}
 
 				times[track.slot] = static_cast<float>(track.position);
@@ -545,6 +792,17 @@ namespace sustained_fire
 			const bool idle = action <= 1 && (current <= 1 || viewmodel.weapAnim == no_animation);
 			const bool available = idle || (playback_action(action) && playback_action(current));
 
+			std::optional<layer_interval> interval;
+			if (layers_available && config && !available && action == current)
+			{
+				const auto it = config->layers.find(action);
+				if (it != config->layers.end())
+				{
+					interval = layer_playback(ps, hand, tree, it->second, elapsed);
+				}
+			}
+
+			double scale = 1.0;
 			auto clips = config ? resolve_tracks(ps, hand, *config) : animation_clips{};
 			animation_times times{};
 			{
@@ -553,6 +811,7 @@ namespace sustained_fire
 				if (state.profile != viewmodel_profile)
 				{
 					config.reset();
+					interval.reset();
 					clips = {};
 				}
 
@@ -568,7 +827,12 @@ namespace sustained_fire
 					}
 				}
 
-				sample_tracks(input, clips, elapsed, times);
+				if (interval && !interval->layer->rate_scale.empty())
+				{
+					scale = track_scale(input, clips, *interval);
+				}
+
+				sample_tracks(input, clips, elapsed, times, interval ? interval->layer : nullptr, scale);
 			}
 
 			if (!same_model)
@@ -588,7 +852,7 @@ namespace sustained_fire
 			animation.player = ps->clientNum;
 			animation.last_time = cg->time;
 
-			if (!available)
+			if (!available && !interval)
 			{
 				return;
 			}
@@ -730,7 +994,7 @@ namespace sustained_fire
 		{
 			if (!sampling_available || (local_client != 0 && local_client != 1) || clip.empty() || !std::isfinite(value) ||
 				(command == playback_command::time && (value < 0 || value > 1)) ||
-				(command == playback_command::rate && std::abs(value) > 64))
+				(command == playback_command::rate && std::abs(value) > max_track_rate))
 			{
 				return false;
 			}
@@ -838,11 +1102,16 @@ namespace sustained_fire
 			}
 		}
 
+		auto layers = read_layer_settings(metadata);
 		const auto animations = metadata.FindMember("viewmodelAnimations");
-		if (animations != metadata.MemberEnd() && !read_viewmodels(animations->value, result))
+		if (animations != metadata.MemberEnd() && !read_viewmodels(animations->value, result, layers))
 		{
 			console::warn("[Mods] Invalid viewmodelAnimations settings in meta.json.\n");
 			result.viewmodels.clear();
+		}
+		else if (!layers.empty())
+		{
+			console::warn("[Mods] Unmatched viewmodelLayers entries in meta.json.\n");
 		}
 
 		return result;
@@ -915,6 +1184,11 @@ namespace sustained_fire
 					weapon::check_call(0x699F1, game::mp::CG_UpdateViewmodels.get());
 				if (sampling_available)
 				{
+					// Both getters use the same node lookup as XAnimSetTime.
+					const auto* find_node = reinterpret_cast<const void*>(game::relocate(0x7C8B80));
+					layers_available = weapon::check_call(0x7CB290, find_node) &&
+						weapon::check_call(0x7C8FB0, find_node) && weapon::check_call(0x7C9490, find_node);
+
 					utils::hook::call(0x49DE9_g, update_viewmodels);
 					utils::hook::call(0x699F1_g, update_viewmodels);
 				}
