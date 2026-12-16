@@ -474,9 +474,11 @@ namespace voice
 			if (!game::environment::is_dedicated())
 			{
 				cl_voice = game::Dvar_RegisterBool("cl_voice", true, game::DVAR_FLAG_SAVED);
-				start_capture_hook.create(0x5DBB10_g, start_capture);
-				send_local_voice_hook.create(0x469300_g, send_local_voice);
-				play_voice_hook.create(0x7B2240_g, play_voice);
+				utils::hook::detour::create_batch({
+					{start_capture_hook, 0x5DBB10_g, start_capture},
+					{send_local_voice_hook, 0x469300_g, send_local_voice},
+					{play_voice_hook, 0x7B2240_g, play_voice}
+				});
 
 				// This call supplies the current session in RCX; the stock callee ignores it.
 				utils::hook::call(0x468D88_g, update_capture);

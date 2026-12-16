@@ -506,19 +506,23 @@ namespace discord
 
 			utils::hook::jump(game::select(0x1993F0, 0x38C90), rpc::parse_message);
 			scheduler::once(register_settings, scheduler::main);
-			initialize_hook.create(game::select(0x19A780, 0x3A030), initialize_stub);
-			presence_hook.create(game::select(0x19ABD0, 0x3A3E0), presence_stub);
-			shutdown_hook.create(game::select(0x19AB00, 0x3A310), shutdown_stub);
+			utils::hook::detour::create_batch({
+				{initialize_hook, game::select(0x19A780, 0x3A030), initialize_stub},
+				{presence_hook, game::select(0x19ABD0, 0x3A3E0), presence_stub},
+				{shutdown_hook, game::select(0x19AB00, 0x3A310), shutdown_stub}
+			});
 
 			if (game::environment::uses_multiplayer_binary())
 			{
 				// The native menu table uses the generic logo for MP (1E4A80).
 				utils::hook::set<const char*>(0xE06070_g, "s2_dil_app_menu_mp");
 
-				respond_hook.create(0x19A8D0_g, respond_stub);
-				respond_to_request_hook.create(0x1E2050_g, respond_to_request_stub);
-				respond_to_all_requests_hook.create(0x1E1EB0_g, respond_to_all_requests_stub);
-				serialize_reply_hook.create(0x19B350_g, serialize_reply_stub);
+				utils::hook::detour::create_batch({
+					{respond_hook, 0x19A8D0_g, respond_stub},
+					{respond_to_request_hook, 0x1E2050_g, respond_to_request_stub},
+					{respond_to_all_requests_hook, 0x1E1EB0_g, respond_to_all_requests_stub},
+					{serialize_reply_hook, 0x19B350_g, serialize_reply_stub}
+				});
 
 				scheduler::loop(tick, scheduler::main, 250ms);
 			}

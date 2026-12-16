@@ -1933,14 +1933,14 @@ namespace party_client
 				return;
 			}
 
-			quit_hook.create(game::Com_Quit_f, quit_stub);
+			utils::hook::detour::create_batch({
+				{quit_hook, game::Com_Quit_f, quit_stub},
 
-			cl_connect_and_preload_map_hook.create(
-				game::CL_ConnectAndPreloadMap, cl_connect_and_preload_map_stub);
-			party_atomic_setup_potential_host_hook.create(
-				0x497EF0_g, party_atomic_setup_potential_host_stub);
+				{cl_connect_and_preload_map_hook, game::CL_ConnectAndPreloadMap, cl_connect_and_preload_map_stub},
+				{party_atomic_setup_potential_host_hook, 0x497EF0_g, party_atomic_setup_potential_host_stub},
 
-			party_atomic_request_join_hook.create(0x497B50_g, party_atomic_request_join_stub);
+				{party_atomic_request_join_hook, 0x497B50_g, party_atomic_request_join_stub}
+			});
 
 			// The online invite path removes client 1 before constructing the join.
 			// For a validated hosted join with two active local players, reuse the
@@ -1968,14 +1968,14 @@ namespace party_client
 			party_client_kicked_from_lobby_hook.create(0x4721C0_g, party_client_kicked_from_lobby_stub);
 			utils::hook::call(0x47228E_g, show_lobby_kick_message_stub);
 
-			party_client_handle_go_hook.create(
-				game::PartyClient_HandleGo, party_client_handle_go_stub);
+			utils::hook::detour::create_batch({
+				{party_client_handle_go_hook, game::PartyClient_HandleGo, party_client_handle_go_stub},
 
-			// Both launch paths (472BC2 and 33CF7F) enter here before the native
-			// client changes hub mode or calls CL_ConnectAndPreloadMap.
-			party_client_start_match_hook.create(0x475060_g, party_client_start_match_stub);
-			party_client_process_party_state_hook.create(
-				game::PartyClient_ProcessPartyState, party_client_process_party_state_stub);
+				// Both launch paths (472BC2 and 33CF7F) enter here before the native
+				// client changes hub mode or calls CL_ConnectAndPreloadMap.
+				{party_client_start_match_hook, 0x475060_g, party_client_start_match_stub},
+				{party_client_process_party_state_hook, game::PartyClient_ProcessPartyState, party_client_process_party_state_stub}
+			});
 		}
 	};
 }
