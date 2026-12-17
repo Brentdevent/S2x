@@ -214,22 +214,44 @@ namespace game
 	static_assert(offsetof(SkinSurfaceContext, bone_offset) == 56);
 	static_assert(offsetof(SkinSurfaceContext, bone_count) == 58);
 
-	// Partial layout through the model list.
+	struct DObjMaterialPool
+	{
+		std::uint8_t records[128][0xC0];
+		std::uint8_t allocator[0x20];
+		unsigned int used[4];
+	};
+	static_assert(sizeof(DObjMaterialPool) == 0x6030);
+
+	struct DObjMaterialParams
+	{
+		float duration;
+		std::uint8_t current;
+		std::uint8_t target;
+	};
+
+	// MP client objects are indexed by handle with a stride of 0x1E0.
 	struct DObj
 	{
 		std::uint8_t unknown00[16];
 		std::uint8_t model_count;
 		std::uint8_t unknown11;
 		std::uint16_t bone_count;
-		std::uint8_t unknown14[2];
+		std::uint16_t flags;
 		std::uint16_t extra_bone_count;
 		std::uint8_t unknown18[232];
 		const DObjAnimMat* bones;
 		std::uint8_t unknown108[52];
 		std::uint32_t hidden[13];
 		const void* models; // Model entries differ between SP and MP; use the native accessor.
+		std::uint8_t unknown178[0x40];
+		std::uint8_t material_index;
+		std::uint8_t material_mode;
+		std::uint8_t unknown1BA[0x26];
 	};
 
+	static_assert(sizeof(DObj) == 0x1E0);
+	static_assert(offsetof(DObj, material_index) == 0x1B8);
+	static_assert(offsetof(DObj, material_mode) == 0x1B9);
 	static_assert(offsetof(DObj, model_count) == 16);
 	static_assert(offsetof(DObj, bone_count) == 18);
 	static_assert(offsetof(DObj, extra_bone_count) == 22);
