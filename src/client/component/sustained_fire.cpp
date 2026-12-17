@@ -705,7 +705,9 @@ namespace sustained_fire
 
 			const auto rate = game::mp::XAnimGetRate(tree, settings.slot);
 			const auto time = game::mp::XAnimGetTime(tree, settings.slot);
-			if (!std::isfinite(rate) || rate <= 0 || !(time >= 0 && time < 1))
+
+			// The action can outlast its clip. A finished clip keeps the layer at its base rates.
+			if (!std::isfinite(rate) || rate < 0 || !(time >= 0 && time <= 1) || (rate == 0 && time < 1))
 			{
 				return {};
 			}
@@ -913,6 +915,21 @@ namespace sustained_fire
 				weapon_id && weapon_id == cg->previousWeapon.weaponIdx)
 			{
 				duration = release_duration(ps, weapon_id, hand, alternate);
+			}
+
+			// The idle scan stops at the first unfinished clip. Restore our samples after the native update.
+			const auto& animation = state.animation;
+			if (idle && viewmodel.weapAnim != ps->weaponState[hand].weapAnim && same_mode &&
+				animation.model && animation.model == viewmodel.model && animation.weapon_id == weapon_id &&
+				animation.tree == game::mp::DObjGetTree(animation.model))
+			{
+				for (unsigned int slot = 0; slot < animation.applied.size(); ++slot)
+				{
+					if (animation.applied[slot] && animation.applied[slot] == get_clip(ps, hand, slot))
+					{
+						game::mp::XAnimSetTime(animation.tree, slot, 1.0f);
+					}
+				}
 			}
 
 			game::mp::CG_UpdateViewmodelHand(local_client, cg, hand);
