@@ -1,8 +1,21 @@
-if game:issingleplayer() or Engine.IsZombiesMode() then
+if game:issingleplayer() then
 	return
 end
 
 CustomMatch = CustomMatch or {}
+
+if Engine.InFrontend() then
+	package.loaded["custom_match.maps"] = nil
+	require( "custom_match.maps" )
+end
+
+if Engine.IsZombiesMode() then
+	if Engine.InFrontend() then
+		package.loaded["custom_match.zombies"] = nil
+		require( "custom_match.zombies" )
+	end
+	return
+end
 
 -- Rank presentation also applies to the in-game scoreboard.
 package.loaded["custom_match.ranks"] = nil

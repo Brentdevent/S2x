@@ -65,13 +65,21 @@ local function AddDedicatedNextMap( page, controller, properties )
 		DataSources.inFrontend.MP and DataSources.inFrontend.MP.lobby and
 		DataSources.inFrontend.MP.lobby.mapRef or nil
 
-	local function RefreshNextMap()
+	local function NextMap()
 		local value = GetDedicatedPartyMapName()
 		if (not value or value == "") and mapRef then
 			value = mapRef:GetValue( controller )
 		end
+		return value
+	end
 
+	local function RefreshNextMap()
+		local value = NextMap()
 		if not value or value == "" then
+			mapImage:setImage( RegisterMaterial( "ui_transparent" ), 0 )
+			if mapButton.Name then
+				mapButton.Name:setText( "", 0 )
+			end
 			return
 		end
 
@@ -80,13 +88,22 @@ local function AddDedicatedNextMap( page, controller, properties )
 		end
 
 		local image = Lobby.GetMapImage( value )
-		if image and image ~= "" then
-			mapImage:setImage(
-				RegisterMaterial( MODIFIERS.CacheIconMaterial( image ) ),
-				0
-			)
+		if CustomMatch and CustomMatch.MapPreview and Lobby.GetCustomMapPreview then
+			image = CustomMatch.MapPreview( { map = value, mapimage = image } )
 		end
+		if not image or image == "" then
+			image = "ui_transparent"
+		end
+		mapImage:setImage( RegisterMaterial( MODIFIERS.CacheIconMaterial( image ) ), 0 )
 	end
+
+	-- This public lobby has its own next-map panel. Recheck the rotation
+	-- before applying a delayed upload from the shared lobby material.
+	mapImage:registerEventHandler( "map_preview_ready", function ( self, event )
+		if event.image == "map_preview_lobby" and GetDedicatedPartyMaxPlayers() and NextMap() == event.mapRef then
+			RefreshNextMap()
+		end
+	end )
 
 	page.S2xRefreshDedicatedNextMap = RefreshNextMap
 	if mapRef then

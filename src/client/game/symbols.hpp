@@ -439,6 +439,7 @@ namespace game
 
 		WEAK symbol<mp::gentity_s*(const char* name, int customizationGroup)> SV_AddBot{ 0xF2650 };
 
+		WEAK symbol<bool()> Sys_IsMainThread{ 0x674D60 };
 		WEAK symbol<HANDLE(int folder, const char* filename)> Sys_CreateFile{ 0x770450 };
 
 		WEAK symbol<XAssetEntry*(XAssetType type, const char* name)> DB_FindXAssetEntry{ 0xA0FC0 };

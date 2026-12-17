@@ -1,5 +1,8 @@
 #pragma once
 
+#include "content.hpp"
+
+#include <utils/dds.hpp>
 #include <utils/download.hpp>
 
 #include <array>
@@ -60,6 +63,13 @@ namespace content
 	std::array<std::string_view, 6> map_zone_names(std::string_view zone);
 	bool is_map_zone(std::string_view zone, std::string_view map);
 	bool is_stock_map_zone(std::string_view zone);
+	bool is_map_metadata_source(const std::filesystem::path& directory, const std::string& map);
+	std::filesystem::path find_map_preview(const std::string& map, const std::vector<std::filesystem::path>& directories);
+	utils::dds::image read_map_preview(std::FILE* file, std::uint64_t size, std::string* hash = nullptr);
+	file parse_map_preview(const std::string& map, std::string_view offer);
+	file prepare_map_preview(const package_source& source, const file_index& previous, file_index& files, mirror_paths* paths);
+
+	std::filesystem::path find_map_cinematic(const std::string& map, const std::vector<std::filesystem::path>& directories);
 	std::filesystem::path map_file_path(const std::filesystem::path& directory, const std::string& filename);
 
 	manifest make_manifest(const package_source& source, const std::string& title,

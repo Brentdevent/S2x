@@ -1,9 +1,24 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 namespace arena
 {
-	// Maps registered while a scope is active are removed from the arena catalog
-	// again when the scope ends, unless the operation that needed them calls keep().
+	struct custom_map
+	{
+		std::string name;
+		std::string longname;
+		std::string description;
+		std::string image;
+		std::string gametypes;
+		bool available{};
+	};
+
+	// Include disabled names so a native feeder row cannot bypass mode or file checks.
+	std::vector<custom_map> get_custom_maps();
+
+	// Roll back temporary native selection on failure, including nested validation.
 	// Scopes are only used from the main thread.
 	class map_registration_scope final
 	{
@@ -17,14 +32,12 @@ namespace arena
 		void keep();
 
 	private:
-		friend bool register_map(const std::string& map_name);
-
-		map_registration_scope* previous_;
-		std::vector<std::string> maps_;
+		std::string previous_;
 		bool keep_ = false;
 	};
 
-	// Refresh the catalog on the next native arena update. Call from the main thread.
+	// Refresh the native table on the next native arena update. Call from the main thread.
 	void mark_dirty();
+	bool can_register_map(const std::string& name);
 	bool register_map(const std::string& map_name);
 }

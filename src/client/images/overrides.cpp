@@ -793,6 +793,29 @@ namespace images::overrides
 		}
 	}
 
+	bool update_resident(const std::string_view name, const utils::dds::image& data)
+	{
+		if (stopping)
+		{
+			return false;
+		}
+
+		textures::graphics_lock graphics;
+		auto& cache = get_cache();
+		std::lock_guard lock(cache.mutex);
+		bool updated = false;
+		for (const auto& [resource, live] : cache.textures)
+		{
+			if (live.name == name && !textures::stream_count(live.description))
+			{
+				const auto texture = textures::texture_2d(resource);
+				updated |= textures::reload_texture(textures::immediate_context(), texture.Get(), live.description, data);
+			}
+		}
+
+		return updated;
+	}
+
 	void release(const game::GfxImageTexture* texture)
 	{
 		auto& cache = get_cache();

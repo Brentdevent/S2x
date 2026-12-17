@@ -17,6 +17,9 @@ namespace images::overrides
 	void track_upload(const game::GfxImageTexture* texture, const game::GfxImage* image,
 		const pixel_override& replacement, const std::uint8_t* original_pixels = nullptr) noexcept;
 	void track_copy(const game::GfxImageTexture* destination, const game::GfxImageTexture* source) noexcept;
+	// Renderer pipeline only. Targets an existing non-streamed image, without
+	// installing a persistent disk override or retaining a native resource.
+	bool update_resident(std::string_view name, const utils::dds::image& data);
 	void release(const game::GfxImageTexture* texture);
 	void initialize();
 	void shutdown();
