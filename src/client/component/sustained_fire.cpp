@@ -504,6 +504,7 @@ namespace sustained_fire
 			unsigned short weapon_id{};
 			char player{};
 			int last_time{};
+			bool sampled_last_update{};
 			animation_clips applied{};
 		};
 
@@ -853,8 +854,9 @@ namespace sustained_fire
 			animation.weapon_id = weapon_id;
 			animation.player = ps->clientNum;
 			animation.last_time = cg->time;
+			animation.sampled_last_update = available || interval.has_value();
 
-			if (!available && !interval)
+			if (!animation.sampled_last_update)
 			{
 				return;
 			}
@@ -919,7 +921,7 @@ namespace sustained_fire
 
 			// The idle scan stops at the first unfinished clip. Restore our samples after the native update.
 			const auto& animation = state.animation;
-			if (idle && viewmodel.weapAnim != ps->weaponState[hand].weapAnim && same_mode &&
+			if (idle && animation.sampled_last_update && same_mode && viewmodel.weapAnim != ps->weaponState[hand].weapAnim &&
 				animation.model && animation.model == viewmodel.model && animation.weapon_id == weapon_id &&
 				animation.tree == game::mp::DObjGetTree(animation.model))
 			{
