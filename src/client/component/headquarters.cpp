@@ -5,6 +5,7 @@
 #include "headquarters.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
+#include "scripting.hpp"
 
 #include "console/console.hpp"
 
@@ -22,8 +23,16 @@ namespace headquarters
 
 		utils::hook::detour set_max_clients_hook;
 		utils::hook::detour start_party_hook;
-		bool started{};
-		std::atomic_bool ready{};
+
+		enum class host_state
+		{
+			inactive,
+			loading,
+			ready,
+			failed,
+		};
+
+		std::atomic<host_state> state{host_state::inactive};
 
 		bool release_loading_screen()
 		{
@@ -78,6 +87,43 @@ namespace headquarters
 			return party::session::valid_descriptor(descriptor) ? party_data : nullptr;
 		}
 
+		void wait_for_session()
+		{
+			// A restart during startup can reuse the pending check. It always
+			// reads the current HQ session on the main thread.
+			if (state.exchange(host_state::loading) == host_state::loading)
+			{
+				return;
+			}
+
+			const auto warn_at = std::chrono::steady_clock::now() + startup_warning_delay;
+			scheduler::schedule([warn_at, warned = false]() mutable
+			{
+				party::session::descriptor descriptor{};
+				if (get_host_party(descriptor))
+				{
+					if (!release_loading_screen())
+					{
+						state = host_state::failed;
+						console::error("[HQ] Could not release the HQ loading screen.\n");
+						return scheduler::cond_end;
+					}
+
+					state = host_state::ready;
+					console::info("[HQ] Ready for players (%d slots).\n", player_capacity);
+					return scheduler::cond_end;
+				}
+
+				if (!warned && std::chrono::steady_clock::now() >= warn_at)
+				{
+					console::warn("[HQ] Startup is taking longer than expected. Still waiting for the HQ session.\n");
+					warned = true;
+				}
+
+				return scheduler::cond_continue;
+			}, scheduler::pipeline::main, 100ms);
+		}
+
 		bool is_hq_party(game::PartyData* party_data)
 		{
 			// Session initialization (MP RVA 0x6FDEB0) maps hubSession to
@@ -112,12 +158,11 @@ namespace headquarters
 
 	void start()
 	{
-		if (!is_host() || started)
+		if (!is_host() || state != host_state::inactive)
 		{
 			return;
 		}
 
-		started = true;
 		console::info("[HQ] Starting...\n");
 
 		// Stock handle_fullhub (persistentforeground.lua) uses this command.
@@ -126,36 +171,12 @@ namespace headquarters
 		// or map rotation is created. Keep its local owner in the native slot.
 		game::Cbuf_AddText(0, "virtuallobby fullhub\n");
 
-		const auto warn_at = std::chrono::steady_clock::now() + startup_warning_delay;
-		scheduler::schedule([warn_at, warned = false]() mutable
-		{
-			party::session::descriptor descriptor{};
-			if (get_host_party(descriptor))
-			{
-				if (!release_loading_screen())
-				{
-					console::error("[HQ] Could not release the HQ loading screen.\n");
-					return scheduler::cond_end;
-				}
-
-				ready = true;
-				console::info("[HQ] Ready for players (%d slots).\n", player_capacity);
-				return scheduler::cond_end;
-			}
-
-			if (!warned && std::chrono::steady_clock::now() >= warn_at)
-			{
-				console::warn("[HQ] Startup is taking longer than expected. Still waiting for the HQ session.\n");
-				warned = true;
-			}
-
-			return scheduler::cond_continue;
-		}, scheduler::pipeline::main, 100ms);
+		wait_for_session();
 	}
 
 	bool get_connect_info(party::session::connect_info& info)
 	{
-		if (!ready)
+		if (state != host_state::ready)
 		{
 			return false;
 		}
@@ -199,6 +220,16 @@ namespace headquarters
 
 			set_max_clients_hook.create(game::Party_SetMaxClients, set_max_clients_stub);
 			start_party_hook.create(0x491DE0_g, start_party_stub);
+
+			// A full map restart loads mp_hub_allies_load again. Fast restarts
+			// keep the current assets and do not need another release.
+			scripting::on_shutdown([](const int clear_scripts)
+			{
+				if (clear_scripts && state != host_state::inactive)
+				{
+					wait_for_session();
+				}
+			});
 		}
 	};
 }
