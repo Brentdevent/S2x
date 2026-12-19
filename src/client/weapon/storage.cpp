@@ -70,6 +70,8 @@ namespace weapon
 		};
 
 		constexpr std::uint32_t stock_icons = 0x8AFCBC8;
+		constexpr std::uint32_t stock_hint_icons = 0x8AFCBA8;
+		static_assert(stock_icons - stock_hint_icons == 4 * sizeof(void*));
 		constexpr std::uint32_t stock_names = 0x8AFE6D8;
 		constexpr std::uint32_t original_server = 0xBC54B34;
 		constexpr std::uint32_t original_client = 0x2489350;
@@ -101,6 +103,45 @@ namespace weapon
 			console::warn("Weapon operand at 0x%X is 0x%X, expected 0x%X. Keeping stock slots.\n",
 				operand, value, expected);
 			return false;
+		}
+
+		// The pickup material and visibility lookups share a base with non-weapon hints.
+		// Only their weapon branches load the entity's weapon ID and add four slots.
+		constexpr std::uint32_t pickup_index_sites[] = {0x32C6E4, 0x32E251};
+		constexpr std::uint8_t pickup_index_code[] = {0x0F, 0xB7, 0x98, 0x24, 0x05, 0x00, 0x00, 0x83, 0xC3, 0x04};
+
+		bool check_pickup_indices()
+		{
+			for (const auto site : pickup_index_sites)
+			{
+				const auto* code = reinterpret_cast<const void*>(game::relocate(site));
+				if (std::memcmp(code, pickup_index_code, sizeof(pickup_index_code)) != 0)
+				{
+					console::warn("Unexpected weapon pickup index at 0x%X. Keeping stock slots.\n", site);
+					return false;
+				}
+			}
+
+			return check_operand(0x32C6F1, stock_hint_icons - 0x32C6F5) &&
+				check_operand(0x32E263, stock_hint_icons - 0x32E267);
+		}
+
+		void patch_pickup_indices(const expanded_storage& tables)
+		{
+			// Keep the native hint base live and index the relocated weapon icons from it.
+			const auto first_weapon = (rva(tables.hud_icons.data()) - stock_hint_icons) / sizeof(void*);
+			auto* const stub = utils::hook::assemble([first_weapon](utils::hook::assembler& a)
+			{
+				a.movzx(ebx, word_ptr(rax, 0x524));
+				a.add(ebx, first_weapon);
+				a.ret();
+			});
+
+			for (const auto site : pickup_index_sites)
+			{
+				utils::hook::call(game::relocate(site), stub);
+				utils::hook::nop(game::relocate(site + 5), sizeof(pickup_index_code) - 5);
+			}
 		}
 
 		constexpr std::uint32_t obituary_server_limits[] = {0x5A0E62, 0x5A0EEC};
@@ -327,7 +368,8 @@ namespace weapon
 
 	bool expand_storage(const bool dedicated)
 	{
-		if (!check_obituary_operands(dedicated) || !check_operand(0x3B7D95, sizeof(weapon_name_cache)) ||
+		if ((!dedicated && !check_pickup_indices()) || !check_obituary_operands(dedicated) ||
+			!check_operand(0x3B7D95, sizeof(weapon_name_cache)) ||
 			!check_call(0x6DAD51, reinterpret_cast<void*>(0xAB8920_g)) ||
 			!check_call(0x7E02B, reinterpret_cast<void*>(0x75FA50_g)))
 		{
@@ -376,6 +418,11 @@ namespace weapon
 
 		utils::hook::call(0x6DAD51_g, clear_server);
 		utils::hook::call(0x7E02B_g, parse_player_id);
+
+		if (!dedicated)
+		{
+			patch_pickup_indices(*tables);
+		}
 
 		std::memset(reinterpret_cast<void*>(game::relocate(globals_rva)), 0, extra_bytes);
 		return true;
