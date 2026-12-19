@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "fastfiles.hpp"
 #include "headquarters.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
@@ -17,11 +18,65 @@ namespace headquarters
 		static_assert(session_capacity == std::extent_v<decltype(game::PartyData::members)>);
 		static_assert(session_capacity == std::extent_v<decltype(game::SessionData::members)>);
 
-		constexpr auto startup_timeout = 120s;
+		constexpr auto startup_warning_delay = 120s;
 
 		utils::hook::detour set_max_clients_hook;
 		utils::hook::detour start_party_hook;
 		bool started{};
+		std::atomic_bool ready{};
+
+		bool release_loading_screen()
+		{
+			// Clients unload this zone before joining HQ. The dedicated host has
+			// no loading screen to dismiss.
+			constexpr auto loading_zone = "mp_hub_allies_load";
+			constexpr int loading_flags = 0x10;
+
+			game::DB_SyncXAsset();
+			const auto zones = fastfiles::get_loaded_zones();
+			const auto loading = std::ranges::find_if(zones, [](const auto& zone)
+			{
+				return !_stricmp(zone.name.c_str(), loading_zone);
+			});
+			if (loading == zones.end())
+			{
+				return true;
+			}
+
+			// DB_LoadXAssets releases every zone with this flag.
+			const auto shared = std::ranges::any_of(zones, [loading](const auto& zone)
+			{
+				return (zone.flags & loading_flags) && zone.index != loading->index;
+			});
+			if (loading->flags != loading_flags || shared)
+			{
+				return false;
+			}
+
+			game::XZoneInfo release{};
+			release.freeFlags = loading_flags;
+			game::DB_LoadXAssets(&release, 1, game::DB_LOAD_SYNC);
+			return !fastfiles::is_zone_loaded(loading_zone);
+		}
+
+		game::PartyData* get_host_party(party::session::descriptor& descriptor)
+		{
+			if (!game::SV_Loaded() || party::loaded_map_name() != map_name || party::loaded_gametype() != gametype)
+			{
+				return nullptr;
+			}
+
+			auto* party_data = game::Lobby_GetPartyData(party_type);
+			auto* session = game::Session_GetData(1);
+			if (!party_data || !session || !session->sessionId || !game::Party_AreWeHost(party_data)
+				|| !utils::hook::invoke<bool>(0x471200_g, party_data))
+			{
+				return nullptr;
+			}
+
+			descriptor = party::session::describe(*session);
+			return party::session::valid_descriptor(descriptor) ? party_data : nullptr;
+		}
 
 		bool is_hq_party(game::PartyData* party_data)
 		{
@@ -71,20 +126,27 @@ namespace headquarters
 		// or map rotation is created. Keep its local owner in the native slot.
 		game::Cbuf_AddText(0, "virtuallobby fullhub\n");
 
-		const auto deadline = std::chrono::steady_clock::now() + startup_timeout;
-		scheduler::schedule([deadline]
+		const auto warn_at = std::chrono::steady_clock::now() + startup_warning_delay;
+		scheduler::schedule([warn_at, warned = false]() mutable
 		{
-			party::session::connect_info info{};
-			if (headquarters::get_connect_info(info))
+			party::session::descriptor descriptor{};
+			if (get_host_party(descriptor))
 			{
+				if (!release_loading_screen())
+				{
+					console::error("[HQ] Could not release the HQ loading screen.\n");
+					return scheduler::cond_end;
+				}
+
+				ready = true;
 				console::info("[HQ] Ready for players (%d slots).\n", player_capacity);
 				return scheduler::cond_end;
 			}
 
-			if (std::chrono::steady_clock::now() >= deadline)
+			if (!warned && std::chrono::steady_clock::now() >= warn_at)
 			{
-				console::error("[HQ] Startup timed out.\n");
-				return scheduler::cond_end;
+				console::warn("[HQ] Startup is taking longer than expected. Still waiting for the HQ session.\n");
+				warned = true;
 			}
 
 			return scheduler::cond_continue;
@@ -93,22 +155,20 @@ namespace headquarters
 
 	bool get_connect_info(party::session::connect_info& info)
 	{
-		if (!is_host() || !started || !game::SV_Loaded()
-			|| party::loaded_map_name() != map_name || party::loaded_gametype() != gametype)
+		if (!ready)
 		{
 			return false;
 		}
 
-		auto* party_data = game::Lobby_GetPartyData(party_type);
-		auto* session = game::Session_GetData(1);
-		if (!party_data || !session || !session->sessionId || !game::Party_AreWeHost(party_data)
-			|| !utils::hook::invoke<bool>(0x471200_g, party_data))
+		party::session::descriptor descriptor{};
+		auto* party_data = get_host_party(descriptor);
+		if (!party_data)
 		{
 			return false;
 		}
 
 		info = {};
-		info.session = party::session::describe(*session);
+		info.session = std::move(descriptor);
 		info.map_name = map_name;
 		info.gametype = gametype;
 		info.max_players = player_capacity;
@@ -124,7 +184,7 @@ namespace headquarters
 			}
 		}
 
-		return party::session::valid_descriptor(info.session);
+		return true;
 	}
 
 	class component final : public multiplayer_component
