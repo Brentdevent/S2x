@@ -898,20 +898,6 @@ namespace dedicated_party
 				party_match_start_delay->current.integer);
 		}
 
-		void prepare_match_settings(const dedicated_match_t& match)
-		{
-			if (game::environment::is_zombies())
-			{
-				return;
-			}
-
-			if (!party::set_match_rules_gametype(match.gametype))
-			{
-				console::error("Dedicated party: failed to select match-rules gametype '%s'.\n",
-					match.gametype.data());
-			}
-		}
-
 		void prepare_postmatch_lobby()
 		{
 			fastfiles::set_loading_map({});
@@ -962,8 +948,9 @@ namespace dedicated_party
 			apply_match_start_delay();
 			reset_party_launch_state();
 
+			// MatchRules.SetData requires a private lobby. Public matches use the
+			// party and launch settings in apply_dedicated_match_settings.
 			configure_public_lobby();
-			prepare_match_settings(match);
 
 			dedicated_party_state.current_match = match;
 			++dedicated_party_state.match_sequence;
