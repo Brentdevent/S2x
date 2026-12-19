@@ -1165,6 +1165,11 @@ namespace party
 			start_online_private_map(map_name, gametype, map_index, set_gametype);
 		}
 
+		int get_match_capacity(const int limit)
+		{
+			return *game::sv_maxclients > 0 ? std::min(*game::sv_maxclients, limit) : limit;
+		}
+
 		struct client_counts
 		{
 			int clients = 0;
@@ -1370,9 +1375,7 @@ namespace party
 			auto gametype = get_current_gametype();
 			const auto hostname = get_current_hostname();
 			const auto& mode = game::environment::get_online_mode_info();
-			auto max_clients = *game::sv_maxclients > 0
-				? std::min(*game::sv_maxclients, mode.max_players)
-				: mode.max_players;
+			auto max_clients = get_match_capacity(mode.max_players);
 			const auto gameplay_running = game::is_server_running();
 			auto match_running = gameplay_running;
 
@@ -1846,6 +1849,38 @@ namespace party
 	bool server_running()
 	{
 		return sv_running();
+	}
+
+	dedicated_server_status get_dedicated_server_status()
+	{
+		dedicated_server_status status{};
+		status.hostname = get_current_hostname();
+
+		if (!headquarters::is_host() && game::is_server_running())
+		{
+			status.map_name = get_current_mapname();
+			status.gametype = get_current_gametype();
+			status.max_players = get_match_capacity(game::environment::get_online_mode_info().max_players);
+			status.match_running = true;
+
+			const auto counts = get_match_client_counts(status.max_players);
+			status.players = counts.clients;
+			status.bots = counts.bots;
+			return status;
+		}
+
+		// In the lobby and HQ, gameplay slots can contain local actors or the previous match.
+		session::connect_info info{};
+		if (headquarters::get_connect_info(info) || dedicated_party::get_connect_info(info))
+		{
+			status.map_name = std::move(info.map_name);
+			status.gametype = std::move(info.gametype);
+			status.max_players = info.max_players;
+			status.players = std::clamp(info.player_count, 0, info.max_players);
+			status.match_running = info.match_running;
+		}
+
+		return status;
 	}
 
 	int get_connected_client_count()

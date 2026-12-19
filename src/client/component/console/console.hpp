@@ -1,10 +1,21 @@
 #pragma once
 
+#include <cstring>
+#include <string_view>
+
 #include <utils/flags.hpp>
 
 namespace console
 {
 	void set_title(const std::string& title);
+
+	std::string clean_text(std::string_view value);
+
+	template <std::size_t Size>
+	std::string clean_text(const char (&value)[Size])
+	{
+		return clean_text(std::string_view{value, strnlen(value, Size)});
+	}
 
 	enum print_type
 	{

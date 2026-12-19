@@ -33,33 +33,6 @@ namespace server_commands
 		constexpr auto client_primed = 4;
 		constexpr auto client_active = 5;
 
-		std::string status_string(const std::string_view value)
-		{
-			std::string result{};
-
-			for (size_t i = 0; i < value.size() && value[i]; ++i)
-			{
-				// Strip S2 color codes and control characters to keep one row per client
-				// in the terminal, graphical console, and log file.
-				if (value[i] == '^' && i + 1 < value.size() && value[i + 1] >= '0' && value[i + 1] <= ';')
-				{
-					++i;
-					continue;
-				}
-
-				const auto character = static_cast<unsigned char>(value[i]);
-				result.push_back(character < ' ' || character == 0x7F ? ' ' : value[i]);
-			}
-
-			return result;
-		}
-
-		template <size_t Size>
-		std::string status_string(const char (&value)[Size])
-		{
-			return status_string(std::string_view{value, strnlen(value, Size)});
-		}
-
 		std::string sanitize_text(std::string text, const std::size_t max_length, const bool keep_quotes)
 		{
 			for (auto& character : text)
@@ -196,7 +169,7 @@ namespace server_commands
 				return true;
 			}
 
-			console::info("Kicked lobby member %u (%s).\n", slot, status_string(member->name).data());
+			console::info("Kicked lobby member %u (%s).\n", slot, console::clean_text(member->name).data());
 			return true;
 		}
 
@@ -228,7 +201,7 @@ namespace server_commands
 					return;
 				}
 
-				const auto name = status_string(target->name);
+				const auto name = console::clean_text(target->name);
 				drop_client(*target, reason);
 				target->lastPacketTime = *game::mp::svs_time;
 				console::info("Kicked client %u (%s).\n", slot, name.c_str());
@@ -291,7 +264,7 @@ namespace server_commands
 
 				for (auto i = 0; clients && i < max_clients; ++i)
 				{
-					if (clients[i].state > client_zombie && status_string(clients[i].name) == name)
+					if (clients[i].state > client_zombie && console::clean_text(clients[i].name) == name)
 					{
 						matches.push_back(i);
 					}
@@ -301,7 +274,7 @@ namespace server_commands
 			{
 				for (const auto& member : lobby->members)
 				{
-					if (status_string(member.name) == name)
+					if (console::clean_text(member.name) == name)
 					{
 						matches.push_back(member.slot);
 					}
@@ -450,7 +423,7 @@ namespace server_commands
 			{
 				output += std::format(status_row_format,
 					member.slot, 0, member.joining ? "CNCT" : "0", std::format("{:016x}", member.xuid),
-					status_string(member.name), 0, member.address, 0, 0);
+					console::clean_text(member.name), 0, member.address, 0, 0);
 			}
 
 			output += '\n';
@@ -494,7 +467,7 @@ namespace server_commands
 				const auto last_message = std::max<std::int64_t>(0, server_time - client.lastPacketTime);
 
 				output += std::format(status_row_format,
-					i, score, ping, status_string(client.guid), status_string(client.name), last_message,
+					i, score, ping, console::clean_text(client.guid), console::clean_text(client.name), last_message,
 					network::net_adr_to_string(client.remoteAddress), client.qport, client.rate);
 			}
 
