@@ -4,6 +4,7 @@
 #include "command.hpp"
 #include "console/console.hpp"
 #include "dedicated_party.hpp"
+#include "headquarters.hpp"
 #include "network.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
@@ -417,7 +418,7 @@ namespace server_commands
 
 		void print_lobby_status(const dedicated_party::lobby_status& lobby)
 		{
-			// Lobby members are party members, not gameplay clients; the slot is the one they play in.
+			// Lobby and HQ rows use session slots. Gameplay statistics are unavailable here.
 			auto output = get_status_header(lobby.map_name, lobby.gametype);
 			for (const auto& member : lobby.members)
 			{
@@ -432,15 +433,16 @@ namespace server_commands
 
 		void status()
 		{
-			if (!game::is_server_running())
+			const auto hq = headquarters::is_host();
+			if (hq || !game::is_server_running())
 			{
-				if (const auto lobby = dedicated_party::get_lobby_status())
+				if (const auto lobby = hq ? dedicated_party::get_hq_status() : dedicated_party::get_lobby_status())
 				{
 					print_lobby_status(*lobby);
 					return;
 				}
 
-				console::info("Server is not running.\n");
+				console::info(hq ? "HQ not ready.\n" : "Server is not running.\n");
 				return;
 			}
 
