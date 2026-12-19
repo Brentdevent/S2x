@@ -126,17 +126,20 @@ namespace weapon
 				check_operand(0x32E263, stock_hint_icons - 0x32E267);
 		}
 
-		void patch_pickup_indices(const expanded_storage& tables)
+		void* create_pickup_index_stub(const expanded_storage& tables)
 		{
 			// Keep the native hint base live and index the relocated weapon icons from it.
 			const auto first_weapon = (rva(tables.hud_icons.data()) - stock_hint_icons) / sizeof(void*);
-			auto* const stub = utils::hook::assemble([first_weapon](utils::hook::assembler& a)
+			return utils::hook::assemble([first_weapon](utils::hook::assembler& a)
 			{
 				a.movzx(ebx, word_ptr(rax, 0x524));
 				a.add(ebx, first_weapon);
 				a.ret();
 			});
+		}
 
+		void patch_pickup_indices(void* stub)
+		{
 			for (const auto site : pickup_index_sites)
 			{
 				utils::hook::call(game::relocate(site), stub);
@@ -395,6 +398,14 @@ namespace weapon
 			}
 		}
 
+		auto* const pickup_stub = dedicated ? nullptr : create_pickup_index_stub(*tables);
+		if (!dedicated && !pickup_stub)
+		{
+			VirtualFree(tables, 0, MEM_RELEASE);
+			console::warn("Could not create weapon pickup hook. Keeping stock slots.\n");
+			return false;
+		}
+
 		const auto* const previous_cache = reinterpret_cast<const std::byte*>(previous_globals) + sizeof(weapon_globals);
 		std::memcpy(&tables->globals, previous_globals, sizeof(tables->globals));
 		std::memcpy(&tables->cache, previous_cache, sizeof(tables->cache));
@@ -419,9 +430,9 @@ namespace weapon
 		utils::hook::call(0x6DAD51_g, clear_server);
 		utils::hook::call(0x7E02B_g, parse_player_id);
 
-		if (!dedicated)
+		if (pickup_stub)
 		{
-			patch_pickup_indices(*tables);
+			patch_pickup_indices(pickup_stub);
 		}
 
 		std::memset(reinterpret_cast<void*>(game::relocate(globals_rva)), 0, extra_bytes);
