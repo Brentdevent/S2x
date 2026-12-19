@@ -34,6 +34,17 @@ local function selected_server( state )
 	end
 end
 
+local function set_preview( menu, image )
+	local available = image and image ~= ""
+
+	if available then
+		menu.MapPreview:setImage( RegisterMaterial( MODIFIERS.CacheIconMaterial( image ) ), 0 )
+	end
+
+	menu.MapPreview:setAlpha( available and 1 or 0, 0 )
+	menu.PreviewPlaceholder:setAlpha( available and 0 or 1, 0 )
+end
+
 local function update_details( menu, state )
 	local server = selected_server( state )
 
@@ -50,20 +61,17 @@ local function update_details( menu, state )
 
 	if state.previewMap ~= map then
 		state.previewMap = map
-		menu.MapPreview:setAlpha( 0, 0 )
-		set_text( menu.PreviewPlaceholder, "MAP PREVIEW UNAVAILABLE" )
-		menu.PreviewPlaceholder:setAlpha( 1, 0 )
+		local image
 
 		if map ~= "" then
-			-- Same map lookup and material cache used by the dedicated lobby.
-			local image = Lobby.GetMapImage( map )
+			image = Lobby.GetMapImage( map )
 
-			if image and image ~= "" then
-				menu.MapPreview:setImage( RegisterMaterial( MODIFIERS.CacheIconMaterial( image ) ), 0 )
-				menu.MapPreview:setAlpha( 1, 0 )
-				menu.PreviewPlaceholder:setAlpha( 0, 0 )
+			if Lobby.GetCustomMapPreview then
+				image = Lobby.GetCustomMapPreview( map, image or "", true )
 			end
 		end
+
+		set_preview( menu, image )
 	end
 
 	ACTIONS.RefreshIsButtonDisabled( menu.JoinButton )
@@ -360,6 +368,13 @@ local function postload_server_browser( menu, controller )
 	helper:Finish()
 	menu.ButtonHelperBar.dontCloseMenusOnStartPress = true
 	menu:registerEventHandler( "button_secondary", leave )
+
+	-- A local preview can finish loading after the selection has changed.
+	menu.MapPreview:registerEventHandler( "map_preview_ready", function ( self, event )
+		if event.image == "map_preview_browser" and event.mapRef == state.previewMap then
+			set_preview( menu, event.image )
+		end
+	end )
 
 	menu:registerEventHandler( "gain_focus", function ()
 		if #state.servers > 0 then
