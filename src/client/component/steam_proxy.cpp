@@ -19,8 +19,8 @@ namespace steam_proxy
 	namespace
 	{
 		std::recursive_mutex client_mutex;
-		utils::nt::library steam_client_module{};
-		utils::nt::library steam_overlay_module{};
+		utils::nt::library steam_client_module{nullptr};
+		utils::nt::library steam_overlay_module{nullptr};
 
 		steam::HSteamPipe steam_pipe = 0;
 		steam::HSteamUser global_user = 0;
@@ -140,23 +140,21 @@ namespace steam_proxy
 
 		bool is_disabled()
 		{
-			return utils::flags::has_flag("-nosteam") ||
-				   utils::nt::is_wine() ||
-			       game::environment::is_microsoft_store() ||
-			       game::environment::is_dedicated();
+			return utils::flags::has_flag("-nosteam")
+				|| utils::nt::is_wine()
+				|| game::environment::is_microsoft_store()
+				|| game::environment::is_dedicated();
 		}
 
 		void* load_client_engine()
 		{
-			if (!steam_client_module) return nullptr;
-
 			for (auto i = 1; i <= 999; ++i)
 			{
-				std::string name = utils::string::va("CLIENTENGINE_INTERFACE_VERSION%03i", i);
-				auto* const temp_client_engine = steam_client_module
-					.invoke<void*>("CreateInterface", name.data(), nullptr);
-				if (temp_client_engine) 
-					return temp_client_engine;
+				const auto* name = utils::string::va("CLIENTENGINE_INTERFACE_VERSION%03i", i);
+				if (auto* engine = steam_client_module.invoke<void*>("CreateInterface", name, nullptr))
+				{
+					return engine;
+				}
 			}
 
 			return nullptr;
@@ -166,23 +164,39 @@ namespace steam_proxy
 		{
 			std::lock_guard _{client_mutex};
 
-			SetEnvironmentVariableA("SteamAppId", std::to_string(steam::SteamUtils()->GetAppID()).data());
-
 			const std::filesystem::path steam_path = steam::SteamAPI_GetSteamInstallPath();
-			if (steam_path.empty()) return;
+			if (steam_path.empty())
+			{
+				return;
+			}
 
+			SetEnvironmentVariableA("SteamAppId", std::to_string(steam::SteamUtils()->GetAppID()).c_str());
 			utils::nt::library::load(steam_path / "tier0_s64.dll");
 			utils::nt::library::load(steam_path / "vstdlib_s64.dll");
 			steam_overlay_module = utils::nt::library::load(steam_path / "gameoverlayrenderer64.dll");
 			steam_client_module = utils::nt::library::load(steam_path / "steamclient64.dll");
-			if (!steam_client_module) return;
+			if (!steam_client_module)
+			{
+				return;
+			}
 
 			client_engine = load_client_engine();
-			if (!client_engine) return;
+			if (!client_engine)
+			{
+				return;
+			}
 
 			steam_pipe = steam_client_module.invoke<steam::HSteamPipe>("Steam_CreateSteamPipe");
-			global_user = steam_client_module.invoke<steam::HSteamUser>(
-				"Steam_ConnectToGlobalUser", steam_pipe);
+			if (!steam_pipe)
+			{
+				return;
+			}
+
+			global_user = steam_client_module.invoke<steam::HSteamUser>("Steam_ConnectToGlobalUser", steam_pipe);
+			if (!global_user)
+			{
+				return;
+			}
 
 			client_user = client_engine.invoke<void*>(8, steam_pipe, global_user);
 			client_utils = client_engine.invoke<void*>(14, steam_pipe);
@@ -234,10 +248,8 @@ namespace steam_proxy
 			if (steam_client_module
 				&& steam_pipe
 				&& global_user
-				&& steam_client_module.invoke<bool>("Steam_BConnected", global_user,
-				                                    steam_pipe)
-				&& steam_client_module.invoke<bool>("Steam_BLoggedOn", global_user, steam_pipe)
-			)
+				&& steam_client_module.invoke<bool>("Steam_BConnected", global_user, steam_pipe)
+				&& steam_client_module.invoke<bool>("Steam_BLoggedOn", global_user, steam_pipe))
 			{
 				return false;
 			}
@@ -261,10 +273,8 @@ namespace steam_proxy
 			}, scheduler::main, 250ms);
 		}
 
-		ownership_state start_mod_unsafe(const std::string& title, size_t app_id)
+		ownership_state start_mod_unsafe(const size_t app_id)
 		{
-			std::lock_guard _{client_mutex};
-
 			if (!client_utils || !client_user)
 			{
 				return ownership_state::nosteam;
@@ -272,13 +282,7 @@ namespace steam_proxy
 
 			if (!client_user.invoke<bool>("BIsSubscribedApp", app_id))
 			{
-				//app_id = 480; // Spacewar
 				return ownership_state::unowned;
-			}
-
-			if (is_disabled())
-			{
-				return ownership_state::success;
 			}
 
 			client_utils.invoke<void>("SetAppIDForCurrentPipe", app_id, false);
@@ -286,15 +290,14 @@ namespace steam_proxy
 			return ownership_state::success;
 		}
 
-		ownership_state start_mod(const std::string& title, const size_t app_id)
+		ownership_state start_mod(const size_t app_id)
 		{
 			__try
 			{
-				return start_mod_unsafe(title, app_id);
+				return start_mod_unsafe(app_id);
 			}
 			__except (EXCEPTION_EXECUTE_HANDLER)
 			{
-				do_cleanup();
 				return ownership_state::error;
 			}
 		}
@@ -306,7 +309,10 @@ namespace steam_proxy
 		void post_load() override
 		{
 			callback_thread = GetCurrentThreadId();
-			if (is_disabled()) return;
+			if (is_disabled())
+			{
+				return;
+			}
 
 			load_client();
 			perform_cleanup_if_needed();
@@ -314,26 +320,29 @@ namespace steam_proxy
 
 		void post_unpack() override
 		{
-			if (is_disabled()) return;
+			if (is_disabled())
+			{
+				return;
+			}
 
 			try
 			{
-				const auto res = start_mod("\xE2\xAD\x90" " S2x"s, steam::SteamUtils()->GetAppID());
-
-				switch (res)
+				std::lock_guard _{client_mutex};
+				switch (start_mod(steam::SteamUtils()->GetAppID()))
 				{
 				case ownership_state::nosteam:
 					throw std::runtime_error("Steam must be running to play this game!");
 				case ownership_state::unowned:
-					throw std::runtime_error("You must own the game on steam to play this mod!");
+					throw std::runtime_error("You must own the game on Steam to play this mod!");
 				case ownership_state::error:
 					throw std::runtime_error("Failed to verify ownership of the game!");
 				case ownership_state::success:
 					break;
 				}
 			}
-			catch (std::exception& e)
+			catch (const std::exception& e)
 			{
+				do_cleanup();
 				printf("Steam: %s\n", e.what());
 				MessageBoxA(GetForegroundWindow(), e.what(), "S2x Error", MB_ICONERROR);
 				TerminateProcess(GetCurrentProcess(), 1234);
