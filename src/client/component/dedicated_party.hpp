@@ -51,6 +51,7 @@ namespace dedicated_party
 	bool is_active();
 	// Set only while the dedicated lobby waits between matches.
 	std::optional<lobby_status> get_lobby_status();
+	std::optional<lobby_status> get_hq_status();
 	bool kick_lobby_member(int index, const std::string& reason);
 	std::string get_current_gametype();
 	bool set_rotation(std::vector<dedicated_match_t> rotation);

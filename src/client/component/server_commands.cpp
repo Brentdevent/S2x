@@ -4,6 +4,7 @@
 #include "command.hpp"
 #include "console/console.hpp"
 #include "dedicated_party.hpp"
+#include "headquarters.hpp"
 #include "network.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
@@ -32,33 +33,6 @@ namespace server_commands
 		constexpr auto client_connected = 3;
 		constexpr auto client_primed = 4;
 		constexpr auto client_active = 5;
-
-		std::string status_string(const std::string_view value)
-		{
-			std::string result{};
-
-			for (size_t i = 0; i < value.size() && value[i]; ++i)
-			{
-				// Strip S2 color codes and control characters to keep one row per client
-				// in the terminal, graphical console, and log file.
-				if (value[i] == '^' && i + 1 < value.size() && value[i + 1] >= '0' && value[i + 1] <= ';')
-				{
-					++i;
-					continue;
-				}
-
-				const auto character = static_cast<unsigned char>(value[i]);
-				result.push_back(character < ' ' || character == 0x7F ? ' ' : value[i]);
-			}
-
-			return result;
-		}
-
-		template <size_t Size>
-		std::string status_string(const char (&value)[Size])
-		{
-			return status_string(std::string_view{value, strnlen(value, Size)});
-		}
 
 		std::string sanitize_text(std::string text, const std::size_t max_length, const bool keep_quotes)
 		{
@@ -90,9 +64,17 @@ namespace server_commands
 			return text;
 		}
 
+		bool has_xuid(const game::mp::client_t& client, const std::uint64_t xuid)
+		{
+			const auto end = client.guid + strnlen(client.guid, sizeof(client.guid));
+			std::uint64_t guid{};
+			const auto parsed = std::from_chars(client.guid, end, guid, 16);
+			return xuid && end - client.guid <= 16 && parsed.ec == std::errc{} && parsed.ptr == end && guid == xuid;
+		}
+
 		game::mp::client_t* get_kick_client(const unsigned int slot)
 		{
-			if (!game::is_server_running())
+			if (headquarters::is_host() ? !game::SV_Loaded() : !game::is_server_running())
 			{
 				console::info("Server is not running.\n");
 				return nullptr;
@@ -181,35 +163,58 @@ namespace server_commands
 			game::mp::SV_DropClient(&client, "EXE_PLAYERKICKED", 0);
 		}
 
-		bool kick_from_lobby(const unsigned int slot, const std::string& reason)
+		bool use_match_slots()
 		{
-			const auto lobby = dedicated_party::get_lobby_status();
-			if (!lobby)
-			{
-				return false;
-			}
-
-			const auto member = std::ranges::find(lobby->members, static_cast<int>(slot), &dedicated_party::lobby_member::slot);
-			if (member == lobby->members.end() || !dedicated_party::kick_lobby_member(member->index, reason))
-			{
-				console::info("Lobby slot %u is empty. Use status to find a lobby member.\n", slot);
-				return true;
-			}
-
-			console::info("Kicked lobby member %u (%s).\n", slot, status_string(member->name).data());
-			return true;
+			return !headquarters::is_host() && game::is_server_running();
 		}
 
-		void queue_kick(const unsigned int slot, std::string reason)
+		std::optional<dedicated_party::lobby_status> get_command_lobby()
 		{
-			if (kick_from_lobby(slot, reason))
+			const auto hq = headquarters::is_host();
+			auto lobby = hq ? dedicated_party::get_hq_status() : dedicated_party::get_lobby_status();
+			if (!lobby)
+			{
+				console::info(hq ? "HQ not ready.\n" : "Server is not running.\n");
+			}
+
+			return lobby;
+		}
+
+		std::string get_lobby_name(const dedicated_party::lobby_member& member)
+		{
+			if (!headquarters::is_host())
+			{
+				return console::clean_text(member.name);
+			}
+
+			// HQ party entries can have empty names. Match the live client to
+			// the session member before using its name for status or kick.
+			const auto* clients = *game::mp::svs_clients;
+			if (!clients || member.slot < 0 || member.slot >= *game::sv_maxclients)
+			{
+				return {};
+			}
+
+			const auto& client = clients[member.slot];
+			if (client.state <= client_zombie || !has_xuid(client, member.xuid))
+			{
+				return {};
+			}
+
+			return console::clean_text(client.name);
+		}
+
+		void queue_kick(const unsigned int slot, std::string reason, const std::uint64_t hq_xuid = 0)
+		{
+			const auto* client = get_kick_client(slot);
+			if (!client)
 			{
 				return;
 			}
 
-			const auto* client = get_kick_client(slot);
-			if (!client)
+			if (headquarters::is_host() && !has_xuid(*client, hq_xuid))
 			{
+				console::info("HQ slot %u has no matching client. Use status and try again.\n", slot);
 				return;
 			}
 
@@ -228,11 +233,31 @@ namespace server_commands
 					return;
 				}
 
-				const auto name = status_string(target->name);
+				const auto name = console::clean_text(target->name);
 				drop_client(*target, reason);
 				target->lastPacketTime = *game::mp::svs_time;
 				console::info("Kicked client %u (%s).\n", slot, name.c_str());
 			}, scheduler::server);
+		}
+
+		void kick_from_lobby(const dedicated_party::lobby_status& lobby, const unsigned int slot, const std::string& reason)
+		{
+			const auto member = std::ranges::find(lobby.members, static_cast<int>(slot), &dedicated_party::lobby_member::slot);
+
+			// Removing only the HQ party member leaves the game connection alive.
+			if (member != lobby.members.end() && headquarters::is_host())
+			{
+				queue_kick(slot, reason, member->xuid);
+				return;
+			}
+
+			if (member == lobby.members.end() || !dedicated_party::kick_lobby_member(member->index, reason))
+			{
+				console::info("Lobby slot %u is empty. Use status to find a lobby member.\n", slot);
+				return;
+			}
+
+			console::info("Kicked lobby member %u (%s).\n", slot, console::clean_text(member->name).data());
 		}
 
 		std::string get_kick_reason(const command::params& params, const int index)
@@ -263,7 +288,14 @@ namespace server_commands
 
 			if (const auto slot = parse_slot(params[1]))
 			{
-				queue_kick(*slot, get_kick_reason(params, 2));
+				if (use_match_slots())
+				{
+					queue_kick(*slot, get_kick_reason(params, 2));
+				}
+				else if (const auto lobby = get_command_lobby())
+				{
+					kick_from_lobby(*lobby, *slot, get_kick_reason(params, 2));
+				}
 			}
 		}
 
@@ -284,33 +316,35 @@ namespace server_commands
 			}
 
 			std::vector<int> matches{};
-			if (game::is_server_running())
+			std::optional<dedicated_party::lobby_status> lobby{};
+			if (use_match_slots())
 			{
 				const auto* clients = *game::mp::svs_clients;
 				const auto max_clients = *game::sv_maxclients;
 
 				for (auto i = 0; clients && i < max_clients; ++i)
 				{
-					if (clients[i].state > client_zombie && status_string(clients[i].name) == name)
+					if (clients[i].state > client_zombie && console::clean_text(clients[i].name) == name)
 					{
 						matches.push_back(i);
 					}
 				}
 			}
-			else if (const auto lobby = dedicated_party::get_lobby_status())
+			else
 			{
+				lobby = get_command_lobby();
+				if (!lobby)
+				{
+					return;
+				}
+
 				for (const auto& member : lobby->members)
 				{
-					if (status_string(member.name) == name)
+					if (get_lobby_name(member) == name)
 					{
 						matches.push_back(member.slot);
 					}
 				}
-			}
-			else
-			{
-				console::info("Server is not running.\n");
-				return;
 			}
 
 			if (matches.size() > 1)
@@ -325,7 +359,14 @@ namespace server_commands
 				return;
 			}
 
-			queue_kick(static_cast<unsigned int>(matches.front()), get_kick_reason(params, 2));
+			const auto slot = static_cast<unsigned int>(matches.front());
+			if (lobby)
+			{
+				kick_from_lobby(*lobby, slot, get_kick_reason(params, 2));
+				return;
+			}
+
+			queue_kick(slot, get_kick_reason(params, 2));
 		}
 
 		game::mp::client_t* get_chat_client(const unsigned int slot)
@@ -444,13 +485,14 @@ namespace server_commands
 
 		void print_lobby_status(const dedicated_party::lobby_status& lobby)
 		{
-			// Lobby members are party members, not gameplay clients; the slot is the one they play in.
+			// Lobby and HQ rows use session slots. Gameplay statistics are unavailable here.
 			auto output = get_status_header(lobby.map_name, lobby.gametype);
 			for (const auto& member : lobby.members)
 			{
+				const auto name = get_lobby_name(member);
 				output += std::format(status_row_format,
 					member.slot, 0, member.joining ? "CNCT" : "0", std::format("{:016x}", member.xuid),
-					status_string(member.name), 0, member.address, 0, 0);
+					name.empty() && headquarters::is_host() ? "<unavailable>" : name, 0, member.address, 0, 0);
 			}
 
 			output += '\n';
@@ -459,15 +501,13 @@ namespace server_commands
 
 		void status()
 		{
-			if (!game::is_server_running())
+			if (!use_match_slots())
 			{
-				if (const auto lobby = dedicated_party::get_lobby_status())
+				if (const auto lobby = get_command_lobby())
 				{
 					print_lobby_status(*lobby);
-					return;
 				}
 
-				console::info("Server is not running.\n");
 				return;
 			}
 
@@ -494,7 +534,7 @@ namespace server_commands
 				const auto last_message = std::max<std::int64_t>(0, server_time - client.lastPacketTime);
 
 				output += std::format(status_row_format,
-					i, score, ping, status_string(client.guid), status_string(client.name), last_message,
+					i, score, ping, console::clean_text(client.guid), console::clean_text(client.name), last_message,
 					network::net_adr_to_string(client.remoteAddress), client.qport, client.rate);
 			}
 

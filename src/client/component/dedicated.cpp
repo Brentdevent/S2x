@@ -6,6 +6,7 @@
 #include "dedicated_party.hpp"
 #include "fastfiles.hpp"
 #include "headquarters.hpp"
+#include "party.hpp"
 #include "scheduler.hpp"
 
 #include "game/game.hpp"
@@ -893,6 +894,48 @@ namespace dedicated
 				utils::hook::invoke<void*>(0xA1C5C0_g, breadcrumb_ddl, 0);
 		}
 
+		std::string get_console_title()
+		{
+			const auto status = party::get_dedicated_server_status();
+			auto title = console::clean_text(status.hostname);
+			utils::string::trim(title);
+			if (title.empty())
+			{
+				title = "S2x Dedicated Server";
+			}
+
+			// Show the actual port even if the configured port was already in use.
+			const auto socket = *game::ip_socket;
+			sockaddr_in address{};
+			int length = sizeof(address);
+			if (socket && socket != INVALID_SOCKET
+				&& getsockname(socket, reinterpret_cast<sockaddr*>(&address), &length) == 0
+				&& address.sin_family == AF_INET && address.sin_port)
+			{
+				title += std::format(" [{}]", ntohs(address.sin_port));
+			}
+
+			if (status.map_name.empty())
+			{
+				if (headquarters::is_host())
+				{
+					return title + " - HQ not ready";
+				}
+
+				const auto starting = !game::virtual_lobby_loaded() || dedicated_party::is_active();
+				return title + (starting ? " - Starting" : " - Not running");
+			}
+
+			title += std::format(" - [{}/{}] ({})", status.players, status.max_players, status.bots);
+
+			if (!status.match_running)
+			{
+				title += " - Lobby";
+			}
+
+			return title + std::format(" - {} on {}", console::clean_text(status.gametype), console::clean_text(status.map_name));
+		}
+
 		void run_startup()
 		{
 			perform_online_game_init();
@@ -900,8 +943,16 @@ namespace dedicated
 			console::info("==================================\n");
 			console::info("S2x Dedicated Server\n");
 			console::info("==================================\n");
-			
-			console::set_title("S2x Dedicated Server");
+
+			scheduler::loop([last_title = std::string{}]() mutable
+			{
+				auto title = get_console_title();
+				if (title != last_title)
+				{
+					console::set_title(title);
+					last_title = std::move(title);
+				}
+			}, scheduler::pipeline::main, 1s);
 
 			console::info("Waiting for the virtual lobby to initialize...\n");
 			scheduler::schedule([]
@@ -939,6 +990,11 @@ namespace dedicated
 			}
 
 			register_dedicated_net_port();
+
+			scheduler::once([]
+			{
+				console::set_title("S2x Dedicated Server - Starting");
+			}, scheduler::pipeline::main);
 
 			// MP and Zombies share this Com_Frame gate on an encoded CRT-pointer
 			// reference that remains unset under Wine in headless mode. Skipping

@@ -92,6 +92,26 @@ namespace console
 		}
 	}
 
+	std::string clean_text(const std::string_view value)
+	{
+		std::string result{};
+
+		for (std::size_t i = 0; i < value.size() && value[i]; ++i)
+		{
+			// Strip S2 color codes and keep titles and status rows on one line.
+			if (value[i] == '^' && i + 1 < value.size() && value[i + 1] >= '0' && value[i + 1] <= ';')
+			{
+				++i;
+				continue;
+			}
+
+			const auto character = static_cast<unsigned char>(value[i]);
+			result.push_back(character < ' ' || character == 0x7F ? ' ' : value[i]);
+		}
+
+		return result;
+	}
+
 	std::string format(va_list* ap, const char* message)
 	{
 		if (!ap || !message)

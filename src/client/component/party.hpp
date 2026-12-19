@@ -55,6 +55,19 @@ namespace party
 	std::string loaded_gametype();
 	bool server_running();
 
+	struct dedicated_server_status
+	{
+		std::string hostname;
+		std::string map_name;
+		std::string gametype;
+		int players{};
+		int max_players{};
+		int bots{};
+		bool match_running{};
+	};
+
+	dedicated_server_status get_dedicated_server_status();
+
 	int get_connected_client_count();
 	int get_available_match_slots();
 }

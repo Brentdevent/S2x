@@ -11,6 +11,9 @@
 
 #include "fastfiles.hpp"
 #include "filesystem.hpp"
+#include "headquarters.hpp"
+#include "party.hpp"
+#include "party_client.hpp"
 #include "ui_scripting.hpp"
 
 #include <utils/hook.hpp>
@@ -517,10 +520,26 @@ namespace ui_scripting
 			}
 		}
 
+		bool in_remote_headquarters()
+		{
+			if (!game::environment::is_multiplayer() || !game::virtual_lobby_loaded())
+			{
+				return false;
+			}
+
+			auto* party_data = game::Lobby_GetPartyData(headquarters::party_type);
+			return party_client::has_headquarters_session(party_data)
+				&& party::loaded_map_name() == headquarters::map_name
+				&& party::loaded_gametype() == headquarters::gametype;
+		}
+
 		void hks_start_stub(const bool frontend, const bool cg)
 		{
 			const auto _0 = utils::finally(&try_start);
-			hks_start_hook.invoke<void>(frontend, cg);
+
+			// A full map restart clears the frontend flag. HQ needs requires.FrontEndMP
+			// to register its HUD, vendor indicators and Supply Drops widget.
+			hks_start_hook.invoke<void>(frontend || in_remote_headquarters(), cg);
 		}
 
 		void hks_shutdown_stub()

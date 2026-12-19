@@ -485,6 +485,60 @@ namespace dedicated_party
 				&& !game::Party_IsMemberLocalPlayer(party_data, index);
 		}
 
+		std::optional<lobby_status> make_lobby_status(game::PartyData* party_data,
+			const std::string& map_name, const std::string& gametype)
+		{
+			if (!party_data)
+			{
+				return {};
+			}
+
+			lobby_status status{map_name, gametype};
+			if (!party_data->session)
+			{
+				return status;
+			}
+
+			for (auto index = 0; index < party_member_limit; ++index)
+			{
+				if (!is_remote_lobby_member(party_data, index))
+				{
+					continue;
+				}
+
+				const auto& member = party_data->members[index];
+				if (!member.xuid)
+				{
+					continue;
+				}
+
+				// The game matches party and session members by xuid.
+				const auto& session_members = party_data->session->members;
+				const auto session_member = std::ranges::find_if(session_members, [&](const game::SessionMember& candidate)
+				{
+					return candidate.active && candidate.xuid == member.xuid;
+				});
+
+				// Rcon tools need a real IP to use the xuid as guid; S2x stores raw peers as NA_IP or NA_BROADCAST.
+				if (session_member == std::end(session_members)
+					|| (session_member->address.type != game::NA_IP && session_member->address.type != game::NA_BROADCAST))
+				{
+					continue;
+				}
+
+				status.members.push_back({
+					index,
+					static_cast<int>(session_member - std::begin(session_members)),
+					member.xuid,
+					std::string{member.name, strnlen(member.name, sizeof(member.name))},
+					network::net_adr_to_string(session_member->address),
+					member.state < 5,
+				});
+			}
+
+			return status;
+		}
+
 		game::PartyData* get_waiting_game_lobby()
 		{
 			if (!game::environment::is_dedicated() || !is_active() || game::is_server_running())
@@ -844,20 +898,6 @@ namespace dedicated_party
 				party_match_start_delay->current.integer);
 		}
 
-		void prepare_match_settings(const dedicated_match_t& match)
-		{
-			if (game::environment::is_zombies())
-			{
-				return;
-			}
-
-			if (!party::set_match_rules_gametype(match.gametype))
-			{
-				console::error("Dedicated party: failed to select match-rules gametype '%s'.\n",
-					match.gametype.data());
-			}
-		}
-
 		void prepare_postmatch_lobby()
 		{
 			fastfiles::set_loading_map({});
@@ -908,8 +948,9 @@ namespace dedicated_party
 			apply_match_start_delay();
 			reset_party_launch_state();
 
+			// MatchRules.SetData requires a private lobby. Public matches use the
+			// party and launch settings in apply_dedicated_match_settings.
 			configure_public_lobby();
-			prepare_match_settings(match);
 
 			dedicated_party_state.current_match = match;
 			++dedicated_party_state.match_sequence;
@@ -1352,54 +1393,20 @@ namespace dedicated_party
 
 	std::optional<lobby_status> get_lobby_status()
 	{
-		auto* party_data = get_waiting_game_lobby();
-		if (!party_data)
+		const auto& match = dedicated_party_state.current_match;
+		return make_lobby_status(get_waiting_game_lobby(), match.map_name, match.gametype);
+	}
+
+	std::optional<lobby_status> get_hq_status()
+	{
+		party::session::connect_info info{};
+		if (!headquarters::get_connect_info(info))
 		{
 			return {};
 		}
 
-		lobby_status status{};
-		status.map_name = dedicated_party_state.current_match.map_name;
-		status.gametype = dedicated_party_state.current_match.gametype;
-
-		for (auto index = 0; index < party_member_limit; ++index)
-		{
-			if (!is_remote_lobby_member(party_data, index))
-			{
-				continue;
-			}
-
-			const auto& member = party_data->members[index];
-			if (!member.xuid || !party_data->session)
-			{
-				continue;
-			}
-
-			// The game matches party and session members by xuid.
-			const auto& session_members = party_data->session->members;
-			const auto session_member = std::ranges::find_if(session_members, [&](const game::SessionMember& candidate)
-			{
-				return candidate.active && candidate.xuid == member.xuid;
-			});
-
-			// Rcon tools need a real IP to use the xuid as guid; S2x stores raw peers as NA_IP or NA_BROADCAST.
-			if (session_member == std::end(session_members)
-				|| (session_member->address.type != game::NA_IP && session_member->address.type != game::NA_BROADCAST))
-			{
-				continue;
-			}
-
-			status.members.push_back({
-				index,
-				static_cast<int>(session_member - std::begin(session_members)),
-				member.xuid,
-				std::string{member.name, strnlen(member.name, sizeof(member.name))},
-				network::net_adr_to_string(session_member->address),
-				member.state < 5,
-			});
-		}
-
-		return status;
+		auto* party_data = game::Lobby_GetPartyData(headquarters::party_type);
+		return make_lobby_status(party_data, info.map_name, info.gametype);
 	}
 
 	bool kick_lobby_member(const int index, const std::string& reason)
