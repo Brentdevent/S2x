@@ -25,6 +25,10 @@ namespace game
 	WEAK symbol<void(float x, float y, float width, float height, float s0, float t0, float s1, float t1,
 		const float* color, Material* material)> R_AddCmdDrawStretchPic{ 0x8B9A00, 0x638AB0 };
 
+	WEAK symbol<void()> R_SyncRenderThread{ 0x8BD1F0 };
+	WEAK symbol<void()> R_InitDrawMethod{ 0x888760 };
+	WEAK symbol<void()> R_UpdateFrontEndDvarOptions{ 0x8BDBE0 };
+
 #define R_AddCmdDrawTextWithCursor(TXT, MC, F, X, Y, XS, YS, R, C, S, CP, CC) \
 	game::AddBaseDrawTextCmd( \
 		TXT, MC, F, \
@@ -342,6 +346,8 @@ namespace game
 	WEAK symbol<int> sv_loadScripts{ 0xBB4FE64, 0xB39AD18 };
 
 	WEAK symbol<char> g_zones{ 0x58360E0, 0x6907D50 };
+
+	WEAK symbol<GfxDrawMethod> gfxDrawMethod{ 0xFE083E8 };
 
 	WEAK symbol<MapEnts*> cm_mapEnts{ 0xAA74170, 0x97D3BF0 };
 	

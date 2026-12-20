@@ -336,6 +336,14 @@ namespace game
 		dvar_t* hashNext;
 	}; static_assert(sizeof(dvar_t) == 0x60);
 
+	struct GfxDrawMethod
+	{
+		int drawScene;
+		int baseTechType;
+		int emissiveTechType;
+		int forceTechType;
+	}; static_assert(sizeof(GfxDrawMethod) == 0x10);
+
 	struct ScreenPlacement
 	{
 		vec2_t scaleVirtualToReal;
