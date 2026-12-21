@@ -3,7 +3,10 @@
 
 #include "achievement_sync.hpp"
 #include "component/scheduler.hpp"
+#include "component/ui_scripting.hpp"
+#include "game/demonware/achievement/store.hpp"
 #include "game/game.hpp"
+#include "game/ui_scripting/execution.hpp"
 #include "steam/steam.hpp"
 
 #include <utils/hook.hpp>
@@ -18,6 +21,14 @@ namespace achievement_sync
 		bool full_refresh_requested{};
 		std::vector<std::string> pending_names;
 		utils::hook::detour fetch_by_id_failed_hook;
+
+		bool is_contract_reward_claimed(const std::string& name)
+		{
+			const auto records = demonware::achievement_store::get_progress_snapshot();
+			const auto record = std::ranges::find(*records, name, &demonware::achievement_record::name);
+			return record != records->end() && demonware::achievement_kind::contract(record->kind) &&
+				record->status == demonware::achievement_status::finished;
+		}
 
 		std::int64_t fetch_by_id_failed(void* task)
 		{
@@ -170,6 +181,12 @@ namespace achievement_sync
 			{
 				fetch_by_id_failed_hook.create(0x13D0C0_g, fetch_by_id_failed);
 				scheduler::once([] { local_user = steam::SteamUser()->GetSteamID().bits; }, scheduler::pipeline::main);
+
+				ui_scripting::on_start([]
+				{
+					const auto engine = ui_scripting::get_globals().get("Engine").as<ui_scripting::table>();
+					engine["AE_IsContractRewardClaimed"] = is_contract_reward_claimed;
+				});
 			}
 		}
 
