@@ -267,6 +267,8 @@ namespace demonware::order_progress
 			{"contract_2_headshots_dom_long", 4, {1, {{0, 2, {2, 6}, {2, 1}}}}},
 			{"daily_zm_ch_kills_wave_0", 8, {34, {{0, 2, {5, 8}, {3, 0}}}}},
 			{"contract_zm_ch_shovel_kills_wave_10_plus", 11, {34, {{0, 1, {3}, {2}}, 8, 26}}},
+			// _events_z uses bit 28 for all heavy melee kills. Bit 27 is specific to the Ripsaw.
+			{"contract_zm_ch_beheadings_1", 11, {34, {{0, 1, {128}, {1u << 28}}}}},
 			{"daily_ch_riot_kills", 1, {1, {{0, 1, {1}, {15}}}}},
 			{"daily_ch_bayonet_charge_kills", 1, {1, {{0, 2, {130, 130}, {2, 64}}}}},
 			{"contract_35_division_skill_airborne", 4, {1, {{0, 2, {130, 130}, {4, 128}}}}},
