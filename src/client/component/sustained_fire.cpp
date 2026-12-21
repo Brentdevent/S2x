@@ -479,13 +479,23 @@ namespace sustained_fire
 			return true;
 		}
 
+		enum class playback_command
+		{
+			clear,
+			time,
+			rate,
+			play
+		};
+
 		struct playback
 		{
 			unsigned int slot{};
 			const game::XAnimParts* clip{};
 			double position{};
 			float rate{};
-			bool controlled{};
+			playback_command command{};
+			std::optional<int> start_time;
+			bool can_play{};
 		};
 
 		struct playback_controls
@@ -726,7 +736,7 @@ namespace sustained_fire
 			double fastest = 1.0;
 			for (const auto& [name, track] : input.tracks)
 			{
-				if (track.controlled && track.clip == clips[track.slot] && settings.tracks.test(track.slot))
+				if (track.rate && track.clip == clips[track.slot] && settings.tracks.test(track.slot))
 				{
 					fastest = std::max(fastest, std::abs(static_cast<double>(track.rate)));
 				}
@@ -736,7 +746,7 @@ namespace sustained_fire
 		}
 
 		void sample_tracks(playback_controls& input, animation_clips& clips, const std::int64_t elapsed,
-			animation_times& times, const layer_interval& interval)
+			animation_times& times, const layer_interval& interval, const int time, const bool can_sample)
 		{
 			const auto scale = track_scale(input, clips, interval);
 			for (auto& [name, track] : input.tracks)
@@ -747,14 +757,27 @@ namespace sustained_fire
 					track = {track.slot, clip};
 				}
 
-				if (!track.controlled)
+				const bool visible = !interval.layer || interval.layer->tracks.test(track.slot);
+				track.can_play = can_sample && visible && clip && std::isfinite(clip->framerate) && clip->framerate > 0;
+				if (track.command == playback_command::play && (!track.can_play || track.position >= 1.0))
+				{
+					track.command = playback_command::clear;
+					track.position = 0;
+				}
+
+				if (track.command == playback_command::clear)
 				{
 					clips[track.slot] = nullptr;
 					continue;
 				}
 
-				const bool visible = !interval.layer || interval.layer->tracks.test(track.slot);
-				if (track.rate && elapsed > 0)
+				if (track.command == playback_command::play)
+				{
+					track.start_time = track.start_time.value_or(time);
+					const auto age = static_cast<double>(time) - *track.start_time;
+					track.position = std::min(1.0, age * clip->framerate / (1000.0 * clip->numframes));
+				}
+				else if (track.rate && elapsed > 0)
 				{
 					const auto rate = visible ? track.rate * scale : track.rate;
 					track.position += static_cast<double>(elapsed) * rate / 1000.0;
@@ -832,7 +855,8 @@ namespace sustained_fire
 					}
 				}
 
-				sample_tracks(input, clips, elapsed, times, interval);
+				animation.sampled_last_update = available || interval.layer;
+				sample_tracks(input, clips, elapsed, times, interval, cg->time, animation.sampled_last_update);
 			}
 
 			if (!same_model)
@@ -851,7 +875,6 @@ namespace sustained_fire
 			animation.weapon_id = weapon_id;
 			animation.player = ps->clientNum;
 			animation.last_time = cg->time;
-			animation.sampled_last_update = available || interval.layer;
 
 			if (!animation.sampled_last_update)
 			{
@@ -992,13 +1015,6 @@ namespace sustained_fire
 			}
 		}
 
-		enum class playback_command
-		{
-			time,
-			rate,
-			clear
-		};
-
 		void reset_playback()
 		{
 			std::unique_lock lock(mutex);
@@ -1020,7 +1036,8 @@ namespace sustained_fire
 			for (auto& hand : controls[static_cast<int>(local_client)])
 			{
 				const auto it = hand.tracks.find(clip);
-				if (it == hand.tracks.end() || !it->second.clip)
+				if (it == hand.tracks.end() || !it->second.clip ||
+					(command == playback_command::play && !it->second.can_play))
 				{
 					continue;
 				}
@@ -1032,7 +1049,8 @@ namespace sustained_fire
 				}
 
 				track.rate = command == playback_command::rate ? value : 0;
-				track.controlled = command != playback_command::clear;
+				track.command = command;
+				track.start_time.reset();
 				matched = true;
 			}
 
@@ -1052,6 +1070,11 @@ namespace sustained_fire
 			mods_table["setviewmodelrate"] = [](const float client, const std::string& clip, const float rate)
 			{
 				return set_playback(client, clip, playback_command::rate, rate);
+			};
+
+			mods_table["playviewmodelanim"] = [](const float client, const std::string& clip)
+			{
+				return set_playback(client, clip, playback_command::play);
 			};
 
 			mods_table["clearviewmodelanim"] = [](const float client, const std::string& clip)
