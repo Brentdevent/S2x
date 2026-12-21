@@ -26,6 +26,7 @@ namespace game
 		const float* color, Material* material)> R_AddCmdDrawStretchPic{ 0x8B9A00, 0x638AB0 };
 
 	WEAK symbol<void()> R_SyncRenderThread{ 0x8BD1F0 };
+	WEAK symbol<void(const LocalClientNum_t localClientNum)> R_ClearSceneView{ 0xE6E10 };
 	WEAK symbol<void()> R_InitDrawMethod{ 0x888760 };
 	WEAK symbol<void()> R_UpdateFrontEndDvarOptions{ 0x8BDBE0 };
 
@@ -481,6 +482,8 @@ namespace game
 		WEAK symbol<clipMap_t> cm{ 0xAA73E80 };
 		WEAK symbol<GfxWorld*> gfx_world{ 0xFE1B8F0 };
 		WEAK symbol<ComWorld> com_world{ 0xAAA3760 };
+		WEAK symbol<int> scene_spot_light_limit{ 0x1357E20 };
+		WEAK symbol<int> scene_omni_light_limit{ 0x1357E24 };
 		WEAK symbol<int> scene_model_count{ 0x1484384 };
 		WEAK symbol<GfxSceneModel> scene_models{ 0x1484390 };
 	}
