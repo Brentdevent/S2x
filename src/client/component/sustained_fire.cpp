@@ -54,6 +54,7 @@ namespace sustained_fire
 		constexpr unsigned int reload_end = 25;
 		constexpr unsigned int hybrid_on = 48;
 		constexpr unsigned int hybrid_off = 49;
+		constexpr unsigned int sprint_loop = 52;
 		constexpr unsigned int ads_rechamber = 63;
 		constexpr unsigned int multiple_reload = 90;
 		constexpr unsigned int fast_multiple_reload = 98;
@@ -388,7 +389,10 @@ namespace sustained_fire
 				{"FIRST_RAISE", {25, 37}},
 				{"INSPECTION", {26, 40}},
 				{"QUICK_RAISE", {37, 44}},
-				{"EMPTY_RAISE", {39, 46}}
+				{"EMPTY_RAISE", {39, 46}},
+				{"SPRINT_IN", {40, 50}},
+				{"SPRINT_LOOP", {42, sprint_loop}},
+				{"SPRINT_OUT", {43, 53}}
 			};
 
 			for (auto it = object.MemberBegin(); it != object.MemberEnd(); ++it)
@@ -663,8 +667,10 @@ namespace sustained_fire
 		{
 			auto [start, value] = settings.rate_scale.front();
 			value = std::min(value, limit);
-			const auto end_time = std::min(1.0, time + step);
-			double extra = (value - 1.0) * (end_time - time);
+			// A frame can cross the end of the sprint loop. Count each full cycle before the remaining fraction.
+			const auto cycles = settings.slot == sprint_loop && time < 1.0 ? std::floor(time + step) : 0.0;
+			const auto end_time = std::min(1.0, time + step - cycles);
+			double extra = (value - 1.0) * (cycles + end_time - time);
 			for (std::size_t i = 1; i < settings.rate_scale.size(); ++i)
 			{
 				const auto end = settings.rate_scale[i].first;
@@ -677,7 +683,7 @@ namespace sustained_fire
 					return (end - start) * t * t * t * (1.0 - 0.5 * t) + std::max(0.0, x - end);
 				};
 
-				extra += (next - value) * (integral(end_time) - integral(time));
+				extra += (next - value) * (cycles * integral(1.0) + integral(end_time) - integral(time));
 				start = end;
 				value = next;
 			}
