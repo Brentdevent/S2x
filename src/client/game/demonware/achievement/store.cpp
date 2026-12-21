@@ -1055,6 +1055,9 @@ namespace demonware::achievement_store
 		const auto timestamp = now();
 		for (auto record : achievements | std::views::values)
 		{
+			// Queries and terminal notifications must agree even if the reset could not be saved.
+			achievement_orders::clear_expired_contract(record, timestamp);
+
 			if (is_expired(record, timestamp))
 			{
 				record.status = achievement_status::inactive;
