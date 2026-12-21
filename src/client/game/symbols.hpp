@@ -25,6 +25,11 @@ namespace game
 	WEAK symbol<void(float x, float y, float width, float height, float s0, float t0, float s1, float t1,
 		const float* color, Material* material)> R_AddCmdDrawStretchPic{ 0x8B9A00, 0x638AB0 };
 
+	WEAK symbol<void()> R_SyncRenderThread{ 0x8BD1F0 };
+	WEAK symbol<void(const LocalClientNum_t localClientNum)> R_ClearSceneView{ 0xE6E10 };
+	WEAK symbol<void()> R_InitDrawMethod{ 0x888760 };
+	WEAK symbol<void()> R_UpdateFrontEndDvarOptions{ 0x8BDBE0 };
+
 #define R_AddCmdDrawTextWithCursor(TXT, MC, F, X, Y, XS, YS, R, C, S, CP, CC) \
 	game::AddBaseDrawTextCmd( \
 		TXT, MC, F, \
@@ -343,6 +348,8 @@ namespace game
 
 	WEAK symbol<char> g_zones{ 0x58360E0, 0x6907D50 };
 
+	WEAK symbol<GfxDrawMethod> gfxDrawMethod{ 0xFE083E8 };
+
 	WEAK symbol<MapEnts*> cm_mapEnts{ 0xAA74170, 0x97D3BF0 };
 	
 	WEAK symbol<int> sv_maxclients{ 0xC5FBA50 };
@@ -475,6 +482,8 @@ namespace game
 		WEAK symbol<clipMap_t> cm{ 0xAA73E80 };
 		WEAK symbol<GfxWorld*> gfx_world{ 0xFE1B8F0 };
 		WEAK symbol<ComWorld> com_world{ 0xAAA3760 };
+		WEAK symbol<int> scene_spot_light_limit{ 0x1357E20 };
+		WEAK symbol<int> scene_omni_light_limit{ 0x1357E24 };
 		WEAK symbol<int> scene_model_count{ 0x1484384 };
 		WEAK symbol<GfxSceneModel> scene_models{ 0x1484390 };
 	}
