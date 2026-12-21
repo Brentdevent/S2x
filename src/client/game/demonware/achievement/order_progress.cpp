@@ -266,9 +266,15 @@ namespace demonware::order_progress
 			{"contract_ch_ribeyrolls", 4, {1, {{0, 2, {1, 6}, {2, 1}}}}},
 			{"contract_2_headshots_dom_long", 4, {1, {{0, 2, {2, 6}, {2, 1}}}}},
 			{"daily_zm_ch_kills_wave_0", 8, {34, {{0, 2, {5, 8}, {3, 0}}}}},
+			// Zombie Exterminator counts kills on every map.
+			{"weekly_zm_ch_kills_1", 9, {34, {}}},
 			{"contract_zm_ch_shovel_kills_wave_10_plus", 11, {34, {{0, 1, {3}, {2}}, 8, 26}}},
+			// Royal Flush requires five distinct zombie types (bit 25) on The Final Reich (map 2).
+			{"contract_zm_ch_unique_kills_fr_1", 11, {34, {{0, 2, {5, 128}, {2, 1u << 25}}}}},
 			// _events_z uses bit 28 for all heavy melee kills. Bit 27 is specific to the Ripsaw.
 			{"contract_zm_ch_beheadings_1", 11, {34, {{0, 1, {128}, {1u << 28}}}}},
+			// Treasure Zombies are type 10. Type 9 is the Guardian.
+			{"contract_zm_treasure_1", 11, {34, {{0, 1, {2}, {10}}}}},
 			{"daily_ch_riot_kills", 1, {1, {{0, 1, {1}, {15}}}}},
 			{"daily_ch_bayonet_charge_kills", 1, {1, {{0, 2, {130, 130}, {2, 64}}}}},
 			{"contract_35_division_skill_airborne", 4, {1, {{0, 2, {130, 130}, {4, 128}}}}},
