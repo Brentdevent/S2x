@@ -685,8 +685,9 @@ namespace content
 			*hash = utils::string::to_lower(utils::cryptography::sha256::compute(bytes, true));
 		}
 
+		// Match the stock UI's sRGB sampling, including DXT1 and older BC1_UNORM exports.
 		utils::dds::image image(std::move(bytes));
-		if (!image.matches_format(DXGI_FORMAT_BC1_UNORM) || !image.find_mip(1024, 1024, 1))
+		if (!image.reinterpret_format(DXGI_FORMAT_BC1_UNORM_SRGB) || !image.find_mip(1024, 1024, 1))
 		{
 			throw std::runtime_error("expected a 1024x1024 BC1 (DXT1) DDS");
 		}

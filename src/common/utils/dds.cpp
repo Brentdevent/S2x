@@ -267,6 +267,18 @@ namespace utils::dds
 		return legacy_ ? linear_format(dxgi_format) == format_ : dxgi_format == format_;
 	}
 
+	bool image::reinterpret_format(const std::uint32_t dxgi_format)
+	{
+		if (linear_format(dxgi_format) != linear_format(format_))
+		{
+			return false;
+		}
+
+		format_ = dxgi_format;
+		legacy_ = false;
+		return true;
+	}
+
 	const mip_level* image::find_mip(
 		const std::uint32_t width, const std::uint32_t height, const std::uint32_t count, std::size_t* byte_count) const
 	{

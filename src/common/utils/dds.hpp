@@ -32,6 +32,8 @@ namespace utils::dds
 		explicit image(std::string bytes);
 
 		bool matches_format(std::uint32_t dxgi_format) const;
+		// Select the linear or sRGB view of the same format without changing the pixels.
+		bool reinterpret_format(std::uint32_t dxgi_format);
 		const mip_level* find_mip(
 			std::uint32_t width, std::uint32_t height, std::uint32_t count, std::size_t* byte_count = nullptr) const;
 		const std::uint8_t* pixels(const mip_level& mip) const;
