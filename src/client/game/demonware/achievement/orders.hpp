@@ -15,6 +15,8 @@ namespace demonware::achievement_orders
 	};
 
 	std::uint64_t moonraven_expiration(std::uint64_t timestamp);
+	bool clear_expired_contract(achievement_record& record, std::uint64_t timestamp);
+	void persist_contract_resets(std::uint64_t timestamp);
 	std::optional<achievement_store::order_offer> contract_for_token(std::uint32_t token, std::uint64_t timestamp);
 	std::optional<std::string> scheduled_response(std::string_view transaction, std::uint64_t timestamp);
 	activation_response deactivate(std::string_view json, std::uint64_t user_id);

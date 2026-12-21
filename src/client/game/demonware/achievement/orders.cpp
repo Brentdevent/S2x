@@ -508,6 +508,21 @@ namespace demonware::achievement_orders
 			return result;
 		}
 
+		bool is_stale_expiration(const achievement_record& record, const std::uint64_t timestamp)
+		{
+			if (record.status != achievement_status::inactive || record.usage_time_remaining != 0 ||
+				!record.expiration_timestamp || !record.activation_timestamp ||
+				timestamp < reset_offset || timestamp > UINT64_MAX - day)
+			{
+				return false;
+			}
+
+			// A returning offer can have the same ID, even on consecutive days.
+			const auto start = timestamp - (timestamp - reset_offset) % day;
+			return *record.activation_timestamp < start && achievement_kind::contract(record.kind) &&
+				!achievement_kind::moonraven(record.name, record.kind) && achievement_response::is_visible_in_current_mode(record);
+		}
+
 		std::optional<std::string_view> offer_status(const order_offer& order, const std::vector<achievement_record>& active,
 			const std::uint64_t timestamp)
 		{
@@ -673,6 +688,38 @@ namespace demonware::achievement_orders
 
 		// Local event windows share a deadline at 17:00 UTC.
 		return reset_offset + ((timestamp - reset_offset) / period + 1) * period;
+	}
+
+	bool clear_expired_contract(achievement_record& record, const std::uint64_t timestamp)
+	{
+		if (!is_stale_expiration(record, timestamp))
+		{
+			return false;
+		}
+
+		// Receipts reference this record, and repeat purchases need its activation time.
+		record.expiration_timestamp.reset();
+		record.usage_time_remaining = record.usage_time_target;
+		record.progress = 0;
+		return true;
+	}
+
+	void persist_contract_resets(const std::uint64_t timestamp)
+	{
+		const auto records = achievement_store::get_progress_snapshot();
+		if (std::ranges::none_of(*records, [timestamp](const achievement_record& record)
+		{
+			return is_stale_expiration(record, timestamp);
+		}))
+		{
+			return;
+		}
+
+		// A failed save leaves the committed snapshot intact for the next fetch to retry.
+		achievement_store::mutate_all([timestamp](achievement_record& record)
+		{
+			return clear_expired_contract(record, timestamp);
+		});
 	}
 
 	std::optional<order_offer> contract_for_token(const std::uint32_t token, const std::uint64_t timestamp)
