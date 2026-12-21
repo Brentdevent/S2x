@@ -434,6 +434,8 @@ namespace game
 		WEAK symbol<const DObjMaterialParams*(const DObj* obj)> DObjGetMaterialParams{ 0x7C20F0 };
 		WEAK symbol<void(DObj* obj, float value, float duration)> DObjSetMaterialScriptParam{ 0x7C0160 };
 		WEAK symbol<void*(const DObj* obj)> DObjGetTree{ 0x7B8620 };
+		WEAK symbol<float(const void* tree, unsigned int animIndex)> XAnimGetRate{ 0x7C8FA0 };
+		WEAK symbol<float(const void* tree, unsigned int animIndex)> XAnimGetTime{ 0x7C9480 };
 		WEAK symbol<void(void* tree, unsigned int animIndex, float time)> XAnimSetTime{ 0x7CB280 };
 		WEAK symbol<const Weapon*(const mp::playerState_s* ps)> BG_GetViewmodelWeapon{ 0x3B60F0 };
 		WEAK symbol<int(const Weapon* weapon, bool isAlternate)> BG_GetWeaponType{ 0x3BDCE0 };
