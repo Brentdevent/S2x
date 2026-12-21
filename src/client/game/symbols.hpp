@@ -426,6 +426,13 @@ namespace game
 		WEAK symbol<mp::viewModelInfo_t> cg_viewModelInfo{ 0x8B0CBD0 };
 		WEAK symbol<int(DObj* obj, unsigned int animIndex, float weight, float goalTime, float rate,
 			scr_string_t notifyName, unsigned int notifyType, int restart)> XAnimSetGoalWeight{ 0x7CACF0 };
+		WEAK symbol<void()> Com_ArchiveDObjs{ 0x6645F0 };
+		WEAK symbol<void(const std::uint16_t** handles, DObj** objects)> Com_GetClientDObjBuffers{ 0x663E30 };
+		WEAK symbol<const DObjMaterialPool> material_slots{ 0xD9C8950 };
+		WEAK symbol<const unsigned int> client_dobj_count{ 0xAC4EAC0 };
+		WEAK symbol<void(DObj* obj)> DObjFreeMaterialParams{ 0x7C2000 };
+		WEAK symbol<const DObjMaterialParams*(const DObj* obj)> DObjGetMaterialParams{ 0x7C20F0 };
+		WEAK symbol<void(DObj* obj, float value, float duration)> DObjSetMaterialScriptParam{ 0x7C0160 };
 		WEAK symbol<void*(const DObj* obj)> DObjGetTree{ 0x7B8620 };
 		WEAK symbol<void(void* tree, unsigned int animIndex, float time)> XAnimSetTime{ 0x7CB280 };
 		WEAK symbol<const Weapon*(const mp::playerState_s* ps)> BG_GetViewmodelWeapon{ 0x3B60F0 };
