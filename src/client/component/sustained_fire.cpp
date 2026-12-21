@@ -10,17 +10,21 @@
 
 #include <utils/hook.hpp>
 
+#include <bitset>
 #include <shared_mutex>
 
 namespace sustained_fire
 {
+	constexpr unsigned int last_multiple_reload = 105;
+	constexpr auto animation_slot_count = last_multiple_reload + 1;
+
 	using asset_names = std::set<std::string, std::less<>>;
 
 	struct animation_layer
 	{
 		unsigned int slot{};
 		std::string clip;
-		std::set<unsigned int> tracks;
+		std::bitset<animation_slot_count> tracks;
 		std::vector<std::pair<double, double>> rate_scale;
 	};
 
@@ -53,14 +57,12 @@ namespace sustained_fire
 		constexpr unsigned int ads_rechamber = 63;
 		constexpr unsigned int multiple_reload = 90;
 		constexpr unsigned int fast_multiple_reload = 98;
-		constexpr unsigned int last_multiple_reload = 105;
 
 		constexpr std::array surfaces = {"floor", "ceiling", "wall"};
 		profile active;
 		std::shared_mutex mutex;
 		std::atomic_uint viewmodel_profile{};
 		std::atomic_bool animations_enabled{};
-		bool layers_available{};
 		bool sampling_available{};
 
 		bool is_asset_name(const rapidjson::Value& value)
@@ -331,11 +333,11 @@ namespace sustained_fire
 
 				if (names.contains(name))
 				{
-					result.tracks.emplace(slot);
+					result.tracks.set(slot);
 				}
 			}
 
-			if (result.tracks.size() != tracks->value.Size())
+			if (result.tracks.count() != tracks->value.Size())
 			{
 				return false;
 			}
@@ -494,8 +496,8 @@ namespace sustained_fire
 
 		std::array<std::array<playback_controls, 2>, 2> controls{};
 
-		using animation_clips = std::array<const game::XAnimParts*, last_multiple_reload + 1>;
-		using animation_times = std::array<float, last_multiple_reload + 1>;
+		using animation_clips = std::array<const game::XAnimParts*, animation_slot_count>;
+		using animation_times = std::array<float, animation_slot_count>;
 
 		struct animation_state
 		{
@@ -659,11 +661,6 @@ namespace sustained_fire
 		// the native clip after the hand update, so a long frame must use the same step as the base rate.
 		double layer_scale(const animation_layer& settings, const double time, const double step, const double limit)
 		{
-			if (settings.rate_scale.empty() || step <= 0)
-			{
-				return 1.0;
-			}
-
 			auto [start, value] = settings.rate_scale.front();
 			value = std::min(value, limit);
 			const auto end_time = std::min(1.0, time + step);
@@ -690,12 +687,12 @@ namespace sustained_fire
 
 		struct layer_interval
 		{
-			const animation_layer* layer;
-			double time;
-			double step;
+			const animation_layer* layer{};
+			double time{};
+			double step{};
 		};
 
-		std::optional<layer_interval> layer_playback(const game::mp::playerState_s* ps, const int hand,
+		layer_interval layer_playback(const game::mp::playerState_s* ps, const int hand,
 			const void* tree, const animation_layer& settings, const std::int64_t elapsed)
 		{
 			const auto* clip = get_clip(ps, hand, settings.slot);
@@ -720,11 +717,16 @@ namespace sustained_fire
 		// Limit the keys together before integrating to preserve relative rates across frame sizes.
 		double track_scale(const playback_controls& input, const animation_clips& clips, const layer_interval& interval)
 		{
+			if (!interval.layer || interval.layer->rate_scale.empty() || interval.step <= 0)
+			{
+				return 1.0;
+			}
+
 			const auto& settings = *interval.layer;
 			double fastest = 1.0;
 			for (const auto& [name, track] : input.tracks)
 			{
-				if (track.controlled && track.clip == clips[track.slot] && settings.tracks.contains(track.slot))
+				if (track.controlled && track.clip == clips[track.slot] && settings.tracks.test(track.slot))
 				{
 					fastest = std::max(fastest, std::abs(static_cast<double>(track.rate)));
 				}
@@ -734,8 +736,9 @@ namespace sustained_fire
 		}
 
 		void sample_tracks(playback_controls& input, animation_clips& clips, const std::int64_t elapsed,
-			animation_times& times, const animation_layer* layer, const double scale)
+			animation_times& times, const layer_interval& interval)
 		{
+			const auto scale = track_scale(input, clips, interval);
 			for (auto& [name, track] : input.tracks)
 			{
 				const auto* clip = clips[track.slot];
@@ -750,7 +753,7 @@ namespace sustained_fire
 					continue;
 				}
 
-				const bool visible = !layer || layer->tracks.contains(track.slot);
+				const bool visible = !interval.layer || interval.layer->tracks.test(track.slot);
 				if (track.rate && elapsed > 0)
 				{
 					const auto rate = visible ? track.rate * scale : track.rate;
@@ -795,8 +798,8 @@ namespace sustained_fire
 			const bool idle = action <= 1 && (current <= 1 || viewmodel.weapAnim == no_animation);
 			const bool available = idle || (playback_action(action) && playback_action(current));
 
-			std::optional<layer_interval> interval;
-			if (layers_available && config && !available && action == current)
+			layer_interval interval;
+			if (config && !available && action == current)
 			{
 				const auto it = config->layers.find(action);
 				if (it != config->layers.end())
@@ -805,7 +808,6 @@ namespace sustained_fire
 				}
 			}
 
-			double scale = 1.0;
 			auto clips = config ? resolve_tracks(ps, hand, *config) : animation_clips{};
 			animation_times times{};
 			{
@@ -814,7 +816,7 @@ namespace sustained_fire
 				if (state.profile != viewmodel_profile)
 				{
 					config.reset();
-					interval.reset();
+					interval = {};
 					clips = {};
 				}
 
@@ -830,12 +832,7 @@ namespace sustained_fire
 					}
 				}
 
-				if (interval && !interval->layer->rate_scale.empty())
-				{
-					scale = track_scale(input, clips, *interval);
-				}
-
-				sample_tracks(input, clips, elapsed, times, interval ? interval->layer : nullptr, scale);
+				sample_tracks(input, clips, elapsed, times, interval);
 			}
 
 			if (!same_model)
@@ -854,7 +851,7 @@ namespace sustained_fire
 			animation.weapon_id = weapon_id;
 			animation.player = ps->clientNum;
 			animation.last_time = cg->time;
-			animation.sampled_last_update = available || interval.has_value();
+			animation.sampled_last_update = available || interval.layer;
 
 			if (!animation.sampled_last_update)
 			{
@@ -1203,11 +1200,6 @@ namespace sustained_fire
 					weapon::check_call(0x699F1, game::mp::CG_UpdateViewmodels.get());
 				if (sampling_available)
 				{
-					// Both getters use the same node lookup as XAnimSetTime.
-					const auto* find_node = reinterpret_cast<const void*>(game::relocate(0x7C8B80));
-					layers_available = weapon::check_call(0x7CB290, find_node) &&
-						weapon::check_call(0x7C8FB0, find_node) && weapon::check_call(0x7C9490, find_node);
-
 					utils::hook::call(0x49DE9_g, update_viewmodels);
 					utils::hook::call(0x699F1_g, update_viewmodels);
 				}

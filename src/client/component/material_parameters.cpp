@@ -26,8 +26,8 @@ namespace material_parameters
 
 		struct binding
 		{
-			unsigned int object;
-			std::uint8_t index;
+			unsigned int object_index;
+			std::uint8_t material_index;
 			std::uint8_t value;
 			bool client_pool;
 			bool seen;
@@ -55,10 +55,27 @@ namespace material_parameters
 			return &objects[index];
 		}
 
+		bool uses_client_pool(const game::DObj* object)
+		{
+			return (object->flags & 4) != 0;
+		}
+
+		// The native allocator assumes a free slot. Leave room for stock effects in each pool.
+		bool can_allocate(const game::DObjMaterialPool& pool)
+		{
+			int available = 0;
+			for (const auto word : pool.used)
+			{
+				available += std::popcount(~word);
+			}
+
+			return available > reserved_material_slots;
+		}
+
 		bool owns(const game::DObj* object, const unsigned int index, const binding& entry)
 		{
-			if (index != entry.object || object->material_mode != scalar_mode || object->material_index != entry.index ||
-				((object->flags & 4) != 0) != entry.client_pool)
+			if (index != entry.object_index || object->material_mode != scalar_mode ||
+				object->material_index != entry.material_index || uses_client_pool(object) != entry.client_pool)
 			{
 				return false;
 			}
@@ -126,7 +143,7 @@ namespace material_parameters
 				return false;
 			}
 
-			const bool client_pool = (object->flags & 4) != 0;
+			const bool client_pool = uses_client_pool(object);
 			if (object->material_index || object->material_mode)
 			{
 				const auto it = bindings.find(key);
@@ -135,19 +152,9 @@ namespace material_parameters
 					return false;
 				}
 			}
-			else
+			else if (!can_allocate(game::mp::material_slots[client_pool]))
 			{
-				// The native allocator assumes a free slot. Leave room for stock effects in each pool.
-				int available = 0;
-				for (const auto word : game::mp::material_slots[client_pool].used)
-				{
-					available += std::popcount(~word);
-				}
-
-				if (available <= reserved_material_slots)
-				{
-					return false;
-				}
+				return false;
 			}
 
 			game::mp::DObjSetMaterialScriptParam(object, value, -1.0f);
@@ -259,13 +266,6 @@ namespace material_parameters
 		{
 			if (game::environment::is_dedicated())
 			{
-				return;
-			}
-
-			auto* site = reinterpret_cast<std::uint8_t*>(0x5FB29_g);
-			if (*site != 0xE8 || utils::hook::follow_branch(site) != reinterpret_cast<void*>(game::mp::DObjSetMaterialScriptParam.get()))
-			{
-				console::warn("[Mods] Unexpected material parameter call. Material parameters disabled.\n");
 				return;
 			}
 

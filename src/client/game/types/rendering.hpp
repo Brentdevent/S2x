@@ -220,14 +220,21 @@ namespace game
 		std::uint8_t allocator[0x20];
 		unsigned int used[4];
 	};
-	static_assert(sizeof(DObjMaterialPool) == 0x6030);
 
+	static_assert(sizeof(DObjMaterialPool) == 0x6030);
+	static_assert(offsetof(DObjMaterialPool, used) == 0x6020);
+
+	// Only the scalar fields at the start of a material record are used here.
 	struct DObjMaterialParams
 	{
 		float duration;
 		std::uint8_t current;
 		std::uint8_t target;
 	};
+
+	static_assert(offsetof(DObjMaterialParams, duration) == 0);
+	static_assert(offsetof(DObjMaterialParams, current) == 4);
+	static_assert(offsetof(DObjMaterialParams, target) == 5);
 
 	// MP client objects are indexed by handle with a stride of 0x1E0.
 	struct DObj
@@ -254,6 +261,7 @@ namespace game
 	static_assert(offsetof(DObj, material_mode) == 0x1B9);
 	static_assert(offsetof(DObj, model_count) == 16);
 	static_assert(offsetof(DObj, bone_count) == 18);
+	static_assert(offsetof(DObj, flags) == 20);
 	static_assert(offsetof(DObj, extra_bone_count) == 22);
 	static_assert(offsetof(DObj, models) == 368);
 	static_assert(offsetof(DObj, bones) == 256);
