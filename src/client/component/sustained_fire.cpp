@@ -386,10 +386,13 @@ namespace sustained_fire
 			// The MP dispatcher at 0x3BF870 maps player actions to different animation slots.
 			static const std::map<std::string_view, std::pair<unsigned int, unsigned int>> actions =
 			{
+				{"DROP", {23, 39}},
 				{"RAISE", {24, 36}},
 				{"FIRST_RAISE", {25, 37}},
 				{"INSPECTION", {26, 40}},
+				{"QUICK_DROP", {36, 45}},
 				{"QUICK_RAISE", {37, 44}},
+				{"EMPTY_DROP", {38, 47}},
 				{"EMPTY_RAISE", {39, 46}},
 				{"SPRINT_IN", {sprint_in_action, 50}},
 				{"SPRINT_LOOP", {sprint_loop_action, 52}},
