@@ -104,6 +104,11 @@ namespace viewmodel_animations
 			active_generation = (aimed_release || reservations) ? ++generation : 0;
 		}
 
+		void set_release_weight(game::DObj* model, const float weight, const int restart)
+		{
+			game::mp::XAnimSetGoalWeight(model, ads_rechamber, weight, 0.02f, 1.0f, {}, 0, restart);
+		}
+
 		double release_duration(const game::mp::playerState_s* ps, const unsigned short weapon_id,
 			const int hand, const bool alternate)
 		{
@@ -123,9 +128,31 @@ namespace viewmodel_animations
 			return 1000.0 * clip->numframes / clip->framerate;
 		}
 
-		void set_release_weight(game::DObj* model, const float weight, const int restart)
+		void update_release(release_animation& release, game::DObj* model, const unsigned short weapon_id, const int time,
+			const bool keep_release, const double duration)
 		{
-			game::mp::XAnimSetGoalWeight(model, ads_rechamber, weight, 0.02f, 1.0f, {}, 0, restart);
+			if (release.model)
+			{
+				const bool same_weapon = model == release.model && weapon_id == release.weapon_id;
+				const auto elapsed = static_cast<std::int64_t>(time) - release.start_time;
+				if (keep_release && same_weapon && elapsed >= 0 && elapsed < release.duration)
+				{
+					return;
+				}
+
+				if (same_weapon)
+				{
+					set_release_weight(model, 0.0f, 0);
+				}
+
+				release = {};
+			}
+
+			if (model && duration > 0.0)
+			{
+				set_release_weight(model, 1.0f, 1);
+				release = {model, weapon_id, time, duration};
+			}
 		}
 
 		const game::XAnimParts* get_clip(const game::mp::playerState_s* ps, const int hand, const unsigned int slot)
@@ -465,6 +492,27 @@ namespace viewmodel_animations
 			apply_samples(animation, model, ps, hand, samples);
 		}
 
+		// The idle scan stops at the first unfinished clip. Only finish tracks sampled on the last
+		// update, since the engine may have taken over a previously applied slot.
+		void prepare_idle(const animation_state& animation, const game::mp::playerState_s* ps, const int hand,
+			const game::mp::viewModelInfo_t& viewmodel, const unsigned short weapon_id)
+		{
+			if (!animation.sampled_last_update || viewmodel.weapAnim == ps->weaponState[hand].weapAnim ||
+				!animation.model || animation.model != viewmodel.model || animation.weapon_id != weapon_id ||
+				animation.tree != game::mp::DObjGetTree(animation.model))
+			{
+				return;
+			}
+
+			for (unsigned int slot = 0; slot < animation.applied.size(); ++slot)
+			{
+				if (animation.applied[slot] && animation.applied[slot] == get_clip(ps, hand, slot))
+				{
+					game::mp::XAnimSetTime(animation.tree, slot, 1.0f);
+				}
+			}
+		}
+
 		void update_viewmodel_hand(const int local_client, game::mp::cg_t* cg, const int hand)
 		{
 			if (static_cast<unsigned int>(local_client) >= 2 || static_cast<unsigned int>(hand) >= 2)
@@ -490,64 +538,37 @@ namespace viewmodel_animations
 			const bool alternate = weapon::alternate_mode(ps);
 			const bool same_profile = std::exchange(state.generation, generation) == generation;
 			const bool same_mode = std::exchange(state.alternate, alternate) == alternate;
+			const bool reset = !same_profile || !same_mode;
 
 			double duration = 0.0;
-			if (generation && idle && same_mode && (previous == ads_fire || previous == ads_lastshot) &&
-				weapon_id && weapon_id == cg->previousWeapon.weaponIdx)
+			if (idle && same_mode)
 			{
-				duration = release_duration(ps, weapon_id, hand, alternate);
-			}
-
-			// The idle scan stops at the first unfinished clip. Restore our samples after the native update.
-			const auto& animation = state.animation;
-			if (idle && animation.sampled_last_update && same_mode && viewmodel.weapAnim != ps->weaponState[hand].weapAnim &&
-				animation.model && animation.model == viewmodel.model && animation.weapon_id == weapon_id &&
-				animation.tree == game::mp::DObjGetTree(animation.model))
-			{
-				for (unsigned int slot = 0; slot < animation.applied.size(); ++slot)
+				if (generation && (previous == ads_fire || previous == ads_lastshot) &&
+					weapon_id && weapon_id == cg->previousWeapon.weaponIdx)
 				{
-					if (animation.applied[slot] && animation.applied[slot] == get_clip(ps, hand, slot))
-					{
-						game::mp::XAnimSetTime(animation.tree, slot, 1.0f);
-					}
+					duration = release_duration(ps, weapon_id, hand, alternate);
 				}
+
+				prepare_idle(state.animation, ps, hand, viewmodel, weapon_id);
 			}
 
 			game::mp::CG_UpdateViewmodelHand(local_client, cg, hand);
 
-			auto& release = state.release;
+			// Native aimed rechamber takes over the same slot. Do not clear its weight.
 			if ((viewmodel.weapAnim & ~toggle_bit) == aimed_rechamber_action)
 			{
-				release = {};
-				duration = 0.0;
+				state.release = {};
 			}
-
-			auto* model = viewmodel.model;
-			if (release.model)
+			else
 			{
-				const bool same_weapon = model == release.model && weapon_id == release.weapon_id;
-				const auto elapsed = static_cast<std::int64_t>(cg->time) - release.start_time;
-				if (!same_profile || !same_weapon || !same_mode || !idle || elapsed < 0 || elapsed >= release.duration)
-				{
-					if (same_weapon)
-					{
-						set_release_weight(model, 0.0f, 0);
-					}
-
-					release = {};
-				}
-			}
-
-			if (model && duration > 0.0 && !release.model)
-			{
-				set_release_weight(model, 1.0f, 1);
-				release = {model, weapon_id, cg->time, duration};
+				update_release(state.release, viewmodel.model, weapon_id, cg->time,
+					idle && !reset, duration);
 			}
 
 			if (sampling_available && (has_reservations || state.animation.model))
 			{
 				state.updated = true;
-				update_animations(state, local_client, cg, hand, viewmodel, weapon_id, !same_profile || !same_mode);
+				update_animations(state, local_client, cg, hand, viewmodel, weapon_id, reset);
 			}
 		}
 
