@@ -438,6 +438,7 @@ namespace game
 		WEAK symbol<float(const void* tree, unsigned int animIndex)> XAnimGetTime{ 0x7C9480 };
 		WEAK symbol<void(void* tree, unsigned int animIndex, float time)> XAnimSetTime{ 0x7CB280 };
 		WEAK symbol<const Weapon*(const mp::playerState_s* ps)> BG_GetViewmodelWeapon{ 0x3B60F0 };
+		WEAK symbol<bool(const mp::playerState_s* ps)> BG_IsSprintAccelerated{ 0x153E90 };
 		WEAK symbol<int(const Weapon* weapon, bool isAlternate)> BG_GetWeaponType{ 0x3BDCE0 };
 		WEAK symbol<unsigned int(const mp::playerState_s* ps, const Weapon* weapon, bool isAlternate,
 			int hand, int empty, bool a6)> BG_GetReloadAnim{ 0x3C0DD0 };
