@@ -319,35 +319,14 @@ namespace weapon
 			}
 		}
 
-		bool check_weapon_calls(const bool dedicated)
-		{
-			if (!check_call(0x55C81E, game::mp::ConfigStringUsesNetConstStrings.get()) ||
-				!check_call(0x55C830, game::mp::SV_SetConfigstring.get()) ||
-				!check_call(0x576AC2, game::mp::ConfigStringUsesNetConstStrings.get()) ||
-				!check_call(0x577FA2, game::mp::ConfigStringUsesNetConstStrings.get()) ||
-				!check_call(0xF3D09, game::mp::ClientConnect.get()))
-			{
-				return false;
-			}
-
-			return dedicated || (check_call(0x432081, game::mp::CG_ConfigStringModified.get()) &&
-				check_call(0x524C8, game::mp::CL_GetConfigString.get()) &&
-				check_call(0x43BB94, game::mp::CG_ExecuteNewServerCommands.get()));
-		}
-
 		void setup_weapon_slots()
 		{
-			if (!check_call(0x3B7084, game::DB_IsXAssetDefault.get()))
-			{
-				return;
-			}
-
 			// Keep the native allocation guard even if the expanded layout is unavailable.
 			utils::hook::call(0x3B7084_g, unavailable_weapon_definition);
 			fastfiles::reallocate_weapon_pool();
 
 			const auto dedicated = game::environment::is_dedicated();
-			if (!check_weapon_calls(dedicated) || !expand_storage(dedicated))
+			if (!expand_storage(dedicated))
 			{
 				return;
 			}
