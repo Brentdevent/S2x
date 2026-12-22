@@ -58,7 +58,12 @@ namespace viewmodel_animations
 		std::array<std::array<playback_controls, 2>, 2> controls{};
 
 		using animation_clips = std::array<const game::XAnimParts*, animation_slot_count>;
-		using animation_times = std::array<float, animation_slot_count>;
+
+		struct track_samples
+		{
+			animation_clips clips{};
+			std::array<float, animation_slot_count> times{};
+		};
 
 		struct animation_state
 		{
@@ -229,9 +234,18 @@ namespace viewmodel_animations
 			return std::clamp(1.0 + extra / step, 0.0, limit);
 		}
 
-		layer_interval layer_playback(const game::mp::playerState_s* ps, const int hand,
-			const void* tree, const animation_layer& settings, const std::int64_t elapsed)
+		layer_interval layer_playback(const game::mp::playerState_s* ps, const int hand, const void* tree,
+			const weapon_config& config, const unsigned int action, const std::int64_t elapsed)
 		{
+			// Accelerated sprint plays the loop clip during entry (MP 0x10426D).
+			const auto accelerated = action == sprint_in_action && game::mp::BG_IsSprintAccelerated(ps);
+			const auto it = config.layers.find(accelerated ? sprint_loop_action : action);
+			if (it == config.layers.end())
+			{
+				return {};
+			}
+
+			const auto& settings = it->second;
 			const auto* clip = get_clip(ps, hand, settings.slot);
 			if (!matches_clip(clip, settings.clip) || !std::isfinite(clip->framerate) || clip->framerate <= 0)
 			{
@@ -272,13 +286,46 @@ namespace viewmodel_animations
 			return layer_scale(interval, max_track_rate / fastest);
 		}
 
-		void sample_tracks(playback_controls& input, animation_clips& clips, const std::int64_t elapsed,
-			animation_times& times, const layer_interval& interval, const int time, const bool can_sample)
+		void bind_tracks(playback_controls& input, const std::shared_ptr<const weapon_config>& config)
 		{
-			const auto scale = track_scale(input, clips, interval);
+			input = {config};
+			if (!config)
+			{
+				return;
+			}
+
+			for (const auto& [slot, name] : config->tracks)
+			{
+				input.tracks.emplace(name, playback{slot});
+			}
+		}
+
+		void advance_one_shot(playback& track, const int time, const std::int64_t elapsed)
+		{
+			// Keep the final pose for one update, then release the slot.
+			if (!track.can_play || track.position >= 1.0 || elapsed < 0)
+			{
+				track.command = playback_command::clear;
+				track.position = 0;
+				return;
+			}
+
+			if (!track.start_time)
+			{
+				track.start_time = time;
+			}
+
+			const auto age = static_cast<double>(time) - *track.start_time;
+			track.position = std::min(1.0, age * track.clip->framerate / (1000.0 * track.clip->numframes));
+		}
+
+		void sample_tracks(playback_controls& input, track_samples& samples, const layer_interval& interval,
+			const int time, const std::int64_t elapsed, const bool can_sample)
+		{
+			const auto scale = track_scale(input, samples.clips, interval);
 			for (auto& [name, track] : input.tracks)
 			{
-				const auto* clip = clips[track.slot];
+				const auto* clip = samples.clips[track.slot];
 				if (track.clip != clip)
 				{
 					track = {track.slot, clip};
@@ -286,23 +333,10 @@ namespace viewmodel_animations
 
 				const bool visible = !interval.layer || interval.layer->tracks.test(track.slot);
 				track.can_play = can_sample && visible && clip && std::isfinite(clip->framerate) && clip->framerate > 0;
-				if (track.command == playback_command::play && (!track.can_play || track.position >= 1.0 || elapsed < 0))
-				{
-					track.command = playback_command::clear;
-					track.position = 0;
-				}
-
-				if (track.command == playback_command::clear)
-				{
-					clips[track.slot] = nullptr;
-					continue;
-				}
 
 				if (track.command == playback_command::play)
 				{
-					track.start_time = track.start_time.value_or(time);
-					const auto age = static_cast<double>(time) - *track.start_time;
-					track.position = std::min(1.0, age * clip->framerate / (1000.0 * clip->numframes));
+					advance_one_shot(track, time, elapsed);
 				}
 				else if (track.rate && elapsed > 0)
 				{
@@ -311,12 +345,33 @@ namespace viewmodel_animations
 					track.position -= std::floor(track.position);
 				}
 
-				if (!visible)
+				if (!visible || track.command == playback_command::clear)
 				{
-					clips[track.slot] = nullptr;
+					samples.clips[track.slot] = nullptr;
+					continue;
 				}
 
-				times[track.slot] = static_cast<float>(track.position);
+				samples.times[track.slot] = static_cast<float>(track.position);
+			}
+		}
+
+		void apply_samples(animation_state& animation, game::DObj* model, const game::mp::playerState_s* ps,
+			const int hand, const track_samples& samples)
+		{
+			const auto& [clips, times] = samples;
+			for (unsigned int slot = 0; slot < clips.size(); ++slot)
+			{
+				auto& applied = animation.applied[slot];
+				if (clips[slot])
+				{
+					game::mp::XAnimSetGoalWeight(model, slot, 1.0f, 0.0f, 0.0f, {}, 0, 0);
+					game::mp::XAnimSetTime(animation.tree, slot, times[slot]);
+					applied = clips[slot];
+				}
+				else if (applied && std::exchange(applied, nullptr) == get_clip(ps, hand, slot))
+				{
+					game::mp::XAnimSetGoalWeight(model, slot, 0.0f, 0.0f, 0.0f, {}, 0, 0);
+				}
 			}
 		}
 
@@ -348,46 +403,31 @@ namespace viewmodel_animations
 			const auto action = ps->weaponState[hand].weapAnim & ~toggle_bit;
 			const auto current = viewmodel.weapAnim & ~toggle_bit;
 			const bool idle = action <= 1 && (current <= 1 || viewmodel.weapAnim == no_animation);
-			const bool available = idle || (playback_action(action) && playback_action(current));
+			const bool unrestricted = idle || (playback_action(action) && playback_action(current));
 
-			layer_interval interval;
-			if (config && !available && action == current)
-			{
-				// Accelerated sprint plays the loop clip during entry (MP 0x10426D).
-				const auto accelerated = action == sprint_in_action && game::mp::BG_IsSprintAccelerated(ps);
-				const auto it = config->layers.find(accelerated ? sprint_loop_action : action);
-				if (it != config->layers.end())
-				{
-					interval = layer_playback(ps, hand, tree, it->second, elapsed);
-				}
-			}
+			auto interval = config && !unrestricted && action == current
+				? layer_playback(ps, hand, tree, *config, action, elapsed)
+				: layer_interval{};
+			track_samples samples{config ? resolve_tracks(ps, hand, *config) : animation_clips{}};
 
-			auto clips = config ? resolve_tracks(ps, hand, *config) : animation_clips{};
-			animation_times times{};
 			{
 				const auto lock = lock_playback();
-				auto& input = controls[local_client][hand];
+				// A mod change can invalidate the clips while the engine resolves them.
 				if (state.generation != active_generation)
 				{
 					config.reset();
 					interval = {};
-					clips = {};
+					samples = {};
 				}
 
+				auto& input = controls[local_client][hand];
 				if (restart || config != input.config)
 				{
-					input = {config};
-					if (config)
-					{
-						for (const auto& [slot, name] : config->tracks)
-						{
-							input.tracks.emplace(name, playback{slot});
-						}
-					}
+					bind_tracks(input, config);
 				}
 
-				animation.sampled_last_update = available || interval.layer;
-				sample_tracks(input, clips, elapsed, times, interval, cg->time, animation.sampled_last_update);
+				animation.sampled_last_update = unrestricted || interval.layer;
+				sample_tracks(input, samples, interval, cg->time, elapsed, animation.sampled_last_update);
 			}
 
 			if (!same_model)
@@ -398,10 +438,11 @@ namespace viewmodel_animations
 			if (current == aimed_rechamber_action || state.release.model)
 			{
 				animation.applied[ads_rechamber] = nullptr;
-				clips[ads_rechamber] = nullptr;
+				samples.clips[ads_rechamber] = nullptr;
 			}
 
-			animation.model = config || (same_model && !available) ? model : nullptr;
+			// Keep the binding until a native action allows us to clear the last applied weights.
+			animation.model = config || (same_model && !unrestricted) ? model : nullptr;
 			animation.tree = tree;
 			animation.weapon_id = weapon_id;
 			animation.player = ps->clientNum;
@@ -421,20 +462,7 @@ namespace viewmodel_animations
 				}
 			}
 
-			for (unsigned int slot = 0; slot < clips.size(); ++slot)
-			{
-				auto& applied = animation.applied[slot];
-				if (clips[slot])
-				{
-					game::mp::XAnimSetGoalWeight(model, slot, 1.0f, 0.0f, 0.0f, {}, 0, 0);
-					game::mp::XAnimSetTime(tree, slot, times[slot]);
-					applied = clips[slot];
-				}
-				else if (applied && std::exchange(applied, nullptr) == get_clip(ps, hand, slot))
-				{
-					game::mp::XAnimSetGoalWeight(model, slot, 0.0f, 0.0f, 0.0f, {}, 0, 0);
-				}
-			}
+			apply_samples(animation, model, ps, hand, samples);
 		}
 
 		void update_viewmodel_hand(const int local_client, game::mp::cg_t* cg, const int hand)
@@ -532,6 +560,7 @@ namespace viewmodel_animations
 				return;
 			}
 
+			// The engine skips inactive hands, and may skip both when no weapon is equipped.
 			for (int hand = 0; hand < 2; ++hand)
 			{
 				auto& state = hands[local_client][hand];
