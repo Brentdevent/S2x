@@ -759,7 +759,7 @@ namespace sustained_fire
 
 				const bool visible = !interval.layer || interval.layer->tracks.test(track.slot);
 				track.can_play = can_sample && visible && clip && std::isfinite(clip->framerate) && clip->framerate > 0;
-				if (track.command == playback_command::play && (!track.can_play || track.position >= 1.0))
+				if (track.command == playback_command::play && (!track.can_play || track.position >= 1.0 || elapsed < 0))
 				{
 					track.command = playback_command::clear;
 					track.position = 0;
@@ -815,7 +815,7 @@ namespace sustained_fire
 			const auto elapsed = static_cast<std::int64_t>(cg->time) - animation.last_time;
 			const bool same_model = model && model == animation.model && tree && tree == animation.tree &&
 				weapon_id == animation.weapon_id;
-			const bool restart = reset || !same_model || ps->clientNum != animation.player || elapsed < 0;
+			const bool restart = reset || !same_model || ps->clientNum != animation.player;
 			const auto action = ps->weaponState[hand].weapAnim & ~toggle_bit;
 			const auto current = viewmodel.weapAnim & ~toggle_bit;
 			const bool idle = action <= 1 && (current <= 1 || viewmodel.weapAnim == no_animation);
