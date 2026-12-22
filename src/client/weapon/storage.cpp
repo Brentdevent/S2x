@@ -339,6 +339,18 @@ namespace weapon
 		return false;
 	}
 
+	bool check_animation_clips()
+	{
+		// Both animation components validate this same call during post_unpack.
+		static const bool valid = check_call(0x3BFE18, game::mp::BG_HasWeaponAnim.get());
+		return valid;
+	}
+
+	bool alternate_mode(const game::mp::playerState_s* ps)
+	{
+		return (ps->weapFlags & 0x4000) != 0;
+	}
+
 	void set_obituary_weapon_count(const unsigned int count)
 	{
 		// Kill-feed events without a weapon start at the slot limit. Keep the same base as
