@@ -15,7 +15,6 @@ namespace weapon
 
 	const char* registered_weapon_name(unsigned int id);
 	bool check_call(std::uint32_t site, const void* target);
-	bool check_animation_clips();
 	bool alternate_mode(const game::mp::playerState_s* ps);
 	bool expand_storage(bool dedicated);
 	void set_obituary_weapon_count(unsigned int count);

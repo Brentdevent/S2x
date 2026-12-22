@@ -27,7 +27,6 @@ namespace viewmodel_animations
 
 		std::atomic_uint active_generation{};
 		std::atomic_bool has_reservations{};
-		bool sampling_available{};
 
 		enum class playback_command
 		{
@@ -565,7 +564,7 @@ namespace viewmodel_animations
 					idle && !reset, duration);
 			}
 
-			if (sampling_available && (has_reservations || state.animation.model))
+			if (has_reservations || state.animation.model)
 			{
 				state.updated = true;
 				update_animations(state, local_client, cg, hand, viewmodel, weapon_id, reset);
@@ -605,7 +604,7 @@ namespace viewmodel_animations
 		bool set_playback(const float local_client, const std::string& clip, const playback_command command,
 			const float value = 0.0f)
 		{
-			if (!sampling_available || (local_client != 0 && local_client != 1) || clip.empty() || !std::isfinite(value) ||
+			if ((local_client != 0 && local_client != 1) || clip.empty() || !std::isfinite(value) ||
 				(command == playback_command::time && (value < 0 || value > 1)) ||
 				(command == playback_command::rate && std::abs(value) > max_track_rate))
 			{
@@ -684,30 +683,10 @@ namespace viewmodel_animations
 				return;
 			}
 
-			const auto viewmodel = weapon::check_animation_clips() &&
-				weapon::check_call(0x5D532, game::mp::CG_UpdateViewmodelHand.get()) &&
-				weapon::check_call(0xE3D4A, game::mp::XAnimSetGoalWeight.get()) &&
-				weapon::check_call(0x1039E4, game::mp::BG_GetViewmodelWeapon.get()) &&
-				weapon::check_call(0x3AEF1E, game::mp::BG_GetWeaponAnim.get());
-
 			ui_scripting::on_start(install_lua_api);
 
-			if (!viewmodel)
-			{
-				return;
-			}
-
-			sampling_available = weapon::check_call(0xFC73F, game::mp::DObjGetTree.get()) &&
-				weapon::check_call(0xFC74D, game::mp::XAnimSetTime.get()) &&
-				weapon::check_call(0x49DE9, game::mp::CG_UpdateViewmodels.get()) &&
-				weapon::check_call(0x699F1, game::mp::CG_UpdateViewmodels.get());
-
-			if (sampling_available)
-			{
-				utils::hook::call(0x49DE9_g, update_viewmodels);
-				utils::hook::call(0x699F1_g, update_viewmodels);
-			}
-
+			utils::hook::call(0x49DE9_g, update_viewmodels);
+			utils::hook::call(0x699F1_g, update_viewmodels);
 			utils::hook::call(0x5D532_g, update_viewmodel_hand);
 		}
 	};

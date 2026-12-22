@@ -1,7 +1,6 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
-#include "console/console.hpp"
 #include "game/game.hpp"
 #include "weapon/animation_config.hpp"
 #include "weapon/storage.hpp"
@@ -57,18 +56,6 @@ namespace sustained_fire
 			return game::mp::BG_HasWeaponAnim(ps, anim, hand, false) ? bullet : type;
 		}
 
-		bool check_layout(const std::uint32_t site, const std::span<const std::uint8_t> expected)
-		{
-			const auto* code = reinterpret_cast<const void*>(game::relocate(site));
-			if (std::memcmp(code, expected.data(), expected.size()) == 0)
-			{
-				return true;
-			}
-
-			console::warn("Unexpected beam surface effect layout at 0x%X.\n", site);
-			return false;
-		}
-
 		void select_surface_effect(utils::hook::assembler& a)
 		{
 			const auto skip_residue = a.new_label();
@@ -99,29 +86,17 @@ namespace sustained_fire
 	public:
 		void post_unpack() override
 		{
-			constexpr std::uint8_t select[] = {0x4D, 0x85, 0xF6, 0x0F, 0x84, 0xB7, 0, 0, 0, 0x4C, 0x8D, 0xBB, 0xD0, 0, 0, 0};
-			constexpr std::uint8_t contact[] = {0x48, 0x8B, 0x53, 0x20, 0x48, 0x83, 0xBA, 0, 2, 0, 0, 0};
-
-			const auto client = !game::environment::is_dedicated();
-			const auto surface = client && check_layout(0x158265, select) && check_layout(0x158325, contact);
-			const auto reload = weapon::check_animation_clips() &&
-				weapon::check_call(0x3AECDB, game::mp::BG_GetWeaponType.get()) &&
-				weapon::check_call(0x3BF458, game::mp::BG_GetReloadAnim.get());
-
-			if (surface)
+			if (!game::environment::is_dedicated())
 			{
 				utils::hook::jump(0x158265_g, utils::hook::assemble(select_surface_effect));
 			}
 
-			if (reload)
+			utils::hook::call(0x3AECDB_g, utils::hook::assemble([](utils::hook::assembler& a)
 			{
-				utils::hook::call(0x3AECDB_g, utils::hook::assemble([](utils::hook::assembler& a)
-				{
-					a.mov(r8, rsi);
-					a.mov(r9d, r15d);
-					a.jmp(reinterpret_cast<void*>(empty_reload_type));
-				}));
-			}
+				a.mov(r8, rsi);
+				a.mov(r9d, r15d);
+				a.jmp(reinterpret_cast<void*>(empty_reload_type));
+			}));
 		}
 	};
 }
