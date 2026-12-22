@@ -803,10 +803,12 @@ namespace game
 		const char* name;
 		char __pad8[0xE - 0x8];
 		std::uint16_t numframes;
-		char __pad10[0x3C - 0x10];
+		std::uint8_t flags;
+		char __pad11[0x3C - 0x11];
 		float framerate;
 	};
 	static_assert(offsetof(XAnimParts, numframes) == 0xE);
+	static_assert(offsetof(XAnimParts, flags) == 0x10);
 	static_assert(offsetof(XAnimParts, framerate) == 0x3C);
 
 	struct FxEffectDef

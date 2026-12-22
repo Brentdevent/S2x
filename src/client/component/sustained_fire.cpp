@@ -54,7 +54,6 @@ namespace sustained_fire
 		constexpr unsigned int reload_end = 25;
 		constexpr unsigned int hybrid_on = 48;
 		constexpr unsigned int hybrid_off = 49;
-		constexpr unsigned int sprint_loop = 52;
 		constexpr unsigned int ads_rechamber = 63;
 		constexpr unsigned int multiple_reload = 90;
 		constexpr unsigned int fast_multiple_reload = 98;
@@ -212,6 +211,8 @@ namespace sustained_fire
 		constexpr unsigned int ads_fire = 7;
 		constexpr unsigned int ads_lastshot = 8;
 		constexpr unsigned int aimed_rechamber_action = 9;
+		constexpr unsigned int sprint_in_action = 40;
+		constexpr unsigned int sprint_loop_action = 42;
 		constexpr unsigned int toggle_bit = 0x80;
 		constexpr unsigned int no_animation = ~0u;
 
@@ -390,8 +391,8 @@ namespace sustained_fire
 				{"INSPECTION", {26, 40}},
 				{"QUICK_RAISE", {37, 44}},
 				{"EMPTY_RAISE", {39, 46}},
-				{"SPRINT_IN", {40, 50}},
-				{"SPRINT_LOOP", {42, sprint_loop}},
+				{"SPRINT_IN", {sprint_in_action, 50}},
+				{"SPRINT_LOOP", {sprint_loop_action, 52}},
 				{"SPRINT_OUT", {43, 53}}
 			};
 
@@ -661,20 +662,30 @@ namespace sustained_fire
 			return it == active.viewmodels.end() ? nullptr : it->second;
 		}
 
+		struct layer_interval
+		{
+			const animation_layer* layer{};
+			double time{};
+			double step{};
+			bool loop{};
+		};
+
 		// Integrate each smooth transition over the upcoming clip interval. The engine advances
 		// the native clip after the hand update, so a long frame must use the same step as the base rate.
-		double layer_scale(const animation_layer& settings, const double time, const double step, const double limit)
+		double layer_scale(const layer_interval& interval, const double limit)
 		{
-			auto [start, value] = settings.rate_scale.front();
+			const auto& [layer, time, step, loop] = interval;
+			const auto& curve = layer->rate_scale;
+			auto [start, value] = curve.front();
 			value = std::min(value, limit);
-			// A frame can cross the end of the sprint loop. Count each full cycle before the remaining fraction.
-			const auto cycles = settings.slot == sprint_loop && time < 1.0 ? std::floor(time + step) : 0.0;
+
+			const auto cycles = loop && time < 1.0 ? std::floor(time + step) : 0.0;
 			const auto end_time = std::min(1.0, time + step - cycles);
 			double extra = (value - 1.0) * (cycles + end_time - time);
-			for (std::size_t i = 1; i < settings.rate_scale.size(); ++i)
+			for (std::size_t i = 1; i < curve.size(); ++i)
 			{
-				const auto end = settings.rate_scale[i].first;
-				const auto next = std::min(settings.rate_scale[i].second, limit);
+				const auto end = curve[i].first;
+				const auto next = std::min(curve[i].second, limit);
 
 				// Integral of smoothstep, including the constant part after the transition.
 				const auto integral = [start, end](const double x)
@@ -690,13 +701,6 @@ namespace sustained_fire
 
 			return std::clamp(1.0 + extra / step, 0.0, limit);
 		}
-
-		struct layer_interval
-		{
-			const animation_layer* layer{};
-			double time{};
-			double step{};
-		};
 
 		layer_interval layer_playback(const game::mp::playerState_s* ps, const int hand,
 			const void* tree, const animation_layer& settings, const std::int64_t elapsed)
@@ -717,7 +721,7 @@ namespace sustained_fire
 			}
 
 			const auto step = static_cast<double>(elapsed) * rate * clip->framerate / (1000.0 * clip->numframes);
-			return layer_interval{&settings, time, step};
+			return layer_interval{&settings, time, step, (clip->flags & 1) != 0};
 		}
 
 		// Limit the keys together before integrating to preserve relative rates across frame sizes.
@@ -738,7 +742,7 @@ namespace sustained_fire
 				}
 			}
 
-			return layer_scale(settings, interval.time, interval.step, max_track_rate / fastest);
+			return layer_scale(interval, max_track_rate / fastest);
 		}
 
 		void sample_tracks(playback_controls& input, animation_clips& clips, const std::int64_t elapsed,
@@ -807,7 +811,9 @@ namespace sustained_fire
 			layer_interval interval;
 			if (config && !available && action == current)
 			{
-				const auto it = config->layers.find(action);
+				// Accelerated sprint plays the loop clip during entry (MP 0x10426D).
+				const auto accelerated = action == sprint_in_action && game::mp::BG_IsSprintAccelerated(ps);
+				const auto it = config->layers.find(accelerated ? sprint_loop_action : action);
 				if (it != config->layers.end())
 				{
 					interval = layer_playback(ps, hand, tree, it->second, elapsed);
