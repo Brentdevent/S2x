@@ -339,6 +339,11 @@ namespace weapon
 		return false;
 	}
 
+	bool alternate_mode(const game::mp::playerState_s* ps)
+	{
+		return (ps->weapFlags & 0x4000) != 0;
+	}
+
 	void set_obituary_weapon_count(const unsigned int count)
 	{
 		// Kill-feed events without a weapon start at the slot limit. Keep the same base as
