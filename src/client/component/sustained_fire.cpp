@@ -59,11 +59,16 @@ namespace sustained_fire
 		constexpr unsigned int fast_multiple_reload = 98;
 
 		constexpr std::array surfaces = {"floor", "ceiling", "wall"};
-		profile active;
-		std::shared_mutex mutex;
-		std::atomic_uint viewmodel_profile{};
-		std::atomic_bool animations_enabled{};
+		std::shared_mutex profile_mutex;
+		profile active_profile;
+		std::atomic_uint active_generation{};
+		std::atomic_bool has_reservations{};
 		bool sampling_available{};
+
+		std::lock_guard<std::shared_mutex> lock_playback()
+		{
+			return std::lock_guard(profile_mutex);
+		}
 
 		bool is_asset_name(const rapidjson::Value& value)
 		{
@@ -185,7 +190,6 @@ namespace sustained_fire
 
 		bool has_animation(const asset_names& names, const char* name, const bool alternate)
 		{
-			std::shared_lock lock(mutex);
 			if (names.empty() || !name || !*name)
 			{
 				return false;
@@ -194,33 +198,51 @@ namespace sustained_fire
 			return alternate ? names.contains(std::string(name) + ":alt") : names.contains(name);
 		}
 
+		std::optional<std::string> get_surface_effect(const char* beam_name, const unsigned int surface)
+		{
+			if (!beam_name || surface >= surfaces.size())
+			{
+				return std::nullopt;
+			}
+
+			std::shared_lock lock(profile_mutex);
+			const auto beam = active_profile.surface_effects.find(beam_name);
+			if (beam == active_profile.surface_effects.end())
+			{
+				return std::nullopt;
+			}
+
+			return beam->second[surface];
+		}
+
+		bool has_empty_reload(const char* name, const bool alternate)
+		{
+			std::shared_lock lock(profile_mutex);
+			return has_animation(active_profile.empty_reload, name, alternate);
+		}
+
+		bool has_aimed_release(const char* name, const bool alternate)
+		{
+			std::shared_lock lock(profile_mutex);
+			return has_animation(active_profile.aimed_release, name, alternate);
+		}
+
 		const game::FxEffectDef* surface_effect(const char* beam_name, const unsigned int surface,
 			const game::FxEffectDef* stock_effect)
 		{
-			if (!beam_name || surface >= surfaces.size())
+			const auto name = get_surface_effect(beam_name, surface);
+			if (!name)
 			{
 				return stock_effect;
 			}
 
-			std::string name;
-			{
-				std::shared_lock lock(mutex);
-				const auto beam = active.surface_effects.find(beam_name);
-				if (beam == active.surface_effects.end() || !beam->second[surface])
-				{
-					return stock_effect;
-				}
-
-				name = *beam->second[surface];
-			}
-
-			if (name.empty())
+			if (name->empty())
 			{
 				return nullptr;
 			}
 
-			const auto effect = game::DB_FindXAssetHeader(game::ASSET_TYPE_FX, name.c_str(), false);
-			if (!effect.data || game::DB_IsXAssetDefault(game::ASSET_TYPE_FX, name.c_str()))
+			const auto effect = game::DB_FindXAssetHeader(game::ASSET_TYPE_FX, name->c_str(), false);
+			if (!effect.data || game::DB_IsXAssetDefault(game::ASSET_TYPE_FX, name->c_str()))
 			{
 				return stock_effect;
 			}
@@ -538,6 +560,7 @@ namespace sustained_fire
 			std::map<std::string, playback> tracks;
 		};
 
+		// Lua and hand updates share controls under the profile lock. Only the engine hooks touch hands.
 		std::array<std::array<playback_controls, 2>, 2> controls{};
 
 		using animation_clips = std::array<const game::XAnimParts*, animation_slot_count>;
@@ -564,7 +587,7 @@ namespace sustained_fire
 
 		struct hand_state
 		{
-			unsigned int profile{};
+			unsigned int generation{};
 			bool alternate{};
 			bool updated{};
 			release_animation release{};
@@ -572,6 +595,15 @@ namespace sustained_fire
 		};
 
 		hand_state hands[2][2]{};
+
+		void on_profile_changed(const bool aimed_release, const bool reservations)
+		{
+			static unsigned int generation{};
+
+			controls = {};
+			has_reservations = reservations;
+			active_generation = (aimed_release || reservations) ? ++generation : 0;
+		}
 
 		bool alternate_mode(const game::mp::playerState_s* ps)
 		{
@@ -589,7 +621,7 @@ namespace sustained_fire
 			}
 
 			const auto* name = weapon::registered_weapon_name(weapon->weaponIdx);
-			if (!has_animation(active.empty_reload, name, alternate) || alternate_mode(ps) != alternate)
+			if (!has_empty_reload(name, alternate) || alternate_mode(ps) != alternate)
 			{
 				return type;
 			}
@@ -602,7 +634,7 @@ namespace sustained_fire
 			const int hand, const bool alternate)
 		{
 			const auto* name = weapon::registered_weapon_name(weapon_id);
-			if (!has_animation(active.aimed_release, name, alternate) ||
+			if (!has_aimed_release(name, alternate) ||
 				!game::mp::BG_HasWeaponAnim(ps, ads_rechamber, hand, false))
 			{
 				return 0.0;
@@ -688,17 +720,17 @@ namespace sustained_fire
 			return clips;
 		}
 
-		std::shared_ptr<const viewmodel_animations> get_animations(const unsigned short weapon_id, const bool alternate)
+		std::shared_ptr<const viewmodel_animations> get_viewmodel(const char* name, const bool alternate)
 		{
-			const auto* name = weapon::registered_weapon_name(weapon_id);
 			if (!name || !*name)
 			{
 				return {};
 			}
 
-			std::shared_lock lock(mutex);
-			const auto it = alternate ? active.viewmodels.find(std::string(name) + ":alt") : active.viewmodels.find(name);
-			return it == active.viewmodels.end() ? nullptr : it->second;
+			std::shared_lock lock(profile_mutex);
+			const auto& viewmodels = active_profile.viewmodels;
+			const auto it = alternate ? viewmodels.find(std::string(name) + ":alt") : viewmodels.find(name);
+			return it == viewmodels.end() ? nullptr : it->second;
 		}
 
 		struct layer_interval
@@ -839,7 +871,9 @@ namespace sustained_fire
 			auto* model = viewmodel.model;
 			const auto* ps = &cg->predictedPlayerState;
 			const bool playing = model && weapon_id && ps->health != 0 && (ps->flags & 0xC000) == 0x8000;
-			auto config = playing ? get_animations(weapon_id, state.alternate) : nullptr;
+			auto config = playing
+				? get_viewmodel(weapon::registered_weapon_name(weapon_id), state.alternate)
+				: nullptr;
 			if (!config && !animation.model)
 			{
 				return;
@@ -875,9 +909,9 @@ namespace sustained_fire
 			auto clips = config ? resolve_tracks(ps, hand, *config) : animation_clips{};
 			animation_times times{};
 			{
-				std::unique_lock lock(mutex);
+				const auto lock = lock_playback();
 				auto& input = controls[local_client][hand];
-				if (state.profile != viewmodel_profile)
+				if (state.generation != active_generation)
 				{
 					config.reset();
 					interval = {};
@@ -956,8 +990,8 @@ namespace sustained_fire
 			}
 
 			auto& state = hands[local_client][hand];
-			const auto profile = viewmodel_profile.load();
-			if (!profile && !state.release.model && !state.animation.model)
+			const auto generation = active_generation.load();
+			if (!generation && !state.release.model && !state.animation.model)
 			{
 				game::mp::CG_UpdateViewmodelHand(local_client, cg, hand);
 				return;
@@ -970,11 +1004,11 @@ namespace sustained_fire
 			const auto previous = viewmodel.weapAnim & ~toggle_bit;
 			const bool idle = (ps->weaponState[hand].weapAnim & ~toggle_bit) <= 1;
 			const bool alternate = alternate_mode(ps);
-			const bool same_profile = std::exchange(state.profile, profile) == profile;
+			const bool same_profile = std::exchange(state.generation, generation) == generation;
 			const bool same_mode = std::exchange(state.alternate, alternate) == alternate;
 
 			double duration = 0.0;
-			if (profile && idle && same_mode && (previous == ads_fire || previous == ads_lastshot) &&
+			if (generation && idle && same_mode && (previous == ads_fire || previous == ads_lastshot) &&
 				weapon_id && weapon_id == cg->previousWeapon.weaponIdx)
 			{
 				duration = release_duration(ps, weapon_id, hand, alternate);
@@ -1026,7 +1060,7 @@ namespace sustained_fire
 				release = {model, weapon_id, cg->time, duration};
 			}
 
-			if (sampling_available && (animations_enabled || state.animation.model))
+			if (sampling_available && (has_reservations || state.animation.model))
 			{
 				state.updated = true;
 				update_animations(state, local_client, cg, hand, viewmodel, weapon_id, !same_profile || !same_mode);
@@ -1045,20 +1079,20 @@ namespace sustained_fire
 			for (int hand = 0; hand < 2; ++hand)
 			{
 				auto& state = hands[local_client][hand];
-				if (std::exchange(state.updated, false) || !state.profile || !state.animation.model)
+				if (std::exchange(state.updated, false) || !state.generation || !state.animation.model)
 				{
 					continue;
 				}
 
-				std::unique_lock lock(mutex);
+				const auto lock = lock_playback();
 				controls[local_client][hand] = {};
-				state.profile = 0;
+				state.generation = 0;
 			}
 		}
 
 		void reset_playback()
 		{
-			std::unique_lock lock(mutex);
+			const auto lock = lock_playback();
 			controls = {};
 		}
 
@@ -1073,7 +1107,7 @@ namespace sustained_fire
 			}
 
 			bool matched = false;
-			std::unique_lock lock(mutex);
+			const auto lock = lock_playback();
 			for (auto& hand : controls[static_cast<int>(local_client)])
 			{
 				const auto it = hand.tracks.find(clip);
@@ -1184,15 +1218,13 @@ namespace sustained_fire
 		return result;
 	}
 
-	void set_profile(profile value)
+	void load_profile(const rapidjson::Value* metadata, void (*on_change)(bool, bool))
 	{
-		static unsigned int generation{};
-		std::unique_lock lock(mutex);
-		active = std::move(value);
-		controls = {};
+		auto next = metadata ? read_profile(*metadata) : profile{};
 
-		animations_enabled = !active.viewmodels.empty();
-		viewmodel_profile = active.aimed_release.empty() && active.viewmodels.empty() ? 0 : ++generation;
+		std::lock_guard lock(profile_mutex);
+		active_profile = std::move(next);
+		on_change(!active_profile.aimed_release.empty(), !active_profile.viewmodels.empty());
 	}
 
 	class component final : public multiplayer_component
@@ -1202,7 +1234,7 @@ namespace sustained_fire
 		{
 			mods::on_mod_changed([](const rapidjson::Value* metadata)
 			{
-				set_profile(metadata ? read_profile(*metadata) : profile{});
+				load_profile(metadata, on_profile_changed);
 			});
 		}
 
