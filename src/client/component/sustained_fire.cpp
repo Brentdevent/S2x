@@ -162,6 +162,27 @@ namespace sustained_fire
 			return true;
 		}
 
+		profile read_sustained_fire(const rapidjson::Value& metadata)
+		{
+			const auto it = metadata.FindMember("sustainedFire");
+			if (it == metadata.MemberEnd())
+			{
+				return {};
+			}
+
+			profile result;
+			const auto& section = it->value;
+			if (!section.IsObject() || !read_surfaces(section, result) ||
+				!read_names(section, "emptyReload", result.empty_reload) ||
+				!read_names(section, "aimedRelease", result.aimed_release))
+			{
+				console::warn("[Mods] Invalid sustainedFire settings in meta.json.\n");
+				return {};
+			}
+
+			return result;
+		}
+
 		bool has_animation(const asset_names& names, const char* name, const bool alternate)
 		{
 			std::shared_lock lock(mutex);
@@ -304,6 +325,34 @@ namespace sustained_fire
 			return !clips.empty() && count == object.MemberCount();
 		}
 
+		bool read_rate_scale(const rapidjson::Value& curve, animation_layer& layer)
+		{
+			if (!curve.IsArray() || curve.Empty() || curve.Size() > 16)
+			{
+				return false;
+			}
+
+			for (const auto& key : curve.GetArray())
+			{
+				if (!key.IsArray() || key.Size() != 2 || !key[0].IsNumber() || !key[1].IsNumber())
+				{
+					return false;
+				}
+
+				const auto time = key[0].GetDouble();
+				const auto scale = key[1].GetDouble();
+				if (!(time >= 0 && time <= 1 && scale >= 0 && scale <= max_track_rate) ||
+					(!layer.rate_scale.empty() && time <= layer.rate_scale.back().first))
+				{
+					return false;
+				}
+
+				layer.rate_scale.emplace_back(time, scale);
+			}
+
+			return true;
+		}
+
 		bool read_layer(const rapidjson::Value& object, const viewmodel_animations& config, animation_layer& result)
 		{
 			if (!object.IsObject())
@@ -350,30 +399,7 @@ namespace sustained_fire
 				return object.MemberCount() == 2;
 			}
 
-			if (object.MemberCount() != 3 || !curve->value.IsArray() || curve->value.Empty() || curve->value.Size() > 16)
-			{
-				return false;
-			}
-
-			for (const auto& key : curve->value.GetArray())
-			{
-				if (!key.IsArray() || key.Size() != 2 || !key[0].IsNumber() || !key[1].IsNumber())
-				{
-					return false;
-				}
-
-				const auto time = key[0].GetDouble();
-				const auto scale = key[1].GetDouble();
-				if (!(time >= 0 && time <= 1 && scale >= 0 && scale <= max_track_rate) ||
-					(!result.rate_scale.empty() && time <= result.rate_scale.back().first))
-				{
-					return false;
-				}
-
-				result.rate_scale.emplace_back(time, scale);
-			}
-
-			return true;
+			return object.MemberCount() == 3 && read_rate_scale(curve->value, result);
 		}
 
 		bool read_layers(const rapidjson::Value& object, viewmodel_animations& config)
@@ -1142,20 +1168,7 @@ namespace sustained_fire
 			return {};
 		}
 
-		profile result;
-		const auto it = metadata.FindMember("sustainedFire");
-		if (it != metadata.MemberEnd())
-		{
-			const auto& section = it->value;
-			if (!section.IsObject() || !read_surfaces(section, result) ||
-				!read_names(section, "emptyReload", result.empty_reload) ||
-				!read_names(section, "aimedRelease", result.aimed_release))
-			{
-				console::warn("[Mods] Invalid sustainedFire settings in meta.json.\n");
-				result = {};
-			}
-		}
-
+		auto result = read_sustained_fire(metadata);
 		auto layers = read_layer_settings(metadata);
 		const auto animations = metadata.FindMember("viewmodelAnimations");
 		if (animations != metadata.MemberEnd() && !read_viewmodels(animations->value, result, layers))
