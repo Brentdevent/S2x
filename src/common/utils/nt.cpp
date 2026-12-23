@@ -1,5 +1,6 @@
 #include "nt.hpp"
 
+#include <cstring>
 #include <lmcons.h>
 #include <winternl.h>
 
@@ -362,6 +363,26 @@ namespace utils::nt
 		}
 
 		return std::string(best_name);
+	}
+
+	bool rename_file(const HANDLE handle, const std::filesystem::path& destination, const rename_mode mode)
+	{
+		const auto bytes = destination.native().size() * sizeof(wchar_t);
+		std::vector<unsigned char> buffer(sizeof(FILE_RENAME_INFO) + bytes);
+		auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+		info->FileNameLength = static_cast<DWORD>(bytes);
+		std::memcpy(info->FileName, destination.c_str(), bytes);
+
+		if (mode == rename_mode::replace_read_only)
+		{
+			// FILE_RENAME_IGNORE_READONLY_ATTRIBUTE is documented in the WDK, but omitted from WinBase.h.
+			constexpr DWORD ignore_read_only = 0x40;
+			info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | ignore_read_only;
+			return SetFileInformationByHandle(handle, FileRenameInfoEx, info, static_cast<DWORD>(buffer.size())) != FALSE;
+		}
+
+		info->ReplaceIfExists = mode == rename_mode::replace;
+		return SetFileInformationByHandle(handle, FileRenameInfo, info, static_cast<DWORD>(buffer.size())) != FALSE;
 	}
 
 	registry_key open_or_create_registry_key(const HKEY base, const std::string& input)

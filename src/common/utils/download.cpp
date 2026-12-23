@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cstring>
 #include <exception>
 #include <format>
 #include <limits>
@@ -21,7 +20,6 @@
 #include <system_error>
 #include <thread>
 #include <utility>
-#include <vector>
 
 #ifdef min
 #undef min
@@ -59,20 +57,6 @@ namespace utils::download
 			}
 
 			return result;
-		}
-
-		bool rename_file(const HANDLE handle, const std::filesystem::path& destination, const bool read_only)
-		{
-			const auto bytes = destination.native().size() * sizeof(wchar_t);
-			std::vector<unsigned char> buffer(sizeof(FILE_RENAME_INFO) + bytes);
-			auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
-			// FILE_RENAME_IGNORE_READONLY_ATTRIBUTE is documented in the WDK, but omitted from WinBase.h.
-			constexpr DWORD ignore_read_only = 0x40;
-			info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | (read_only ? ignore_read_only : 0);
-			info->FileNameLength = static_cast<DWORD>(bytes);
-			std::memcpy(info->FileName, destination.c_str(), bytes);
-			return SetFileInformationByHandle(handle, read_only ? FileRenameInfoEx : FileRenameInfo,
-				info, static_cast<DWORD>(buffer.size())) != FALSE;
 		}
 
 		struct cache_file
@@ -165,7 +149,7 @@ namespace utils::download
 				const auto read_only = attributes != INVALID_FILE_ATTRIBUTES
 					&& (attributes & FILE_ATTRIBUTE_READONLY)
 					&& !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
-				if (read_only && rename_file(handle, path, true))
+				if (read_only && nt::rename_file(handle, path, nt::rename_mode::replace_read_only))
 				{
 					temporary.clear();
 					return;
@@ -178,7 +162,7 @@ namespace utils::download
 					throw std::runtime_error("Could not replace a read-only file in the content cache.");
 				}
 
-				if (!rename_file(handle, path, false))
+				if (!nt::rename_file(handle, path, nt::rename_mode::replace))
 				{
 					if (read_only)
 					{
