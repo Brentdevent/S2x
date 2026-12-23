@@ -263,6 +263,8 @@ namespace game
 	WEAK symbol<void(const char* value)> Scr_AddString{ 0x68FC30, 0x496360 };
 	WEAK symbol<void(const float* value)> Scr_AddVector{ 0x68FDE0 };
 	WEAK symbol<void(const float* start, const float* end, const Trace* trace)> Scr_AddTrace{ 0x59EA00 };
+	WEAK symbol<void()> Scr_MakeArray{ 0x6913B0 };
+	WEAK symbol<void()> Scr_AddArray{ 0x68F830 };
 	WEAK symbol<void(unsigned int stringValue)> Scr_AddArrayStringIndexed{ 0x68F880 };
 	WEAK symbol<void(void* ent)> Scr_AddEntity{ 0x5B8290 };
 	WEAK symbol<void(int value)> Scr_AddInt{ 0x68FB50, 0x496280 };

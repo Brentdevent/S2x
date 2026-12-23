@@ -130,40 +130,40 @@ namespace utils::nt
 
 		~handle()
 		{
-			if (*this)
-			{
-				CloseHandle(this->handle_);
-				this->handle_ = InvalidHandle;
-			}
+			this->reset();
 		}
 
 		handle(const handle&) = delete;
 		handle& operator=(const handle&) = delete;
 
 		handle(handle&& obj) noexcept
-			: handle()
+			: handle_(std::exchange(obj.handle_, InvalidHandle))
 		{
-			this->operator=(std::move(obj));
 		}
 
 		handle& operator=(handle&& obj) noexcept
 		{
 			if (this != &obj)
 			{
-				this->~handle();
-				this->handle_ = obj.handle_;
-				obj.handle_ = InvalidHandle;
+				this->reset(std::exchange(obj.handle_, InvalidHandle));
 			}
 
 			return *this;
 		}
 
-		handle& operator=(HANDLE h) noexcept
+		handle& operator=(const HANDLE h) noexcept
 		{
-			this->~handle();
-			this->handle_ = h;
-
+			this->reset(h);
 			return *this;
+		}
+
+		void reset(const HANDLE h = InvalidHandle) noexcept
+		{
+			const auto previous = std::exchange(this->handle_, h);
+			if (previous != InvalidHandle && previous != h)
+			{
+				CloseHandle(previous);
+			}
 		}
 
 		operator bool() const
@@ -180,6 +180,14 @@ namespace utils::nt
 		HANDLE handle_{InvalidHandle};
 	};
 
+	enum class rename_mode
+	{
+		no_replace,
+		replace,
+		replace_read_only,
+	};
+
+	bool rename_file(HANDLE handle, const std::filesystem::path& destination, rename_mode mode);
 
 	class registry_key
 	{
