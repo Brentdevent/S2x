@@ -1,9 +1,14 @@
 init()
 {
-    // Zombies skips the MP bot setup, but the rank script still requests bot XP and prestige.
+    // Zombies skips MP bot setup, but ranking and AI damage still use its callbacks.
     if ( !isdefined( level.bot_funcs ) || !isdefined( level.bot_funcs["bot_get_rank_xp_and_prestige"] ) )
     {
         level.bot_funcs["bot_get_rank_xp_and_prestige"] = ::getBotRankXPAndPrestige;
+    }
+
+    if ( !isdefined( level.bot_funcs["on_damaged"] ) )
+    {
+        level.bot_funcs["on_damaged"] = maps\mp\bots\_bots::bot_damage_callback;
     }
 
     for ( ;; )
