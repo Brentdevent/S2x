@@ -6,30 +6,6 @@ main()
     replacefunc( maps\mp\zquests\casual\island_ee_main::vo_beach_turrets_nags_check, ::checkBeachTurrets );
 }
 
-init()
-{
-    // The map registers its audio callbacks after init, before the first connection.
-    level waittill( "connected" );
-
-    // Keep the stock death callbacks in order. Only the sound callback needs a listener.
-    foreach ( index, callback in level._id_376B )
-    {
-        if ( callback == _id_0366::_id_8E2E )
-        {
-            level._id_376B[index] = ::playZombieDeathAudio;
-            break;
-        }
-    }
-}
-
-playZombieDeathAudio( inflictor, attacker, damage, meansOfDeath, weapon, direction, hitLocation, timeOffset, duration )
-{
-    if ( isdefined( level.players[0] ) )
-    {
-        self _id_0366::_id_8E2E( inflictor, attacker, damage, meansOfDeath, weapon, direction, hitLocation, timeOffset, duration );
-    }
-}
-
 muteAudioOnIntro()
 {
     self endon( "disconnect" );
