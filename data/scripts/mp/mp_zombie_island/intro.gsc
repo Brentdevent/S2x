@@ -1,6 +1,7 @@
 main()
 {
     replacefunc( maps\mp\mp_zombie_island::mute_audio_on_intro, ::muteAudioOnIntro );
+    replacefunc( maps\mp\mp_zombie_island_aud::end_intro_assault, ::endIntroAssault );
     replacefunc( maps\mp\zquests\casual\island_ee_main::beachassaultfadein, ::beachAssaultFadeIn );
     replacefunc( maps\mp\zquests\casual\island_ee_main::start_intro_sprint, ::startIntroSprint );
     replacefunc( maps\mp\zquests\casual\island_ee_main::vo_beach_turrets_nags_check, ::checkBeachTurrets );
@@ -99,4 +100,25 @@ checkBeachTurrets()
     {
         _id_0367::snd_zmb_plr_dlg_play_line_on_each_player( "mg42nag__both" );
     }
+}
+
+endIntroAssault()
+{
+    level._id_11CB.intro_assault_executing = undefined;
+
+    foreach ( player in level.players )
+    {
+        if ( isdefined( player ) )
+        {
+            player endAssaultMusic();
+        }
+    }
+}
+
+endAssaultMusic()
+{
+    // Only cancel this player's delayed music, so the loop continues for everyone else.
+    self endon( "disconnect" );
+    _id_0366::_id_8E4E();
+    maps\mp\mp_zombie_island_aud::_id_A97A();
 }
