@@ -346,7 +346,7 @@ namespace gsc
 			a.popad64();
 			a.movzx(r13d, byte_ptr(r15));
 			a.inc(r15);
-			a.jmp(0x692547_g);
+			a.jmp(game::select(0x692547, 0x498DF7));
 		}
 
 		void scr_replace_func()
@@ -451,16 +451,15 @@ namespace gsc
 
 			utils::hook::call(game::select(0x694BDC, 0x49B48C), vm_error_stub); // LargeLocalResetToMark
 
-			if (game::environment::uses_multiplayer_binary())
-			{
-				add_function("replacefunc", scr_replace_func);
-				utils::hook::jump(0x692540_g, utils::hook::assemble(vm_execute_stub));
+			add_function("replacefunc", scr_replace_func);
 
-				scripting::on_shutdown([](int)
-				{
-					replaced_functions.clear();
-				});
-			}
+			// Both VMs fetch the opcode into r13d and advance r15 by one byte.
+			utils::hook::jump(game::select(0x692540, 0x498DF0), utils::hook::assemble(vm_execute_stub));
+
+			scripting::on_shutdown([](int)
+			{
+				replaced_functions.clear();
+			});
 		}
 	};
 }
