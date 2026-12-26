@@ -319,6 +319,7 @@ namespace gsc
 		}
 
 		std::unordered_map<const char*, const char*> replaced_functions;
+		std::array<std::uint8_t, 256> replacement_entry_opcodes{};
 
 		const char* get_replaced_function(const char* pos)
 		{
@@ -334,6 +335,15 @@ namespace gsc
 		void vm_execute_stub(utils::hook::assembler& a)
 		{
 			const auto original = a.new_label();
+			const auto resume = a.new_label();
+
+			// Only opcodes seen at registered function entries need an exact address lookup.
+			a.movzx(r13d, byte_ptr(r15));
+			a.push(rax);
+			a.mov(rax, reinterpret_cast<std::uintptr_t>(replacement_entry_opcodes.data()));
+			a.cmp(byte_ptr(rax, r13), 0);
+			a.pop(rax);
+			a.je(resume);
 
 			a.pushad64();
 			a.mov(rcx, r15);
@@ -345,6 +355,7 @@ namespace gsc
 			a.bind(original);
 			a.popad64();
 			a.movzx(r13d, byte_ptr(r15));
+			a.bind(resume);
 			a.inc(r15);
 			a.jmp(game::select(0x692547, 0x498DF7));
 		}
@@ -359,6 +370,7 @@ namespace gsc
 			}
 
 			replaced_functions[what] = with;
+			replacement_entry_opcodes[static_cast<std::uint8_t>(*what)] = 1;
 		}
 	}
 
@@ -459,6 +471,7 @@ namespace gsc
 			scripting::on_shutdown([](int)
 			{
 				replaced_functions.clear();
+				replacement_entry_opcodes.fill(0);
 			});
 		}
 	};
