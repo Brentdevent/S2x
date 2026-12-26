@@ -11,6 +11,16 @@ namespace dvar_cheats
 {
 	namespace
 	{
+		game::dvar_t* find_saved_dvar(const char* name)
+		{
+			if (dvars::override::is_local(name))
+			{
+				return nullptr;
+			}
+
+			return game::Dvar_FindMalleableVar(name);
+		}
+
 		void player_cmd_set_client_dvar(utils::hook::assembler& a)
 		{
 			const auto stock = a.new_label();
@@ -47,11 +57,19 @@ namespace dvar_cheats
 		}
 	}
 
-	class component final : public multiplayer_component
+	class component final : public generic_component
 	{
 	public:
 		void post_unpack() override
 		{
+			if (game::environment::is_singleplayer())
+			{
+				// SetSavedDvar has validated its arguments. A missing dvar skips both
+				// the savegame flag check and the write, preserving local preferences.
+				utils::hook::call(0x3BB046_g, find_saved_dvar);
+				return;
+			}
+
 			// Stock setclientdvar(s) would raise a script error for local dvars'
 			// missing NETWORK flag/index, on listen and dedicated servers.
 			utils::hook::nop(0x12E69C_g, 8);
