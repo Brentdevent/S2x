@@ -35,7 +35,9 @@ namespace fastfiles
 		constexpr auto mod_zone_name = "mod";
 
 		constexpr auto physpreset_size = 0x88u;
+		constexpr auto xanim_size = 0xC0u;
 		constexpr auto techset_size = 0x3A0u;
+		constexpr auto loaded_sound_size = 0x58u;
 		constexpr auto weapon_complete_def_size = 0x1090u;
 
 		std::vector<std::string> user_zones;
@@ -52,7 +54,9 @@ namespace fastfiles
 		void reallocate_asset_pools()
 		{
 			reallocate_asset_pool<game::ASSET_TYPE_PHYSPRESET, physpreset_size, 128 * 4>();
+			reallocate_asset_pool<game::ASSET_TYPE_XANIM, xanim_size, 12000 * 2>();
 			reallocate_asset_pool<game::ASSET_TYPE_TECHSET, techset_size, 3584 * 2>();
+			reallocate_asset_pool<game::ASSET_TYPE_LOADED_SOUND, loaded_sound_size, 12000 * 2>();
 			reallocate_asset_pool<game::ASSET_TYPE_RAWFILE, sizeof(game::RawFile), 1536 * 2>();
 			reallocate_asset_pool<game::ASSET_TYPE_STRINGTABLE, sizeof(game::StringTable), 400 * 2>();
 		}
